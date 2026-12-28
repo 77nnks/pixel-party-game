@@ -6,6 +6,7 @@ import type {
   LifePillars,
   Skills,
 } from '../life-catalog/types.ts';
+import type { Contest } from '../minigame/contest.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
 import type { Turned } from './gamble.ts';
 
@@ -78,7 +79,20 @@ export type LifeRecord = {
       /** 好転して、困りごとがなくなった。 */
       readonly settled?: true;
     }
+  /** ミニゲームの順位。siblingは1位の人。 */
+  | {
+      readonly type: 'contested';
+      readonly occasion: Occasion;
+      readonly topic: string;
+      readonly ranking: readonly {
+        readonly id: SiblingId;
+        readonly score: number;
+      }[];
+    }
 );
+
+/** ミニゲームをする理由。望みが重なった勝負か、家族の行事か。 */
+export type Occasion = 'showdown' | 'family';
 
 export type Reconsideration = 'compete' | 'yield';
 export type Answer = 'help' | 'refuse';
@@ -125,7 +139,10 @@ export type Phase =
       readonly kind: 'showdown';
       readonly claimants: readonly SiblingId[];
       readonly contenders: readonly SiblingId[];
+      readonly contest: Contest;
     } & SceneRound)
+  /** 家族の行事。全員で参加する。 */
+  | { readonly kind: 'familyEvent'; readonly contest: Contest }
   | {
       readonly kind: 'gambling';
       /** 先頭の人が、今決めている。空にはならない。 */

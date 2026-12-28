@@ -393,3 +393,19 @@ aside {
   content: '（家の力を望む）';
   color: var(--hot);
 }
+
+.contest {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgb(41 30 54 / 92%);
+}
+.ranking li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}

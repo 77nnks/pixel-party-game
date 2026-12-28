@@ -12,6 +12,30 @@ import {
   finishReplay,
   type RoundResult,
 } from '../../src/domain/minigame/ranking.ts';
+import {
+  LIFE_PILLARS,
+  type LifeLength,
+} from '../../src/domain/life-catalog/types.ts';
+import {
+  choose,
+  decideGamble,
+  reconsider,
+  submitScore,
+} from '../../src/domain/match/match.ts';
+import type { MatchState } from '../../src/domain/match/match-state.ts';
+import { viewFor } from '../../src/domain/match/view.ts';
+import { round } from '../../src/ui/minigame/round.ts';
+import {
+  advanceTo,
+  begin,
+  catalogOf,
+  chooseAll,
+  chooseGoals,
+  contextOf,
+  familyScene,
+  find,
+  fullScenes,
+} from '../../tests/match-fixture.ts';
 import { stopScore } from '../../src/domain/minigame/scores.ts';
 
 interface MinigameWorld extends World {
@@ -135,3 +159,130 @@ Then('3 回目は行わず、順位が偶然で決まる', function (this: Minig
   assert.deepEqual([...first].sort(), [...this.scores.keys()].sort());
   assert.deepEqual(second, [...first].reverse());
 });
+
+interface ContestWorld extends MinigameWorld {
+  state: MatchState;
+  before: MatchState;
+  milliseconds: number;
+}
+
+const catalog = catalogOf([familyScene(18), ...fullScenes]);
+const context = contextOf(catalog);
+
+Given(
+  '{string} と {string} が「勝負する」を選び、{string} はゆずった',
+  function (this: ContestWorld, a: string, b: string, yielder: string) {
+    let state = advanceTo(begin(3, context), 18, context);
+    for (const id of [a, b, yielder]) {
+      state = choose(state, id, '進学', context);
+    }
+    for (const id of [a, b]) state = reconsider(state, id, 'compete', context);
+    this.before = state;
+    this.state = reconsider(state, yielder, 'yield', context);
+  },
+);
+When('決着が始まる', function (this: ContestWorld) {
+  assert.equal(this.before.phase.kind, 'reconsidering');
+  assert.equal(this.state.phase.kind, 'showdown');
+});
+Then(
+  '{string} と {string} だけが参加する',
+  function (this: ContestWorld, a: string, b: string) {
+    const players = this.state.siblings
+      .map(({ id }) => id)
+      .filter((id) => viewFor(this.state, id).task.kind === 'playMinigame');
+    assert.deepEqual(players, [a, b]);
+  },
+);
+
+const LENGTHS: Readonly<Record<string, LifeLength>> = {
+  短め: 'short',
+  ふつう: 'normal',
+  じっくり: 'long',
+};
+When(
+  /^「(短め|ふつう|じっくり)」の対戦を終える$/,
+  function (this: ContestWorld, length: string) {
+    const lifeLength = LENGTHS[length] ?? 'short';
+    let state = chooseGoals({ ...begin(3, context), lifeLength }, context);
+    while (state.phase.kind !== 'finished') {
+      state = chooseAll(state, {}, context);
+    }
+    this.state = state;
+  },
+);
+Then(
+  '全員が参加する家族の行事が {int} 回あった',
+  function (this: ContestWorld, count: number) {
+    const events = this.state.records.filter(
+      (each) => each.type === 'contested' && each.occasion === 'family',
+    );
+    assert.equal(events.length, count);
+    for (const event of events) {
+      assert.ok(event.type === 'contested');
+      assert.equal(event.ranking.length, this.state.siblings.length);
+    }
+  },
+);
+
+When(
+  '{int} 人でミニゲームを行う',
+  function (this: ContestWorld, count: number) {
+    assert.ok(count <= 4);
+    // 全員が同時に遊ぶので、いちばん長くかかる人の時間になる。何も押さない人で測る。
+    const playOnce = (topic: Topic, from: number) => {
+      const game = round(topic, () => 0, from);
+      let now = from;
+      while (game.update(now).score === undefined) now += 100;
+      return now;
+    };
+    this.milliseconds = Math.max(
+      ...TOPICS.map((topic) => playOnce(topic, playOnce(topic, 0))),
+    );
+  },
+);
+Then(
+  '説明から順位が出るまで {int} 秒以内に終わる',
+  function (this: ContestWorld, seconds: number) {
+    assert.ok(this.milliseconds <= seconds * 1000);
+  },
+);
+
+When(
+  '家族の行事で {string} が最下位になる',
+  function (this: ContestWorld, last: string) {
+    let state = chooseGoals(begin(3, context), context);
+    while (state.phase.kind !== 'familyEvent') {
+      const { phase } = state;
+      if (phase.kind === 'gambling') {
+        state = decideGamble(state, phase.chances[0].sibling, false, context);
+        continue;
+      }
+      assert.ok(phase.kind === 'choosing');
+      const id = Object.keys(phase.scenes).find(
+        (key) => !(key in phase.choices),
+      );
+      state = choose(state, id ?? '', 'はい', context);
+    }
+    this.before = state;
+    for (const { id } of state.siblings) {
+      const score = id === last ? -900 : -id.charCodeAt(0) / 1000;
+      state = submitScore(state, id, score, context);
+    }
+    this.state = state;
+  },
+);
+Then(
+  '{string} の柱はどれも下がらない',
+  function (this: ContestWorld, name: string) {
+    const before = find(this.before, name).pillars;
+    const after = find(this.state, name).pillars;
+    for (const pillar of LIFE_PILLARS) {
+      assert.ok(after[pillar] >= before[pillar]);
+    }
+    const winner = this.state.records.at(-1);
+    assert.ok(winner?.type === 'contested' && winner.sibling !== name);
+    const { siblings } = find(this.before, winner.sibling).pillars;
+    assert.ok(find(this.state, winner.sibling).pillars.siblings > siblings);
+  },
+);

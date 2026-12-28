@@ -31,6 +31,7 @@ import {
   begin,
   chooseGoals,
   contextOf,
+  finishEvent,
 } from '../../tests/match-fixture.ts';
 
 interface StageWorld extends World {
@@ -74,6 +75,8 @@ const step = (state: MatchState): MatchState => {
     }
     case 'showdown':
       return settleShowdown(state, phase.contenders, context);
+    case 'familyEvent':
+      return finishEvent(state, context);
     default:
       return assert.fail(`進められない段階: ${phase.kind}`);
   }

@@ -8,6 +8,7 @@ import {
 import type { Action } from '../match/action.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
 import type { MatchView } from '../match/view.ts';
+import { TOPICS } from '../minigame/topics.ts';
 import { MILESTONES, type Random } from '../shared/types.ts';
 import type { Personality } from './personality.ts';
 
@@ -20,6 +21,19 @@ const BOLDER = { faint: -0.15, fair: 0, bright: 0.2 } as const;
 /** 5歳と65歳で、賭ける気持ちにかける大きさ（仮）。 */
 const YOUNG = 0.1;
 const LAST = 2;
+
+/** 「止める」で、目標からずれる時間（仮、ミリ秒）。 */
+const MISS = { from: 60, to: 700 } as const;
+/** 「覚える」で、3問のうち、1問ごとに正しく答える割合（仮）。 */
+const REMEMBERS = 0.8;
+
+/** 人が遊んだときと同じ単位の記録。 */
+const playMinigame = (topic: string, random: Random): number => {
+  const kind = TOPICS.find(({ name }) => name === topic)?.kind;
+  return kind === 'memory'
+    ? [0, 1, 2].filter(() => random() < REMEMBERS).length
+    : -Math.round(MISS.from + random() * (MISS.to - MISS.from));
+};
 
 const weightedPick = <T>(
   items: readonly T[],
@@ -101,6 +115,11 @@ export function decide(
     }
     case 'cheer':
       return { kind: 'cheer', cheers: random() < personality.cheer };
+    case 'playMinigame':
+      return {
+        kind: 'play',
+        score: playMinigame(view.contest?.topic ?? '', random),
+      };
     case 'askForHelp': {
       const [first] = [...task.candidates].sort(
         (a, b) => Number(b.owesMe) - Number(a.owesMe),

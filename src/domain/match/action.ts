@@ -7,6 +7,7 @@ import {
   decideCheer,
   decideGamble,
   reconsider,
+  submitScore,
 } from './match.ts';
 import type {
   Answer,
@@ -22,6 +23,8 @@ export type Action =
   | { readonly kind: 'reconsider'; readonly answer: Reconsideration }
   | { readonly kind: 'gamble'; readonly gambles: boolean }
   | { readonly kind: 'cheer'; readonly cheers: boolean }
+  /** ミニゲームの記録。大きいほど上位。 */
+  | { readonly kind: 'play'; readonly score: number }
   | { readonly kind: 'askForHelp'; readonly to: SiblingId | null }
   | {
       readonly kind: 'answer';
@@ -46,6 +49,8 @@ export function act(
       return decideGamble(state, id, action.gambles, context);
     case 'cheer':
       return decideCheer(state, id, action.cheers, context);
+    case 'play':
+      return submitScore(state, id, action.score, context);
     case 'askForHelp':
       return askForHelp(state, id, action.to, context);
     case 'answer':

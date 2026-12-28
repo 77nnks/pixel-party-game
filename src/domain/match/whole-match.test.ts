@@ -4,7 +4,7 @@ import { PERSONALITIES } from '../computer/personality.ts';
 import { lifeCatalog } from '../life-catalog/catalog.ts';
 import { seededRandom } from '../shared/seeded-random.ts';
 import { act } from './action.ts';
-import { settleShowdown, startMatch } from './match.ts';
+import { startMatch } from './match.ts';
 import type { MatchState } from './match-state.ts';
 import { viewFor } from './view.ts';
 
@@ -27,9 +27,6 @@ const playAll = (seed: number, count = 3): MatchState[] => {
     states.push(state);
   };
   while (state.phase.kind !== 'finished') {
-    if (state.phase.kind === 'showdown') {
-      push(settleShowdown(state, state.phase.contenders, context));
-    }
     for (const player of players) {
       const view = viewFor(state, player.id);
       const action = decide(view, lifeCatalog, player, random);

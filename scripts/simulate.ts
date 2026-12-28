@@ -16,7 +16,7 @@ import {
   rankByHappiness,
   scoreLife,
 } from '../src/domain/match/happiness.ts';
-import { settleShowdown, startMatch } from '../src/domain/match/match.ts';
+import { startMatch } from '../src/domain/match/match.ts';
 import type { MatchState } from '../src/domain/match/match-state.ts';
 import { findScene, isAvailable, pick } from '../src/domain/match/scenes.ts';
 import { type MatchView, viewFor } from '../src/domain/match/view.ts';
@@ -93,10 +93,6 @@ function play(players: readonly Player[], random: Random) {
   );
   let before65: number[] = [];
   while (state.phase.kind !== 'finished') {
-    if (state.phase.kind === 'showdown') {
-      const ranking = [...state.phase.contenders].sort(() => random() - 0.5);
-      state = settleShowdown(state, ranking, context);
-    }
     players.forEach((player, i) => {
       for (;;) {
         const view = viewFor(state, `${i}`);

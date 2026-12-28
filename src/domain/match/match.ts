@@ -7,6 +7,13 @@ import {
   type Skills,
 } from '../life-catalog/types.ts';
 import {
+  awaited,
+  type Contest,
+  record,
+  startContest,
+} from '../minigame/contest.ts';
+import { chooseTopic } from '../minigame/topics.ts';
+import {
   type Milestone,
   MILESTONES,
   type Random,
@@ -22,6 +29,7 @@ import {
   type Gratitude,
   type MatchContext,
   type MatchState,
+  type Occasion,
   type PhaseOf,
   type Reconsideration,
   RuleViolation,
@@ -40,6 +48,12 @@ import {
 
 /** 1つの節目に届く場面の数。仕様002。 */
 const SCENES_PER_MILESTONE = { short: 1, normal: 2, long: 4 } as const;
+/** 家族の行事がある節目（仮）。回数は仕様009。 */
+const FAMILY_EVENTS: Readonly<Record<LifeLength, readonly Milestone[]>> = {
+  short: [10, 30],
+  normal: [10, 30, 65],
+  long: [5, 10, 30, 65],
+};
 const GOAL_CANDIDATES = 3;
 /** 始めの柱の段階（仮）。 */
 const STARTING_LEVEL = 2;
@@ -230,8 +244,32 @@ function proceed(state: MatchState, context: MatchContext): MatchState {
   const round = state.round + 1;
   return round < SCENES_PER_MILESTONE[state.lifeLength]
     ? deal({ ...state, round }, context)
-    : enterMilestone(state, state.milestoneIndex + 1, context);
+    : FAMILY_EVENTS[state.lifeLength].includes(milestoneOf(state))
+      ? holdFamilyEvent(state, context)
+      : enterMilestone(state, state.milestoneIndex + 1, context);
 }
+
+/** 年齢に合う題材から、まだ出ていないものを先に選ぶ。 */
+const contestOf = (
+  state: MatchState,
+  players: readonly SiblingId[],
+  { random }: MatchContext,
+): Contest => {
+  const played = state.records.flatMap((each) =>
+    each.type === 'contested' ? [each.topic] : [],
+  );
+  const { name } = chooseTopic(milestoneOf(state), played, random);
+  return startContest(name, players);
+};
+
+const holdFamilyEvent = (
+  state: MatchState,
+  context: MatchContext,
+): MatchState => {
+  const everyone = state.siblings.map(({ id }) => id);
+  const contest = contestOf(state, everyone, context);
+  return { ...state, phase: { kind: 'familyEvent', contest } };
+};
 
 type SceneRound = Pick<PhaseOf<'choosing'>, 'scenes' | 'choices'>;
 
@@ -302,12 +340,88 @@ export function reconsider(
   if (contenders.length > state.support) {
     return {
       ...state,
-      phase: { kind: 'showdown', scenes, choices, claimants, contenders },
+      phase: {
+        kind: 'showdown',
+        scenes,
+        choices,
+        claimants,
+        contenders,
+        contest: contestOf(state, contenders, context),
+      },
     };
   }
   const yielders = claimants.filter((other) => answers[other] === 'yield');
   return reflect(state, { scenes, choices }, contenders, yielders, context);
 }
+
+/** ミニゲームの記録を1人分受け取る。順位が決まると、続きへ進む。 */
+export function submitScore(
+  state: MatchState,
+  id: SiblingId,
+  score: number,
+  context: MatchContext,
+): MatchState {
+  const { phase } = state;
+  if (phase.kind !== 'showdown' && phase.kind !== 'familyEvent') {
+    throw new RuleViolation(`今はできません: ${phase.kind}`);
+  }
+  if (!awaited(phase.contest).includes(id)) {
+    throw new RuleViolation('今は、記録を出す番ではありません');
+  }
+  const { contest, ranking } = record(phase.contest, id, score, context.random);
+  if (!ranking) return { ...state, phase: { ...phase, contest } };
+
+  const occasion: Occasion = phase.kind === 'showdown' ? 'showdown' : 'family';
+  const next: MatchState = {
+    ...state,
+    records: [
+      ...state.records,
+      {
+        milestone: milestoneOf(state),
+        sibling: ranking[0] ?? id,
+        type: 'contested',
+        occasion,
+        topic: contest.topic,
+        ranking: ranking.map((each) => ({
+          id: each,
+          score: contest.scores[each] ?? 0,
+        })),
+      },
+    ],
+  };
+  return phase.kind === 'showdown'
+    ? settleShowdown(next, ranking, context)
+    : enterMilestone(
+        rewardFamilyEvent(next, ranking),
+        state.milestoneIndex + 1,
+        context,
+      );
+}
+
+/** 1位はきょうだい仲と自分の時間、間の人はきょうだい仲が伸びる（仮）。最下位も失わない。 */
+export const eventReward = (
+  place: number,
+  players: number,
+): Partial<LifePillars> =>
+  place === 0
+    ? { siblings: 1, freeTime: 1 }
+    : place < players - 1
+      ? { siblings: 1 }
+      : {};
+
+const rewardFamilyEvent = (state: MatchState, ranking: Ranking): MatchState =>
+  ranking.reduce(
+    (next, id, place) =>
+      changeSibling(next, id, (sibling) => ({
+        ...sibling,
+        pillars: Object.entries(eventReward(place, ranking.length)).reduce(
+          (pillars, [pillar, amount]) =>
+            changePillar(pillars, pillar as keyof LifePillars, amount),
+          sibling.pillars,
+        ),
+      })),
+    state,
+  );
 
 /** ミニゲームの順位を受け取り、上位から家の力を使う。 */
 export function settleShowdown(

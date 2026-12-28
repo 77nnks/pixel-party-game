@@ -17,7 +17,7 @@ import {
   rankByHappiness,
   scoreLife,
 } from '../domain/match/happiness.ts';
-import { settleShowdown, startMatch } from '../domain/match/match.ts';
+import { startMatch } from '../domain/match/match.ts';
 import type { MatchState } from '../domain/match/match-state.ts';
 import { type MatchView, viewFor } from '../domain/match/view.ts';
 import type { Random, SiblingId } from '../domain/shared/types.ts';
@@ -31,7 +31,7 @@ const THINK_TO = 5000;
 /** 賭けるか、応援するかは、流れを止めないように短く決める（仮）。 */
 const QUICK_FROM = 800;
 const QUICK_TO = 1800;
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 export interface Computer {
   readonly id: SiblingId;
@@ -111,11 +111,6 @@ function run(
 
   const update = (next: MatchState) => {
     state = next;
-    // ミニゲームができるまでは、決着を偶然で決める。
-    if (state.phase.kind === 'showdown') {
-      const ranking = shuffled(state.phase.contenders, random);
-      state = settleShowdown(state, ranking, context);
-    }
     think();
     for (const listener of listeners) listener();
   };

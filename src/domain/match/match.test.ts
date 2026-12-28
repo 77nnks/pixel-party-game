@@ -11,6 +11,7 @@ import {
   contextOf,
   familyScene,
   find,
+  finishEvent,
   fullScenes,
   plainScene,
   troubleChoice,
@@ -217,7 +218,12 @@ describe('困ったとき', () => {
       はる: '進学',
       なつ: 'ゆずる',
     });
-    return advanceTo(state, 45);
+    // 家族の行事で伸びた分を戻し、だれも同じ柱から始める。
+    const same = { siblings: 2, freeTime: 2 };
+    return ['あき', 'はる', 'なつ'].reduce(
+      (next, id) => withPillars(next, id, same),
+      advanceTo(state, 45),
+    );
   };
   const troubled = (state = at45()) => chooseAll(state, { なつ: '困る' });
   const pillars = (state: MatchState, id: string) => find(state, id).pillars;
@@ -325,7 +331,7 @@ describe('困ったとき', () => {
     state = chooseAll(advanceTo(state, 30, ctx), { なつ: '困る' }, ctx);
     state = askForHelp(state, 'なつ', 'はる', ctx);
     state = answerRequest(state, 'はる', 'なつ', 'refuse', ctx);
-    state = chooseAll(state, { はる: '困る' }, ctx);
+    state = chooseAll(finishEvent(state, ctx), { はる: '困る' }, ctx);
 
     expect(() => askForHelp(state, 'はる', 'なつ', ctx)).toThrow(RuleViolation);
     expect(askForHelp(state, 'はる', 'あき', ctx).phase.kind).toBe(

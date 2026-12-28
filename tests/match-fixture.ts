@@ -14,7 +14,9 @@ import {
   chooseGoal,
   decideGamble,
   startMatch,
+  submitScore,
 } from '../src/domain/match/match.ts';
+import { awaited } from '../src/domain/minigame/contest.ts';
 import type {
   MatchContext,
   MatchState,
@@ -174,7 +176,21 @@ export const advanceTo = (
   return next;
 };
 
-/** 出ている結果を、全員が受け入れる。 */
+/** 家族の行事を、並び順のとおりの順位で終える。 */
+export const finishEvent = (
+  state: MatchState,
+  context = contextOf(),
+): MatchState => {
+  let next = state;
+  while (next.phase.kind === 'familyEvent') {
+    const [id = ''] = awaited(next.phase.contest);
+    const place = state.siblings.findIndex((sibling) => sibling.id === id);
+    next = submitScore(next, id, -place, context);
+  }
+  return next;
+};
+
+/** 出ている結果を、全員が受け入れる。続きの家族の行事も終える。 */
 export const acceptAll = (
   state: MatchState,
   context = contextOf(),
@@ -184,7 +200,7 @@ export const acceptAll = (
     const [{ sibling }] = next.phase.chances;
     next = decideGamble(next, sibling, false, context);
   }
-  return next;
+  return finishEvent(next, context);
 };
 
 /**

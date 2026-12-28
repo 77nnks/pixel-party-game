@@ -31,10 +31,11 @@ import {
 } from '../../domain/life-catalog/script.ts';
 import { scripts } from '../../domain/life-catalog/scripts.ts';
 import type { Outlook } from '../../domain/match/gamble.ts';
+import { eventReward } from '../../domain/match/match.ts';
 import type { GoalProgress } from '../../domain/match/happiness.ts';
 import type { LifeRecord } from '../../domain/match/match-state.ts';
 import { findScene, isAvailable } from '../../domain/match/scenes.ts';
-import type { MatchView, Task } from '../../domain/match/view.ts';
+import type { ContestView, MatchView, Task } from '../../domain/match/view.ts';
 import {
   type Milestone,
   MILESTONES,
@@ -45,6 +46,9 @@ import { mountAvatarMaker } from '../avatar/index.ts';
 import { loadAvatar, saveAvatar } from '../avatar/maker.ts';
 import { el } from '../dom.ts';
 import { ownColors } from '../avatar/sprites.ts';
+import { NO_RECORD } from '../../domain/minigame/contest.ts';
+import { TOPICS } from '../../domain/minigame/topics.ts';
+import { mountMinigame } from '../minigame/index.ts';
 import { type Cast, lineUp, settingAt, speakerOf } from './casting.ts';
 import { drawFace, drawSeated, FACE } from './character.ts';
 import { createStage, type Setting, type Stage } from './stage.ts';
@@ -80,6 +84,7 @@ const OUTLOOKS: Readonly<Record<Outlook, string>> = {
 const SEASON_TIME = 380;
 const LETTER_TIME = 28;
 const SUSPENSE_TIME = 1600;
+const RECORD_TIME = 1500;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const room = new Image();
@@ -189,6 +194,8 @@ export function mountGame(root: HTMLElement): void {
   /** 会話の何番目か。 */
   let lineAt = 0;
   let timers: ReturnType<typeof setTimeout>[] = [];
+  /** ミニゲームを片付ける。遊んでいないときは何もしない。 */
+  let closeContest = (): void => undefined;
 
   const later = (work: () => void, milliseconds: number) => {
     timers.push(setTimeout(work, milliseconds));
@@ -326,6 +333,7 @@ export function mountGame(root: HTMLElement): void {
 
   const closeShell = () => {
     clearTimers();
+    closeContest();
     shell?.stage.stop();
     shell = null;
     shownKey = '';
@@ -796,6 +804,10 @@ export function mountGame(root: HTMLElement): void {
           ? `賭けて、好転した。${script?.better ?? ''}${record.settled ? '困りごとも、なくなった。' : ''}`
           : `賭けて、悪化した。${script?.worse ?? ''}`;
       }
+      case 'contested':
+        return record.occasion === 'showdown'
+          ? `「${record.topic}」の勝負に勝った。`
+          : `家族の行事「${record.topic}」で、1番になった。`;
       case 'recovered':
         return record.by === 'outsider'
           ? 'まわりの人に助けられ、少し立ち直った。'
@@ -988,6 +1000,140 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
+  const topicOf = (name: string) => {
+    const topic = TOPICS.find((each) => each.name === name);
+    if (!topic) throw new Error(`題材がありません: ${name}`);
+    return topic;
+  };
+
+  const scoreText = (name: string, score: number) => {
+    if (score === NO_RECORD) return '時間切れ';
+    return topicOf(name).kind === 'memory'
+      ? `3問中 ${score}問 正解`
+      : `ずれ ${(-score / 1000).toFixed(2)}秒`;
+  };
+
+  /** 居間に、きょうだいがそろっている。 */
+  const gathering = (
+    view: MatchView,
+    ids: readonly SiblingId[],
+    winner?: SiblingId,
+  ): Setting => ({
+    place: 'living-room',
+    season: 'summer',
+    night: false,
+    prop: null,
+    actors: lineUp(castOf(view, null), ids).map((actor) => ({
+      ...actor,
+      ...(actor.key === winner && { pose: '喜ぶ' as const, bubble: '♪' }),
+    })),
+  });
+
+  const showRanking = (
+    parts: Shell,
+    view: MatchView,
+    record: Extract<LifeRecord, { type: 'contested' }>,
+    next: () => void,
+  ) => {
+    const { ranking, topic, occasion } = record;
+    const ids = ranking.map(({ id }) => id);
+    parts.place.textContent = `${ageNow()}歳 ${topic}`;
+    parts.stage.show(gathering(view, ids, ids[0]), `${topic}の順位`);
+    parts.stage.hop(ids[0] ?? '');
+    const go = button('次へ', next, 'primary');
+    parts.talk.replaceChildren(
+      el(
+        'p',
+        { className: 'line' },
+        `${nameOf(view, ids[0] ?? '')}が、${occasion === 'showdown' ? '勝負に勝った！' : '1番！'}`,
+      ),
+      el(
+        'ol',
+        { className: 'revealed ranking' },
+        ...ranking.map(({ id, score }, place) => {
+          const { siblings, freeTime } = eventReward(place, ranking.length);
+          const rewards = [
+            siblings && `${PILLAR_NAMES.siblings}が上がった`,
+            freeTime && `${PILLAR_NAMES.freeTime}が上がった`,
+          ].filter(Boolean);
+          return el(
+            'li',
+            {},
+            el('b', {}, `${place + 1}位`),
+            nameTag(avatarOf(id)),
+            el('span', {}, scoreText(topic, score)),
+            occasion === 'family' &&
+              rewards.length > 0 &&
+              el('small', { className: 'thanks' }, rewards.join('・')),
+          );
+        }),
+      ),
+      el('div', { className: 'row' }, go),
+    );
+    go.focus();
+  };
+
+  const playContest = (
+    { main }: Shell,
+    contest: ContestView,
+    replay: boolean,
+  ) => {
+    const overlay = el('div', { className: 'contest' });
+    main.append(overlay);
+    const dispose = mountMinigame(overlay, {
+      topic: topicOf(contest.topic),
+      replay,
+      random: Math.random,
+      onFinish: (score) => {
+        // 自分の記録を読めるように、少しだけ待つ。
+        later(() => game?.act({ kind: 'play', score }), RECORD_TIME);
+      },
+    });
+    closeContest = () => {
+      dispose();
+      overlay.remove();
+      closeContest = () => undefined;
+    };
+  };
+
+  /** 遊ぶ前に、何のためのミニゲームかを伝える。 */
+  const showContest = (parts: Shell, view: MatchView, contest: ContestView) => {
+    const { task } = view;
+    const isMine = task.kind === 'playMinigame';
+    const names = contest.players.map((id) => nameOf(view, id)).join('と');
+    const reason =
+      contest.occasion === 'showdown'
+        ? `${names}が、家の力をかけて勝負する。`
+        : 'きょうだい全員で参加する、家族の行事。';
+    parts.place.textContent = `${ageNow()}歳 ${contest.topic}`;
+    parts.stage.show(gathering(view, contest.players), contest.topic);
+    parts.stage.hop(...contest.players);
+    if (!isMine) {
+      parts.talk.replaceChildren(
+        el('p', { className: 'line' }, `「${contest.topic}」の最中……`),
+        el('p', {}, reason),
+      );
+      return;
+    }
+    const start = button(
+      task.replay ? 'もう1回' : '始める',
+      () => playContest(parts, contest, task.replay),
+      'primary',
+    );
+    parts.talk.replaceChildren(
+      el(
+        'p',
+        { className: 'line' },
+        task.replay
+          ? '同じ記録だった！ もう1回だけ勝負。'
+          : `${contest.topic}: ${topicOf(contest.topic).description}`,
+      ),
+      el('p', {}, reason),
+      el('div', { className: 'row' }, start),
+    );
+    start.focus();
+  };
+
   const showEvent = (
     parts: Shell,
     view: MatchView,
@@ -997,6 +1143,10 @@ export function mountGame(root: HTMLElement): void {
     if (!record) return;
     const who = avatarOf(record.sibling);
     const next = () => finish(beat, view);
+    if (record.type === 'contested') {
+      showRanking(parts, view, record, next);
+      return;
+    }
     if (record.type !== 'gambled') {
       const pair = [
         record.sibling,
@@ -1067,6 +1217,10 @@ export function mountGame(root: HTMLElement): void {
 
   const showNow = (parts: Shell, view: MatchView) => {
     const { task } = view;
+    if (view.contest) {
+      showContest(parts, view, view.contest);
+      return;
+    }
     const sceneId =
       task.kind === 'chooseScene' ? task.sceneId : (view.turn?.sceneId ?? null);
     const script = sceneId ? scripts[sceneId] : undefined;
@@ -1271,11 +1425,13 @@ export function mountGame(root: HTMLElement): void {
         view.turn,
         view.gambler,
         view.revealed,
+        view.contest?.topic,
       ],
     ]);
     if (key === shownKey) return;
     shownKey = key;
     clearTimers();
+    closeContest();
     shell.year.hidden = true;
     showBeat(shell, view, beat);
   };

@@ -36,6 +36,9 @@ const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
     case 'cheer':
       game.act({ kind: 'cheer', cheers: true });
       break;
+    case 'playMinigame':
+      game.act({ kind: 'play', score: 1 });
+      break;
     case 'askForHelp':
       game.act({ kind: 'askForHelp', to: task.candidates[0]?.id ?? null });
       break;

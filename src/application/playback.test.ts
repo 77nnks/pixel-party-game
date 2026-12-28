@@ -14,12 +14,7 @@ import {
 import { decide } from '../domain/computer/computer.ts';
 import { PERSONALITIES } from '../domain/computer/personality.ts';
 import { act } from '../domain/match/action.ts';
-import {
-  choose,
-  decideCheer,
-  decideGamble,
-  settleShowdown,
-} from '../domain/match/match.ts';
+import { choose, decideCheer, decideGamble } from '../domain/match/match.ts';
 import type { MatchState } from '../domain/match/match-state.ts';
 import { viewFor } from '../domain/match/view.ts';
 import { seededRandom } from '../domain/shared/seeded-random.ts';
@@ -110,7 +105,8 @@ describe('見せる順番', () => {
       'result',
       ...['talk', 'answer', 'result'],
       ...['talk', 'answer', 'result'],
-      ...['years', 'talk', 'now'],
+      // 10歳の最後は、家族の行事。
+      ...['event', 'years', 'talk', 'now'],
     ]);
   });
 });
@@ -124,9 +120,6 @@ describe('最後まで見たとき', () => {
       let progress: Progress = nothingSeen;
       const seen: number[] = [];
       while (state.phase.kind !== 'finished') {
-        if (state.phase.kind === 'showdown') {
-          state = settleShowdown(state, state.phase.contenders, ctx);
-        }
         state.siblings.forEach(({ id }, i) => {
           const personality = PERSONALITIES[i];
           if (!personality) throw new Error();

@@ -6,6 +6,7 @@ import {
   chooseGoals,
   contextOf,
   find,
+  finishEvent,
   troubleChoice,
 } from '../../../tests/match-fixture.ts';
 import { centralPillar, outlookOf, turn } from './gamble.ts';
@@ -155,7 +156,7 @@ describe('番', () => {
       order.push(id);
       state = choose(state, id, 'はい', context);
       expect(viewFor(state, id).task.kind).toBe('gamble');
-      state = decideGamble(state, id, false, context);
+      state = finishEvent(decideGamble(state, id, false, context), context);
     }
     expect(order).toEqual(['あき', 'はる', 'なつ', 'はる', 'なつ', 'あき']);
   });

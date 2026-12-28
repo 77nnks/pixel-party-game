@@ -10,7 +10,6 @@ import {
   choose,
   decideCheer,
   decideGamble,
-  settleShowdown,
   startMatch,
 } from '../../src/domain/match/match.ts';
 import type {
@@ -319,10 +318,6 @@ When('{string} が一生を終える', function (this: GambleWorld, name: string
   assert.ok(personality);
   const { context } = this;
   while (this.state.phase.kind !== 'finished') {
-    if (this.state.phase.kind === 'showdown') {
-      const { contenders } = this.state.phase;
-      this.state = settleShowdown(this.state, contenders, context);
-    }
     for (const { id } of this.state.siblings) {
       const view = viewFor(this.state, id);
       const action = decide(view, lifeCatalog, personality, context.random);

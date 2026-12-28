@@ -1,3 +1,4 @@
+import { awaited, type Contest } from '../minigame/contest.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { type Outlook, outlookOf } from './gamble.ts';
 import { askableSiblings, owes } from './help.ts';
@@ -5,6 +6,7 @@ import { helpsLeft } from './match.ts';
 import {
   type LifeRecord,
   type MatchState,
+  type Occasion,
   type Phase,
   RuleViolation,
   type Sibling,
@@ -16,7 +18,7 @@ export type Task =
   | { readonly kind: 'chooseGoal' }
   | { readonly kind: 'chooseScene'; readonly sceneId: string }
   | { readonly kind: 'reconsider' }
-  | { readonly kind: 'showdown' }
+  | { readonly kind: 'playMinigame'; readonly replay: boolean }
   | {
       readonly kind: 'askForHelp';
       readonly trouble: string;
@@ -64,7 +66,18 @@ export interface MatchView {
   readonly turn: Turn | null;
   /** 賭けるかを決めている人か、応援を待っている人。ほかのときはnull。 */
   readonly gambler: SiblingId | null;
+  /** 今行っているミニゲーム。ほかのときはnull。 */
+  readonly contest: ContestView | null;
   readonly task: Task;
+}
+
+/** 順位が決まるまで、記録は見せない。 */
+export interface ContestView {
+  readonly occasion: Occasion;
+  readonly topic: string;
+  readonly players: readonly SiblingId[];
+  /** まだ記録を出していない人。 */
+  readonly playing: readonly SiblingId[];
 }
 
 export interface RevealedChoice {
@@ -86,6 +99,23 @@ const revealedChoices = ({ phase, siblings }: MatchState): RevealedChoice[] =>
       }))
     : [];
 
+const contestIn = (phase: Phase): Contest | null =>
+  phase.kind === 'showdown' || phase.kind === 'familyEvent'
+    ? phase.contest
+    : null;
+
+const contestView = ({ phase }: MatchState): ContestView | null => {
+  const contest = contestIn(phase);
+  return (
+    contest && {
+      occasion: phase.kind === 'showdown' ? 'showdown' : 'family',
+      topic: contest.topic,
+      players: contest.players,
+      playing: awaited(contest),
+    }
+  );
+};
+
 const pendingTask = (state: MatchState, me: Sibling): Task => {
   const { phase } = state;
   const wait: Task = { kind: 'wait' };
@@ -103,7 +133,10 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
         ? { kind: 'reconsider' }
         : wait;
     case 'showdown':
-      return phase.contenders.includes(me.id) ? { kind: 'showdown' } : wait;
+    case 'familyEvent':
+      return awaited(phase.contest).includes(me.id)
+        ? { kind: 'playMinigame', replay: phase.contest.tied.length > 0 }
+        : wait;
     case 'gambling': {
       const [{ sibling, skill }] = phase.chances;
       if (!phase.cheers) {
@@ -188,6 +221,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
     turn: turnOf(state),
     gambler:
       state.phase.kind === 'gambling' ? state.phase.chances[0].sibling : null,
+    contest: contestView(state),
     task: pendingTask(state, me),
   };
 }

@@ -181,7 +181,10 @@ describe('ほかの人から見えること', () => {
     });
     state = reconsider(state, 'あき', 'compete', context);
     state = reconsider(state, 'はる', 'compete', context);
-    expect(viewFor(state, 'あき').task).toEqual({ kind: 'showdown' });
+    expect(viewFor(state, 'あき').task).toEqual({
+      kind: 'playMinigame',
+      replay: false,
+    });
     expect(viewFor(state, 'なつ').task).toEqual({ kind: 'wait' });
   });
 
