@@ -1,5 +1,4 @@
-export const MILESTONES = [5, 10, 15, 18, 22, 30, 45, 65] as const;
-export type Milestone = (typeof MILESTONES)[number];
+import type { Milestone } from '../shared/types.ts';
 
 export const SKILLS = [
   'study',
