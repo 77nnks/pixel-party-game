@@ -252,7 +252,7 @@ function paintBackdrop(
   return { canvas, open: (x, y) => open.has(y * WIDTH + x) };
 }
 
-export function createStage(calm: boolean) {
+export function createStage(isCalm: () => boolean) {
   const canvas = document.createElement('canvas');
   canvas.className = 'pixels';
   canvas.setAttribute('role', 'img');
@@ -327,7 +327,7 @@ export function createStage(calm: boolean) {
     const color = FALLING[season];
     if (!color) return;
     context.fillStyle = color;
-    const time = calm ? 0 : now / 90;
+    const time = isCalm() ? 0 : now / 90;
     for (let i = 0; i < 70; i += 1) {
       const y = Math.floor((i * 17 + time * (0.5 + (i % 3) * 0.2)) % 56);
       const x = Math.floor(
@@ -341,13 +341,13 @@ export function createStage(calm: boolean) {
     const { seat, stand } = PLACES[setting.place];
     const motion = motions.get(actor.key) ?? { x: actor.x, hop: 0 };
     motions.set(actor.key, motion);
-    motion.x += calm
+    motion.x += isCalm()
       ? actor.x - motion.x
       : Math.sign(actor.x - motion.x) *
         Math.min(1.5, Math.abs(actor.x - motion.x));
     const since = now - motion.hop;
     const up =
-      !calm && since < 360
+      !isCalm() && since < 360
         ? Math.round(Math.sin((since / 360) * Math.PI) * 4)
         : 0;
     const sprite = spriteOf(actor);
@@ -392,7 +392,9 @@ export function createStage(calm: boolean) {
     drawFalling(setting.season, backdrop, now);
     for (const actor of setting.actors) drawActor(actor, now);
     if (setting.prop) {
-      const drop = calm ? 0 : Math.max(0, 12 - Math.floor((now - propAt) / 20));
+      const drop = isCalm()
+        ? 0
+        : Math.max(0, 12 - Math.floor((now - propAt) / 20));
       const rows = PROPS[setting.prop];
       const { seat } = PLACES[setting.place];
       stamp(rows, 104, (seat ?? 70) + 2 - rows.length - drop);
@@ -421,9 +423,9 @@ export function createStage(calm: boolean) {
       shelves = next;
     },
     place: () => setting.place,
-    /** 画面の右の外から歩いてくる。 */
-    enter(key: string) {
-      motions.set(key, { x: WIDTH + 24, hop: 0 });
+    /** ほかの所から歩いてくる。決めなければ、画面の右の外から。 */
+    enter(key: string, from = WIDTH + 24) {
+      motions.set(key, { x: from, hop: 0 });
     },
     hop(...keys: readonly string[]) {
       for (const key of keys) {

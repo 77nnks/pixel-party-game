@@ -150,10 +150,8 @@
     width: 100%;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .minigame-grid button:hover {
-    transform: translateY(-2px);
-  }
+html:not(.calm) .minigame-grid button:hover {
+  transform: translateY(-2px);
 }
 
 .minigame-search {

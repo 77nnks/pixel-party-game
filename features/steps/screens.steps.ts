@@ -16,16 +16,18 @@ import { personalityOf } from '../../tests/computer-match.ts';
 
 // 実際の画面を開いて確かめる。`npm run test:screens` のときだけ動く。
 
-interface ScreenWorld extends World {
+export interface ScreenWorld extends World {
   page: Page;
   pages: Page[];
   size: { width: number; height: number };
   isMuted: boolean;
   isCalm: boolean;
   labels: string[];
+  /** 開く前から、端末に残っているもの。 */
+  stored: Readonly<Record<string, string>>;
 }
 
-const SLOW = { timeout: 30_000 };
+export const SLOW = { timeout: 30_000 };
 const PORT = 4291;
 let browser: Browser | null = null;
 let server: PreviewServer | null = null;
@@ -95,10 +97,11 @@ const seenAll = (
   focus: null,
 });
 
-const open = async (
+/** 端末に何が残っているかを決めて、ゲームを開く。 */
+export const openFresh = async (
   world: ScreenWorld,
-  game: { readonly state: MatchState },
-  progress: Progress,
+  stored: Readonly<Record<string, string>> = {},
+  query = '',
   hasTouch = false,
 ): Promise<Page> => {
   const context = await (
@@ -114,16 +117,28 @@ const open = async (
   page.setDefaultTimeout(8000);
   await page.clock.install();
   await page.addInitScript(
-    ([save, sound]) => {
-      localStorage.setItem('solo-game', save ?? '');
-      localStorage.setItem('sound', sound ?? '');
+    (entries) => {
+      for (const [key, value] of entries) localStorage.setItem(key, value);
     },
-    [
-      JSON.stringify({ game, progress }),
-      world.isMuted ? '{"effects":0,"music":0}' : '{}',
-    ],
+    Object.entries({ ...world.stored, ...stored }),
   );
-  await page.goto(`http://localhost:${PORT}/`);
+  await page.goto(`http://localhost:${PORT}/${query}`);
+  await page.clock.runFor(100);
+  return page;
+};
+
+/** ひとりの続きから、対戦に戻る。 */
+const open = async (
+  world: ScreenWorld,
+  game: { readonly state: MatchState },
+  progress: Progress,
+  hasTouch = false,
+): Promise<Page> => {
+  const stored = {
+    'solo-game': JSON.stringify({ game, progress }),
+    sound: world.isMuted ? '{"effects":0,"music":0}' : '{}',
+  };
+  const page = await openFresh(world, stored, '', hasTouch);
   await page.getByText('ひとりの続きから').click();
   await page.clock.runFor(100);
   return page;
@@ -132,7 +147,7 @@ const open = async (
 const at = (age: Milestone) => (state: MatchState) =>
   MILESTONES[state.milestoneIndex] === age && state.phase.kind === 'choosing';
 /** 18歳の、だれが進学するかを決める場面。 */
-const savings = () =>
+export const savings = () =>
   savedAt(at(18), (state) => ({
     ...state,
     support: 1,
@@ -202,7 +217,7 @@ Then('その人のこれまでの暮らしが見える', async function (this: S
   assert.match((await sheet.textContent()) ?? '', /のこれまで.*15歳:/s);
 });
 When('それを閉じる', async function (this: ScreenWorld) {
-  await this.page.getByText('閉じる').click();
+  await this.page.getByRole('button', { name: '閉じる' }).click();
 });
 Then('同じ場面の選択肢に戻る', async function (this: ScreenWorld) {
   assert.equal(await this.page.getByRole('dialog').count(), 0);
@@ -316,6 +331,14 @@ const typedOn = async (page: Page) => {
   const parts = await page.locator('.line span').allTextContents();
   return { whole: parts[0] ?? '', typed: parts[1] ?? '' };
 };
+When('会話が始まる', SLOW, async function (this: ScreenWorld) {
+  await openTalk(this);
+});
+Then('会話の全文が最初から見える', async function (this: ScreenWorld) {
+  const { whole, typed } = await typedOn(this.page);
+  assert.ok(whole.length > 0);
+  assert.equal(typed, whole);
+});
 Given(
   '2 つの端末で、同じ会話が 1 文字ずつ出ている',
   SLOW,
