@@ -9,10 +9,11 @@ import type { MatchState } from './match-state.ts';
 import { viewFor } from './view.ts';
 
 /** コンピューターだけで最後まで進め、途中の状態をすべて返す。 */
-const playAll = (seed: number): MatchState[] => {
+const playAll = (seed: number, count = 3): MatchState[] => {
   const random = seededRandom(seed);
   const context = { catalog: lifeCatalog, random };
-  const players = PERSONALITIES.slice(seed % 2, (seed % 2) + 3);
+  const from = seed % (PERSONALITIES.length - count + 1);
+  const players = PERSONALITIES.slice(from, from + count);
   let state = startMatch(
     {
       lifeLength: 'short',
@@ -38,45 +39,51 @@ const playAll = (seed: number): MatchState[] => {
   return states;
 };
 
-describe('対戦を最後まで進めても守られること', () => {
-  const matches = Array.from({ length: 100 }, (_, seed) => playAll(seed));
+describe.each([2, 3, 4])(
+  '%i人の対戦を最後まで進めても守られること',
+  (count) => {
+    const matches = Array.from({ length: 100 }, (_, seed) =>
+      playAll(seed, count),
+    );
 
-  it('家の力は0より少なくならない', () => {
-    for (const { support } of matches.flat()) {
-      expect(support).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  it('記録は後から書き換わらない', () => {
-    for (const states of matches) {
-      const last = states.at(-1)?.records ?? [];
-      for (const { records } of states) {
-        expect(last.slice(0, records.length)).toEqual(records);
+    it('家の力は0より少なくならない', () => {
+      for (const { support } of matches.flat()) {
+        expect(support).toBeGreaterThanOrEqual(0);
       }
-    }
-  });
+    });
 
-  it('全員が、すべての節目で1つずつ選んでいる', () => {
-    for (const states of matches) {
-      const last = states.at(-1);
-      const chose = last?.records.filter(({ type }) => type === 'chose');
-      expect(chose).toHaveLength(24);
-    }
-  });
-
-  it('5歳の思い出が、大人になる途中で必ず返ってくる', () => {
-    for (const states of matches) {
-      const last = states.at(-1);
-      for (const { id } of last?.siblings ?? []) {
-        const sequels = (last?.records ?? []).filter(
-          (record) =>
-            record.type === 'chose' &&
-            record.sibling === id &&
-            lifeCatalog.scenes.find((s) => s.id === record.sceneId)
-              ?.followsMemory,
-        );
-        expect(sequels).toHaveLength(1);
+    it('記録は後から書き換わらない', () => {
+      for (const states of matches) {
+        const last = states.at(-1)?.records ?? [];
+        for (const { records } of states) {
+          expect(last.slice(0, records.length)).toEqual(records);
+        }
       }
-    }
-  });
-});
+    });
+
+    it('全員が、すべての節目で1つずつ選んでいる', () => {
+      for (const states of matches) {
+        const last = states.at(-1);
+        const chose = last?.records.filter(({ type }) => type === 'chose');
+        expect(chose).toHaveLength(8 * count);
+      }
+    });
+
+    it('5歳の思い出が、大人になってから必ず1回返ってくる', () => {
+      for (const states of matches) {
+        const last = states.at(-1);
+        for (const { id } of last?.siblings ?? []) {
+          const sequels = (last?.records ?? []).filter(
+            (record) =>
+              record.type === 'chose' &&
+              record.sibling === id &&
+              record.milestone >= 22 &&
+              lifeCatalog.scenes.find((s) => s.id === record.sceneId)
+                ?.followsMemory,
+          );
+          expect(sequels).toHaveLength(1);
+        }
+      }
+    });
+  },
+);

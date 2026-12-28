@@ -76,8 +76,8 @@ export const familyScenes: readonly Scene[] = [
     id: 'lesson-10',
     milestone: 10,
     family: true,
-    title: '習い事は、ひとり分',
-    text: '「習い事をひとつだけ、始めてもいいよ」と母が言った。月謝を払えるのは、ひとり分だけ。',
+    title: '習い事を、始めるなら',
+    text: '「習い事を始めてもいいよ」と母が言った。ただ、月謝を払える人数には限りがある。',
     choices: [
       option(
         'swim',
@@ -162,8 +162,8 @@ export const familyScenes: readonly Scene[] = [
     id: 'savings-18',
     milestone: 18,
     family: true,
-    title: '家の貯金は、ひとり分',
-    text: '夕食のあと、父が通帳を置いた。「遠くの学校に行かせてやれるのは、ひとりだけだ」。',
+    title: '家の貯金の使い道',
+    text: '夕食のあと、父が通帳を置いた。「遠くの学校に行かせてやれる人数には、限りがある」。',
     choices: [
       option(
         'university',

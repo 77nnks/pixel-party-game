@@ -278,6 +278,24 @@ describe('困ったとき', () => {
     );
   });
 
+  it('余裕があるうちに断ったなら、その後で使いきっても、余裕がなかったことにはならない', () => {
+    const poor = withPillars(at45(), 'はる', { money: 0, freeTime: 1 });
+    let state = chooseAll(poor, { なつ: '困る', あき: '困る' });
+    state = askForHelp(state, 'なつ', 'はる', context);
+    state = askForHelp(state, 'あき', 'はる', context);
+    state = answerRequest(state, 'はる', 'なつ', 'refuse', context);
+    state = answerRequest(state, 'はる', 'あき', 'help', context);
+
+    const answers = state.records.filter(
+      ({ type }) => type === 'refused' || type === 'helped',
+    );
+    expect(answers).toEqual([
+      expect.objectContaining({ type: 'refused', to: 'なつ' }),
+      expect.objectContaining({ type: 'helped', to: 'あき' }),
+    ]);
+    expect(answers[0]).not.toHaveProperty('forced');
+  });
+
   it('全員が困ると、だれにも頼めず、外からの助けが届く', () => {
     const state = chooseAll(at45(), {
       あき: '困る',

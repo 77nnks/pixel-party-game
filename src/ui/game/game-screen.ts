@@ -472,8 +472,9 @@ export function mountGame(root: HTMLElement): void {
           el(
             'p',
             {},
-            `家の力は${view.support}人分しかない。ほかの人の答えは、まだ見えない。`,
+            `家の力は${view.support}人分しかない。勝負するかどうかの答えは、まだ見えない。`,
           ),
+          revealedList(view),
           el(
             'div',
             { className: 'choices' },
@@ -559,10 +560,29 @@ export function mountGame(root: HTMLElement): void {
       default:
         return [
           el('h2', {}, 'ほかの人を待っています'),
+          ...(view.revealed.length > 0 ? [revealedList(view)] : []),
           el('p', {}, 'みんなが決めると、いっせいに公開されます。'),
         ];
     }
   };
+
+  /** 全員の選択を公開し、だれと望みが重なったかを見せる。 */
+  const revealedList = (view: MatchView) =>
+    el(
+      'ul',
+      { className: 'revealed' },
+      ...view.revealed.map(({ sibling, sceneId, choiceId, claims }) => {
+        const choice = findScene(lifeCatalog, sceneId).choices.find(
+          ({ id }) => id === choiceId,
+        );
+        return el(
+          'li',
+          { className: claims ? 'claims' : '' },
+          el('b', {}, nameOf(view, sibling)),
+          ` ${choice?.label ?? ''}`,
+        );
+      }),
+    );
 
   const recordLine = (view: MatchView, record: LifeRecord): string => {
     switch (record.type) {
@@ -571,6 +591,7 @@ export function mountGame(root: HTMLElement): void {
         return `${missed}『${record.path}』。${record.text}`;
       }
       case 'yielded':
+        if (record.to.length === 0) return 'みんなで、ゆずり合った。';
         return `${record.to.map((id) => nameOf(view, id)).join('と')}に、道をゆずった。`;
       case 'helped':
         return `${nameOf(view, record.to)}を助けた。${record.owed ? '昔の恩を返した。' : ''}`;

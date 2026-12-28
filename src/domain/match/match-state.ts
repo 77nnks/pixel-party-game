@@ -53,6 +53,7 @@ export type LifeRecord = {
       readonly text: string;
       readonly support: 'used' | 'missed' | 'none';
     }
+  /** 全員がゆずり合って、だれも使わなかったときは、相手がいない。 */
   | { readonly type: 'yielded'; readonly to: readonly SiblingId[] }
   | {
       readonly type: 'helped' | 'refused';
@@ -74,6 +75,8 @@ export interface HelpRequest {
   readonly from: SiblingId;
   readonly to: SiblingId;
   readonly answer?: Answer;
+  /** 答えたときに、助ける余裕が残っていなかった。 */
+  readonly forced?: true;
 }
 
 type BySibling<T> = Readonly<Record<SiblingId, T>>;

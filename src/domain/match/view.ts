@@ -52,8 +52,29 @@ export interface MatchView {
   readonly me: Sibling & { readonly decided: boolean };
   readonly others: readonly OtherSibling[];
   readonly records: readonly LifeRecord[];
+  /** 望みが重なって、まだ反映できていない、公開済みの選択。ほかのときは空。 */
+  readonly revealed: readonly RevealedChoice[];
   readonly task: Task;
 }
+
+export interface RevealedChoice {
+  readonly sibling: SiblingId;
+  readonly sceneId: string;
+  readonly choiceId: string;
+  /** 家の力を望んだか。 */
+  readonly claims: boolean;
+}
+
+/** 考え直しへの答えは、全員がそろうまで含めない。 */
+const revealedChoices = ({ phase, siblings }: MatchState): RevealedChoice[] =>
+  phase.kind === 'reconsidering' || phase.kind === 'showdown'
+    ? siblings.map(({ id }) => ({
+        sibling: id,
+        sceneId: phase.scenes[id] ?? '',
+        choiceId: phase.choices[id] ?? '',
+        claims: phase.claimants.includes(id),
+      }))
+    : [];
 
 const pendingTask = (state: MatchState, me: Sibling): Task => {
   const { phase } = state;
@@ -62,18 +83,20 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
     case 'choosingGoals':
       return me.goalId ? wait : { kind: 'chooseGoal' };
     case 'choosing':
-      return me.id in phase.choices
+      return Object.hasOwn(phase.choices, me.id)
         ? wait
         : { kind: 'chooseScene', sceneId: phase.scenes[me.id] ?? '' };
     case 'reconsidering':
-      return phase.claimants.includes(me.id) && !(me.id in phase.answers)
+      return phase.claimants.includes(me.id) &&
+        !Object.hasOwn(phase.answers, me.id)
         ? { kind: 'reconsider' }
         : wait;
     case 'showdown':
       return phase.contenders.includes(me.id) ? { kind: 'showdown' } : wait;
     case 'askingHelp': {
       const trouble = phase.troubles[me.id];
-      if (!trouble || me.id in phase.asked) return wait;
+      if (!Object.hasOwn(phase.troubles, me.id) || !trouble) return wait;
+      if (Object.hasOwn(phase.asked, me.id)) return wait;
       const candidates = askableSiblings(
         me.id,
         state.siblings,
@@ -129,6 +152,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
         ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
       })),
     records: state.records.map((record) => hideReason(record, viewer)),
+    revealed: revealedChoices(state),
     task: pendingTask(state, me),
   };
 }

@@ -278,3 +278,13 @@ aside {
     font-size: 22px;
   }
 }
+
+.revealed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.revealed .claims b::after {
+  content: '（家の力を望む）';
+  color: var(--hot);
+}

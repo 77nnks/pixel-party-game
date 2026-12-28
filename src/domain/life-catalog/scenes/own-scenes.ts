@@ -413,4 +413,46 @@ export const ownScenes: readonly Scene[] = [
       ),
     ],
   ),
+  own(
+    'attic-45',
+    45,
+    '捨てられない箱',
+    '押し入れの奥から、若いころの夢がつまった箱が出てきた。ほこりは、20年分ある。',
+    [
+      option(
+        'again',
+        path(
+          'もう一度、始めてみる',
+          ['自分の時間が充実しそう', 'お金を使いそう'],
+          { grows: 'expression', helpful: 'expression' },
+          good('若い仲間に、師匠と呼ばれ始めた。', { freeTime: 3 }),
+          soso('道具をそろえただけで、満足した。', { freeTime: 2, money: -1 }),
+        ),
+      ),
+      option(
+        'sell',
+        path(
+          '値打ちのある物を、売ってみる',
+          ['お金になりそう'],
+          { grows: 'study', helpful: 'study' },
+          good('古い1冊に、驚く値がついた。', { money: 3 }),
+          soso('夕飯が、一品ふえた。', { money: 1, love: 1 }),
+        ),
+      ),
+      option(
+        'hand',
+        path(
+          '家族に、昔の話を聞かせる',
+          ['家庭が温かくなりそう'],
+          { grows: 'social' },
+          good('その晩から、夢の続きを一緒に考えている。', {
+            love: 2,
+            freeTime: 1,
+          }),
+          soso('3回目の話だと、言われた。', { love: 1, siblings: 1 }),
+          crisis('箱を運んで、腰を痛めた。', 'freeTime', '腰が痛くて動けない'),
+        ),
+      ),
+    ],
+  ),
 ];

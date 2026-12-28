@@ -13,6 +13,7 @@ import {
   choose,
   chooseGoal,
   reconsider,
+  startMatch,
 } from './match.ts';
 import { viewFor } from './view.ts';
 
@@ -37,6 +38,80 @@ describe('ほかの人から見えること', () => {
     expect(other(view, 'なつ')?.decided).toBe(false);
     expect(JSON.stringify(view)).not.toContain('いいえ');
     expect(viewFor(state, 'あき').me.decided).toBe(true);
+  });
+
+  it('望みが重なったら、考え直す前に全員の選択が公開される', () => {
+    const state = chooseAll(advanceTo(begin(), 18), {
+      あき: '進学',
+      はる: '進学',
+    });
+    const revealed = [
+      { sibling: 'あき', sceneId: '家族18', choiceId: '進学', claims: true },
+      { sibling: 'はる', sceneId: '家族18', choiceId: '進学', claims: true },
+      { sibling: 'なつ', sceneId: '家族18', choiceId: '就職', claims: false },
+    ];
+    for (const id of ['あき', 'はる', 'なつ']) {
+      expect(viewFor(state, id).revealed).toEqual(revealed);
+    }
+    expect(viewFor(chooseGoals(begin()), 'あき').revealed).toEqual([]);
+  });
+
+  it('「勝負する」と答えたことも、そろうまで見えない', () => {
+    let state = chooseAll(advanceTo(begin(), 18), {
+      あき: '進学',
+      はる: '進学',
+    });
+    const before = viewFor(state, 'はる');
+    state = reconsider(state, 'あき', 'compete', context);
+    const after = viewFor(state, 'はる');
+
+    expect(other(after, 'あき')?.decided).toBe(true);
+    expect({ ...after, others: [] }).toEqual({ ...before, others: [] });
+    expect(JSON.stringify(after)).not.toContain('compete');
+  });
+
+  it('全員がゆずり合ったときも、ゆずったことが記録に残る', () => {
+    let state = chooseAll(advanceTo(begin(), 18), {
+      あき: '進学',
+      はる: '進学',
+    });
+    state = reconsider(state, 'あき', 'yield', context);
+    state = reconsider(state, 'はる', 'yield', context);
+
+    expect(
+      viewFor(state, 'なつ').records.filter(({ type }) => type === 'yielded'),
+    ).toEqual([
+      { milestone: 18, sibling: 'あき', type: 'yielded', to: [] },
+      { milestone: 18, sibling: 'はる', type: 'yielded', to: [] },
+    ]);
+  });
+
+  it('2人から頼まれたら、2人分の頼みが一緒に見える', () => {
+    let state = chooseAll(advanceTo(begin(), 45), {
+      あき: '困る',
+      なつ: '困る',
+    });
+    state = askForHelp(state, 'あき', 'はる', context);
+    state = askForHelp(state, 'なつ', 'はる', context);
+
+    expect(viewFor(state, 'はる').task).toMatchObject({
+      kind: 'answerRequests',
+      requests: [{ from: 'あき' }, { from: 'なつ' }],
+    });
+  });
+
+  it('印がオブジェクトの組み込みの名前と同じでも、選んだことにならない', () => {
+    const siblings = ['constructor', 'toString'].map((id) => ({
+      id,
+      name: id,
+    }));
+    const state = chooseGoals(
+      startMatch({ lifeLength: 'short', siblings }, context),
+    );
+    const next = choose(state, 'constructor', 'はい', context);
+
+    expect(next.phase.kind).toBe('choosing');
+    expect(viewFor(next, 'toString').task.kind).toBe('chooseScene');
   });
 
   it('考え直しの答えは、そろうまで見えない', () => {

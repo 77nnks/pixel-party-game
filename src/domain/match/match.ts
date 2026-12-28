@@ -230,7 +230,7 @@ export function choose(
   if (!isAvailable(chosen(context, round, id).choice, sibling, state.support)) {
     throw new RuleViolation('今は選べない道です');
   }
-  if (state.siblings.some((other) => !(other.id in round.choices))) {
+  if (state.siblings.some((other) => !Object.hasOwn(round.choices, other.id))) {
     return { ...state, phase: { kind: 'choosing', ...round } };
   }
 
@@ -257,7 +257,7 @@ export function reconsider(
   }
   once(phase.answers, id);
   const answers = { ...phase.answers, [id]: answer };
-  if (phase.claimants.some((other) => !(other in answers))) {
+  if (phase.claimants.some((other) => !Object.hasOwn(answers, other))) {
     return { ...state, phase: { ...phase, answers } };
   }
 
@@ -314,6 +314,7 @@ function reflect(
         reconsidered.includes(id) || chosen(context, round, id).choice.yields,
     );
   const mutual = users.length === 0 ? reconsidered : [];
+  const yielded = users.length > 0 || mutual.length > 0;
   const troubles: Record<SiblingId, Trouble> = {};
   const records: LifeRecord[] = [];
 
@@ -324,7 +325,7 @@ function reflect(
     const path = missed && choice.claim ? choice.claim.otherwise : choice;
     const aftermath = pickAftermath(path, sibling, context.random);
 
-    if (yielders.includes(id) && users.length > 0) {
+    if (yielders.includes(id) && yielded) {
       records.push({ milestone, sibling: id, type: 'yielded', to: users });
     }
     records.push({
@@ -415,7 +416,7 @@ function deliverRequests(
   asked: Readonly<Record<SiblingId, SiblingId | null>>,
   context: MatchContext,
 ): MatchState {
-  if (Object.keys(troubles).some((id) => !(id in asked))) {
+  if (Object.keys(troubles).some((id) => !Object.hasOwn(asked, id))) {
     return { ...state, phase: { kind: 'askingHelp', troubles, asked } };
   }
   let next = state;
@@ -462,20 +463,19 @@ export function answerRequest(
   if (answer === 'help' && helpsLeft(state, id) <= 0) {
     throw new RuleViolation('助ける余裕がありません');
   }
+  const forced =
+    answer === 'refuse' && helpsLeft(state, id) <= 0
+      ? { forced: true as const }
+      : {};
   const requests = phase.requests.map((request) =>
-    request === target ? { ...request, answer } : request,
+    request === target ? { ...request, answer, ...forced } : request,
   );
   if (requests.some((request) => !request.answer)) {
     return { ...state, phase: { ...phase, requests } };
   }
 
-  // 助ける約束を先に反映し、余裕がなくて断ったかどうかを正しく残す。
-  const ordered = [
-    ...requests.filter((request) => request.answer === 'help'),
-    ...requests.filter((request) => request.answer === 'refuse'),
-  ];
   let next = state;
-  for (const request of ordered) {
+  for (const request of requests) {
     const trouble = phase.troubles[request.from];
     if (!trouble) throw new RuleViolation('困っていません');
     next = {

@@ -102,7 +102,7 @@ export function recoverByOutsider(
 export function settleRequest(
   outcome: HelpOutcome,
   milestone: Milestone,
-  { from, to, answer }: HelpRequest,
+  { from, to, answer, forced }: HelpRequest,
   trouble: Trouble,
 ): HelpOutcome {
   const owed = owes(outcome.gratitudes, to, from);
@@ -158,7 +158,7 @@ export function settleRequest(
           type: 'refused',
           to: from,
           owed,
-          ...(paying ? {} : { forced: true as const }),
+          ...(forced ? { forced } : {}),
         },
       ],
     },

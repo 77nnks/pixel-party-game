@@ -106,6 +106,7 @@ describe('ひとりの対戦', () => {
     game.stop();
     const resumed = resumeSoloGame(saved, seededRandom(9));
 
+    expect(resumed?.save()).toEqual(saved);
     expect(resumed?.view()).toEqual(game.view());
     expect(resumed?.computers).toEqual(game.computers);
     expect(resumed?.avatar).toEqual(game.avatar);

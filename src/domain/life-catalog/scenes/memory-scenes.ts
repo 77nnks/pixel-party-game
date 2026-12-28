@@ -11,7 +11,7 @@ const sequel = (
   choices: Scene['choices'],
 ): Scene => ({ id, milestone, followsMemory, title, text, choices });
 
-/** 5歳の思い出が、大人になる途中で返ってくる場面。 */
+/** 5歳の思い出が返ってくる場面。大人（22歳から）には、同じ思い出の人が4人いても届く数を置く。 */
 export const memoryScenes: readonly Scene[] = [
   sequel(
     'cake-gave-15',
@@ -293,6 +293,137 @@ export const memoryScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('だれの絵がいちばんかで、もめた。', { siblings: 2 }),
+        ),
+      ),
+    ],
+  ),
+  sequel(
+    'cake-gave-letter-22',
+    22,
+    'cake-gave',
+    '缶の中の手紙',
+    'お菓子の缶から、5歳のころの手紙が出てきた。「ケーキをくれたひとへ。おとなになったら、たすけます」。',
+    [
+      option(
+        'frame',
+        path(
+          '額に入れて、部屋にかざる',
+          ['家族を近くに感じられそう'],
+          { grows: 'craft' },
+          good('遊びに来た人が、みんな笑顔になった。', {
+            love: 2,
+            siblings: 1,
+          }),
+          soso('額のほうが、手紙より高くついた。', { love: 2 }),
+        ),
+      ),
+      option(
+        'call',
+        path(
+          '「今、助けて」と電話する',
+          ['きょうだい仲が深まりそう'],
+          { grows: 'social' },
+          good('引っ越しの手伝いに、朝いちばんで来てくれた。', {
+            siblings: 2,
+            freeTime: 1,
+          }),
+          soso('「時効だよ」と笑われた。', { siblings: 1, freeTime: 1 }),
+        ),
+      ),
+    ],
+  ),
+  sequel(
+    'cake-gave-order-45',
+    45,
+    'cake-gave',
+    '予約の名前',
+    'ケーキ屋で名前を言うと、店の人が箱を出した。だれかが毎年、自分の名前で1つ予約していたらしい。',
+    [
+      option(
+        'find',
+        path(
+          '予約した人を、こっそり探す',
+          ['人とのつながりが増えそう'],
+          { grows: 'study' },
+          good('犯人は、きょうだいだった。40年分のお礼を言えた。', {
+            siblings: 2,
+            love: 1,
+          }),
+          soso('見つからないが、ケーキはおいしい。', { freeTime: 2 }),
+        ),
+      ),
+      option(
+        'pass',
+        path(
+          '次の子のために、1つ予約して帰る',
+          ['だれかが喜びそう', '少しお金を使う'],
+          { grows: 'social' },
+          good('町じゅうに、予約の輪が広がった。', { love: 3, money: -1 }),
+          soso('翌年、お礼の絵がとどいた。', { love: 2 }),
+        ),
+      ),
+    ],
+  ),
+  sequel(
+    'cake-drew-wall-22',
+    22,
+    'cake-drew',
+    '白い壁',
+    '新しい部屋の壁が、真っ白だった。5歳のころなら、もうケーキをかいている。',
+    [
+      option(
+        'paint',
+        path(
+          '大家さんに頼んで、壁に描く',
+          ['好きなことに夢中になれそう'],
+          { grows: 'expression' },
+          good('大家さんが、全部の部屋に頼みに来た。', {
+            money: 2,
+            freeTime: 1,
+          }),
+          soso('ケーキのつもりが、帽子に見える。', { freeTime: 2 }),
+        ),
+      ),
+      option(
+        'friends',
+        path(
+          '友達を呼んで、寄せ書きにする',
+          ['人とのつながりが増えそう'],
+          { grows: 'social' },
+          good('その中のひとりと、恋が始まった。', { love: 3 }),
+          soso('知らない人の名前も、まじっていた。', { love: 1, freeTime: 1 }),
+        ),
+      ),
+    ],
+  ),
+  sequel(
+    'cake-drew-box-45',
+    45,
+    'cake-drew',
+    '菓子箱の絵',
+    '近所の菓子店が、箱の絵を頼みたいと言う。見本に渡されたのは、5歳の自分がかいたケーキの絵だった。',
+    [
+      option(
+        'remake',
+        path(
+          '今の腕で、かきなおす',
+          ['仕事が広がりそう'],
+          { grows: 'craft', helpful: 'expression' },
+          good('箱ほしさに、お客さんが並んだ。', { work: 2, money: 1 }),
+          soso('店主は、昔の絵のほうを気に入っていた。', { work: 1, money: 1 }),
+        ),
+      ),
+      option(
+        'keep',
+        path(
+          '5歳の絵のまま、使ってもらう',
+          ['家族が喜びそう'],
+          { grows: 'expression' },
+          good('箱を見たきょうだいが、同じ日に集まった。', {
+            siblings: 2,
+            love: 1,
+          }),
+          soso('母が、箱を30個も買いしめた。', { love: 2 }),
         ),
       ),
     ],

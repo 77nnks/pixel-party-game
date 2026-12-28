@@ -36,14 +36,22 @@ export const isAvailable = (
     sibling.skills[choice.requires.skill] >= choice.requires.level) &&
   (!choice.claim || support > 0);
 
-/** まだ続きが届いていない思い出。1つの思い出が、同じ人に何度も返らないようにする。 */
+/** 大人として数え始める年齢（仮）。仕様004。 */
+const ADULT = 22;
+
+/**
+ * 大人になってから、まだ続きが届いていない思い出。1つの思い出が、大人に何度も返らないようにする。
+ * 子どものうちに届いた続きは数えない。
+ */
 const waitingMemories = (
   catalog: LifeCatalog,
   sibling: Sibling,
   records: readonly LifeRecord[],
 ): string[] => {
   const returned = records.flatMap((record) =>
-    record.type === 'chose' && record.sibling === sibling.id
+    record.type === 'chose' &&
+    record.sibling === sibling.id &&
+    record.milestone >= ADULT
       ? [findScene(catalog, record.sceneId).followsMemory]
       : [],
   );

@@ -150,6 +150,8 @@ Given(
 When('同じ端末で開き直す', function (this: SoloWorld) {
   const game = resumeSoloGame(JSON.parse(this.saved), seededRandom(2));
   assert.ok(game);
+  // 恩や記録など、画面に出ないことも残っている。
+  assert.deepEqual(game.save(), JSON.parse(this.saved));
   this.game = game;
 });
 Then('{int} 歳の節目から続きを遊べる', function (this: SoloWorld, age: number) {

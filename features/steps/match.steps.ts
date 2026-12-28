@@ -216,7 +216,11 @@ When('{string} が選び終える', function (this: MatchWorld, name: string) {
 
 const assertRevealed = (world: MatchWorld) => {
   for (const { id } of world.state.siblings) {
-    assert.equal(viewFor(world.state, id).records.length, 3);
+    const { records } = viewFor(world.state, id);
+    assert.deepEqual(
+      records.map((r) => (r.type === 'chose' ? [r.sibling, r.choiceId] : [])),
+      world.state.siblings.map((sibling) => [sibling.id, 'はい']),
+    );
   }
 };
 

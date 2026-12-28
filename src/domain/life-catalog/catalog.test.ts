@@ -58,13 +58,23 @@ describe('場面の決まりごと', () => {
 });
 
 describe('一生のつながり', () => {
-  it('どの節目でも、3人に違う場面か、家族の場面を届けられる', () => {
+  it('家の力は持ち越せるので、場面の文章で人数を決めつけない', () => {
+    for (const scene of scenes.filter((s) => s.family && s.milestone > 5)) {
+      expect(scene.title + scene.text, scene.id).not.toMatch(
+        /(ひとり|1人)(分|だけ)/,
+      );
+    }
+  });
+
+  it('どの節目でも、4人に違う場面か、家族の場面を届けられる', () => {
     for (const milestone of MILESTONES) {
       const family = at(milestone).some((scene) => scene.family);
+      // 15歳と22歳では、4人のうち1人以上に、5歳の思い出の続きが届く。
       const own = at(milestone).filter(
         (scene) => !scene.family && !scene.followsMemory,
       );
-      expect(family || own.length >= 3, `${milestone}歳`).toBe(true);
+      const needed = milestone === 15 || milestone === 22 ? 3 : 4;
+      expect(family || own.length >= needed, `${milestone}歳`).toBe(true);
     }
   });
 
@@ -75,7 +85,7 @@ describe('一生のつながり', () => {
     }
   });
 
-  it('5歳の思い出には、3人が同じ思い出を持っても届くだけの続きがある', () => {
+  it('5歳の思い出には、4人が同じ思い出を持っても、大人になってから届くだけの続きがある', () => {
     const childhood = at(5)
       .flatMap((scene) => scene.choices)
       .flatMap((choice) =>
@@ -83,8 +93,12 @@ describe('一生のつながり', () => {
       )
       .flatMap(({ memory }) => memory ?? []);
     for (const memory of new Set(childhood)) {
-      const sequels = scenes.filter((s) => s.followsMemory === memory);
-      expect(sequels.length, memory).toBeGreaterThanOrEqual(3);
+      const sequels = scenes.filter(
+        (s) => s.followsMemory === memory && s.milestone >= 22,
+      );
+      // ケーキを食べられるのは、家の力の分だけ。
+      const most = memory === 'cake-ate' ? 1 : 4;
+      expect(sequels.length, memory).toBeGreaterThanOrEqual(most);
     }
   });
 });
