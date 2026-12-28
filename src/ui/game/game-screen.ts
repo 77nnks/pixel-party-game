@@ -10,6 +10,11 @@ import {
   type Progress,
   yearsBetween,
 } from '../../application/playback.ts';
+import {
+  choiceNote,
+  SKILL_NAMES,
+  usesSupport,
+} from '../../application/choice-note.ts';
 import { describeRecord } from '../../application/describe-record.ts';
 import {
   addMatch,
@@ -88,7 +93,9 @@ import {
   SHELF_WIDTH,
   SHELVES,
 } from './mementos.ts';
+import type { TuneName } from '../sound/tunes.ts';
 import { button, face, LENGTHS, picture } from '../parts.ts';
+import { sound, soundButton } from '../sound/index.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
@@ -102,13 +109,6 @@ const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
   love: '恋愛と家族',
   siblings: 'きょうだい仲',
   freeTime: '自分の時間',
-};
-const SKILL_NAMES: Readonly<Record<Skill, string>> = {
-  study: '学び',
-  body: '体',
-  expression: '表現',
-  social: '人づきあい',
-  craft: 'ものづくり',
 };
 const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
   achieved: 'かなった',
@@ -179,6 +179,14 @@ const BIRTHS: Readonly<Record<number, readonly [string, string]>> = {
   3: ['三つ子', '三つの人生'],
   4: ['四つ子', '四つの人生'],
 };
+const MOOD_SOUNDS = { good: 'joy', soso: 'item', bad: 'worry' } as const;
+/** 恋の場面、家の中、町や学校で、曲を変える。 */
+const tuneOf = (caption: string, place: string): TuneName =>
+  /恋|とのこと/.test(caption)
+    ? 'love'
+    : place === 'living-room' || place === 'one-room'
+      ? 'home'
+      : 'town';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const room = new Image();
@@ -383,6 +391,7 @@ export function mountGame(root: HTMLElement): void {
     next.friends?.onPace(() => followPace());
     next.friends?.onReact((from, reaction) => {
       reactions.set(from, reaction);
+      sound.play('react');
       render();
       setTimeout(() => {
         if (reactions.get(from) !== reaction) return;
@@ -461,6 +470,7 @@ export function mountGame(root: HTMLElement): void {
     const saved = savedGame();
     saved?.game.stop();
     const seat = savedSeat();
+    sound.music('home');
     const start = button('友達と遊ぶ', () => gather(null), 'primary');
     show(
       el(
@@ -486,6 +496,7 @@ export function mountGame(root: HTMLElement): void {
               }),
             seat && button('さっきの部屋に戻る', () => gather(seat)),
             pastMatches().length > 0 && button('前回までの記録', () => album()),
+            soundButton(),
             button('ひとりで遊ぶ', makeAvatar),
             start,
           ),
@@ -707,6 +718,7 @@ export function mountGame(root: HTMLElement): void {
         item.style.setProperty('--own', ownColors[avatarOf(id).own]);
         return item;
       }),
+      soundButton('leave'),
       ...(game?.friends ? [leaveButton()] : []),
     );
   };
@@ -1082,19 +1094,6 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
-  const choiceNote = (choice: Choice, view: MatchView) => {
-    const { requires, helpfulSkill, hints } = choice;
-    if (requires && view.me.skills[requires.skill] < requires.level) {
-      return `${SKILL_NAMES[requires.skill]}が足りない`;
-    }
-    if (choice.claim && view.support < 1) return '家の力が残っていない';
-    const helps =
-      helpfulSkill && view.me.skills[helpfulSkill] > 0
-        ? `${SKILL_NAMES[helpfulSkill]}が得意なので、うまくいきやすい`
-        : null;
-    return [...hints, helps].filter(Boolean).join('・');
-  };
-
   const taskBody = (view: MatchView, task: Task): HTMLElement[] => {
     const current = game;
     if (!current) return [];
@@ -1126,7 +1125,7 @@ export function mountGame(root: HTMLElement): void {
       }
       case 'chooseScene': {
         const scene = findScene(lifeCatalog, task.sceneId);
-        const shared = scene.choices.some(({ claim }) => claim);
+        const shared = usesSupport(scene);
         return [
           el('p', { className: 'line' }, scripts[scene.id]?.ask ?? scene.title),
           ...(shared
@@ -1145,7 +1144,7 @@ export function mountGame(root: HTMLElement): void {
               confirmable(
                 choice.id,
                 choice.label,
-                choiceNote(choice, view),
+                choiceNote(choice, view.me, view.support),
                 () => current.act({ kind: 'choose', choiceId: choice.id }),
                 !isAvailable(choice, view.me, view.support),
               ),
@@ -1418,6 +1417,7 @@ export function mountGame(root: HTMLElement): void {
     };
     place.textContent = '';
     year.hidden = false;
+    sound.play('years');
     const go = button('次へ', done, 'primary');
     talk.replaceChildren(
       el(
@@ -1468,6 +1468,7 @@ export function mountGame(root: HTMLElement): void {
     const who = line.who ? speakerOf(line.who, cast) : null;
     parts.place.textContent = `${ageNow()}歳 ${script.when}`;
     parts.stage.show(setting, script.when);
+    if (line.cue) sound.play(line.cue);
     if (line.cue === 'enter' && who) parts.stage.enter(who.key);
     else if (line.cue) {
       parts.stage.hop(
@@ -1537,6 +1538,7 @@ export function mountGame(root: HTMLElement): void {
     const last = beat.records.at(-1) ?? 0;
     const record = view.records[last];
     if (record?.type !== 'chose') return;
+    sound.play(MOOD_SOUNDS[record.tone]);
     const { sibling } = record;
     const gave = beat.records.length > 1 && view.records[beat.records[0] ?? 0];
     const thanks = view.records.flatMap((other) =>
@@ -1669,6 +1671,7 @@ export function mountGame(root: HTMLElement): void {
             : `${nameOf(view, sibling)}と${name}が、恋人になった！`
           : '';
     parts.place.textContent = `${ageNow()}歳 恋のゆくえ`;
+    if (isBig) sound.play(refused ? 'worry' : 'love');
     parts.stage.show(couple(view, sibling, character, mood), title || name);
     parts.stage.hop(sibling, ...(mood === 'good' ? [character] : []));
     tellLine(
@@ -1762,6 +1765,7 @@ export function mountGame(root: HTMLElement): void {
     const ids = ranking.map(({ id }) => id);
     parts.place.textContent = `${ageNow()}歳 ${topic}`;
     parts.stage.show(gathering(view, ids, ids[0]), `${topic}の順位`);
+    sound.play('win');
     parts.stage.hop(ids[0] ?? '');
     const controls = page();
     parts.talk.replaceChildren(
@@ -1912,6 +1916,7 @@ export function mountGame(root: HTMLElement): void {
     const isBetter = record.turned === 'better';
     const cheers = record.cheeredBy.map((id) => nameOf(view, id)).join('と');
     const open = () => {
+      sound.play(record.turned);
       parts.stage.show(
         spotlight(view, record.sibling, script, isBetter ? 'good' : 'bad'),
         isBetter ? '好転した' : '悪化した',
@@ -1947,6 +1952,7 @@ export function mountGame(root: HTMLElement): void {
         ? [el('p', { className: 'note' }, `${cheers}が、応援している！`)]
         : []),
     );
+    sound.play('suspense');
     if (calm) open();
     else later(open, SUSPENSE_TIME);
   };
@@ -2023,6 +2029,7 @@ export function mountGame(root: HTMLElement): void {
           const record = view.records[i];
           return record?.type === 'chose' ? [record] : [];
         });
+        sound.play('reveal');
         parts.stage.hop(...view.order);
         const controls = pager(view, beat, 1, () => finish(beat, view));
         parts.talk.replaceChildren(
@@ -2150,6 +2157,8 @@ export function mountGame(root: HTMLElement): void {
       finaleRow.replaceChildren(...farewell(view));
       return;
     }
+    sound.music('finale');
+    sound.play('win');
     finaleRow = el('div', { className: 'row' }, ...farewell(view));
     show(
       el(
@@ -2294,6 +2303,7 @@ export function mountGame(root: HTMLElement): void {
     closeContest();
     shell.year.hidden = true;
     showBeat(shell, view, beat);
+    sound.music(tuneOf(shell.place.textContent, shell.stage.place()));
     shell.shelves.hidden = shell.stage.place() !== 'living-room';
   };
 

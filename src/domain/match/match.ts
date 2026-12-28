@@ -691,7 +691,7 @@ export const eventReward = (
   age: Milestone,
 ): Partial<LifePillars> => {
   // 最後の行事は、逆転の機会になるように大きくする。
-  const step = age === 65 ? 2 : 1;
+  const step = age === 65 ? 3 : 1;
   if (place === 0) return { siblings: step, freeTime: step };
   return place < players - 1 ? { freeTime: step } : {};
 };

@@ -20,6 +20,10 @@ import {
   readClientMessage,
   type RoomView,
 } from '../../src/application/room-protocol.ts';
+import {
+  resumeSoloGame,
+  startSoloGame,
+} from '../../src/application/solo-game.ts';
 import { type Avatar, initialAvatar } from '../../src/domain/avatar/index.ts';
 import { entrust } from '../../src/domain/computer/autopilot.ts';
 import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
@@ -715,7 +719,16 @@ const SITUATIONS: Readonly<Record<string, (world: RoomWorld) => void>> = {
         (name) => viewOf(world, name).task.kind === 'chooseScene',
       ),
     );
-    replaceState(world, { support: 1 });
+    // 18歳の家族の場面は何種類もあるので、貯金の場面にそろえる。
+    const everyone = stateOf(world).siblings.map(({ id }) => id);
+    replaceState(world, {
+      support: 1,
+      phase: {
+        kind: 'choosing',
+        scenes: Object.fromEntries(everyone.map((id) => [id, 'savings-18'])),
+        choices: {},
+      },
+    });
     const claim =
       findScene(lifeCatalog, 'savings-18').choices.find((each) => each.claim) ??
       assert.fail();
@@ -981,3 +994,56 @@ Then('賭けずに、次へ進む', function (this: RoomWorld) {
   playUntil(this, () => ageOf(this) > 5);
   assert.ok(stateOf(this).records.every(({ type }) => type !== 'gambled'));
 });
+
+// ---- 016 ひとりの対戦との違い ----
+
+Given(
+  'ひとりの対戦と友達との対戦で、柱と目標の進み具合が同じである',
+  function (this: RoomWorld) {
+    begin(this, NAMES.slice(0, 3));
+    const { siblings } = stateOf(this);
+    replaceState(this, {
+      siblings: siblings.map((sibling, i) => ({
+        ...sibling,
+        goalId: sibling.goalCandidates[0] ?? '',
+        pillars: { ...sibling.pillars, work: 4 + i, love: 7 - i },
+        skills: { ...sibling.skills, craft: 1 + i },
+      })),
+    });
+  },
+);
+When('どちらの対戦も終わる', function (this: RoomWorld) {
+  replaceState(this, { phase: { kind: 'finished' } });
+});
+Then('どちらの対戦でも、幸せ点は同じである', function (this: RoomWorld) {
+  const alone = startSoloGame({ avatar: initialAvatar, random: seeded(1) });
+  alone.stop();
+  const solo = resumeSoloGame(
+    { ...alone.save(), state: stateOf(this) },
+    seeded(1),
+  );
+  assert.ok(solo);
+  assert.ok(solo.results()?.length);
+  assert.deepEqual(solo.results(), playOf(this, 'あき').results);
+});
+
+Given(
+  '{string} と {string} が部屋にいる',
+  function (this: RoomWorld, a: string, b: string) {
+    gather(this, [a, b]);
+  },
+);
+When('2 人で対戦を始める', function (this: RoomWorld) {
+  const names = Object.keys(this.ids);
+  for (const name of names) send(this, name, { type: 'ready', ready: true });
+  send(this, names[0] ?? '', { type: 'start' });
+});
+Then(
+  'きょうだいは {string} と {string} の 2 人だけである',
+  function (this: RoomWorld, a: string, b: string) {
+    assert.deepEqual(
+      stateOf(this).siblings.map(({ name }) => name),
+      [a, b],
+    );
+  },
+);

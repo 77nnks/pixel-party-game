@@ -60,12 +60,16 @@ export function lifeType([path, value, decision]: Axes): LifeReview['type'] {
   };
 }
 
-// 仮。最初と最後に加え、間にある最初のきょうだいとの選択、なければ中ほどを残す。
+// 仮。最初と最後に加え、間にある恩返しか最初のきょうだいとの選択、なければ中ほどを残す。
 function highlights(records: readonly LifeRecord[]) {
   if (records.length <= 3) return records;
-  let social = records.findIndex(
-    (r) => r.type === 'yielded' || r.type === 'helped' || r.type === 'refused',
-  );
+  // 昔の恩を返したことは、ほかのやりとりより先に選ぶ。
+  let social = records.findIndex((r) => r.type === 'helped' && r.owed);
+  if (social < 0)
+    social = records.findIndex(
+      (r) =>
+        r.type === 'yielded' || r.type === 'helped' || r.type === 'refused',
+    );
   // 家の力を使った人がいないと、最初からゆずった選択には yielded が付かない。
   if (social < 0) {
     social = records.findIndex(
