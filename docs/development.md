@@ -11,7 +11,7 @@
 | 3. 言葉と境界       | 使う言葉の意味と、ルールのまとまり     | [glossary.md](glossary.md)、[context-map.md](context-map.md) | 合意済み |
 | 4. モデル           | 一緒に変わるものと、必ず守る決まり     | [domain-model.md](domain-model.md)                           | 合意済み |
 | 5. 機能ごとの仕様   | 目的、受け入れ基準、具体例、対象外     | [機能の一覧](../specs/README.md)、`features/`                | 合意済み |
-| 6. 実装の計画       | 作る順番と、最初に遊べるようにする範囲 | [implementation-plan.md](implementation-plan.md)             | 確認中   |
+| 6. 実装の計画       | 作る順番と、最初に遊べるようにする範囲 | [implementation-plan.md](implementation-plan.md)             | 合意済み |
 
 - 各段階では、案を示す、疑問を出す、決める、記録する、の順に進める。決めるのはプロジェクトの持ち主。
 - 仕様の案を出すときは、[市場調査](market-research.md)のゲームがどうしているかも並べて比べる。
