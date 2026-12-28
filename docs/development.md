@@ -13,7 +13,7 @@
 | 5. 機能ごとの仕様   | 目的、受け入れ基準、具体例、対象外     | [機能の一覧](../specs/README.md)、`features/`                | 合意済み |
 | 6. 実装の計画       | 作る順番と、最初に遊べるようにする範囲 | [implementation-plan.md](implementation-plan.md)             | 合意済み |
 | 7. 見た目           | 雰囲気、画面、人物、絵の規格           | [visual-design.md](visual-design.md)                         | 確認中   |
-| 8. シナリオ         | 境目の例と、まだ答えがない場面         | [bdd.md](bdd.md)、`features/`                                | 確認中   |
+| 8. シナリオ         | 境目の例と、まだ答えがない場面         | [bdd.md](bdd.md)、`features/`                                | 合意済み |
 
 - 各段階では、案を示す、疑問を出す、決める、記録する、の順に進める。決めるのはプロジェクトの持ち主。
 - 仕様の案を出すときは、[市場調査](market-research.md)のゲームがどうしているかも並べて比べる。
