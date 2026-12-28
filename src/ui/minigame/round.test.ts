@@ -58,3 +58,29 @@ it('健康診断は目標の75を中心に表示を丸める', () => {
   expect(game.update(7560).reading).toBe(75);
   expect(game.update(7640).reading).toBe(75);
 });
+
+it.each(['かくれんぼ', '虫とり', '引っ越し', '大掃除'])(
+  '%sは偶然で場所が変わり、誤答は制限時間を縮めない',
+  (name) => {
+    const topic = TOPICS.find((t) => t.name === name);
+    if (!topic) throw Error(name);
+    const game = round(topic, () => 0.999, 0);
+    expect(game.update(3999, 11).phase).toBe('intro');
+    expect(game.update(4000, 0).phase).toBe('find');
+    expect(game.update(18500, 0).remaining).toBe(500);
+    expect(game.update(18999, 11).score).toBe(-16999);
+    expect(game.update(19000, 0).score).toBe(-16999);
+    expect(round(topic, () => 0, 0).update(4200, 0).score).toBe(-200);
+    expect(round(topic, () => 0, 0).update(19000, 0).score).toBe(-Infinity);
+  },
+);
+
+it('一夜漬けではノートの科目を覚える', () => {
+  const topic = TOPICS.find((t) => t.name === '一夜漬け');
+  if (!topic) throw Error();
+  const game = round(topic, () => 0, 0);
+  expect(game.question).toEqual(['理', '理', '理']);
+  expect(game.update(8000, 0).phase).toBe('answer');
+  game.update(8100, 0);
+  expect(game.update(8200, 0).score).toBe(3);
+});

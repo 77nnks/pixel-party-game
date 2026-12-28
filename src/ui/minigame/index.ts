@@ -1,8 +1,15 @@
 import type { Topic } from '../../domain/minigame/topics.ts';
 import type { Random } from '../../domain/shared/types.ts';
 import { el } from '../dom.ts';
-import { round, type Action, type Frame } from './round.ts';
-import { draw } from './picture.ts';
+import {
+  round,
+  cells,
+  columns,
+  kinds,
+  type Action,
+  type Frame,
+} from './round.ts';
+import { draw, paintItem } from './picture.ts';
 import './minigame.css';
 
 export interface MinigameOptions {
@@ -16,19 +23,10 @@ export function mountMinigame(
   root: HTMLElement,
   { topic, replay, random, onFinish }: MinigameOptions,
 ): () => void {
-  const age = topic.milestone;
-  const faces = age === 22 || age === 65;
+  const { name } = topic;
   const game = round(topic, random, performance.now());
-  const instruction = {
-    5: '品物を左から順に覚えて、同じ順番で選ぼう。',
-    10: '走者が白いゴール線に着いたら、写真を撮ろう。',
-    15: '時計を見ずに、10秒ぴったりで鉛筆を置こう。',
-    18: '記号を左から順に覚えて、同じ順番で選ぼう。',
-    22: '取引先の顔と名前を覚えて、顔に合う名前を選ぼう。',
-    30: '3人そろって笑った瞬間に、写真を撮ろう。',
-    45: '数字が 75 になったら止めよう。',
-    65: '昔の写真と名前を覚えて、一人ずつ名前を当てよう。',
-  }[age];
+  const { instruction, faces } = game;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clock = el('span');
   const picture = el('canvas', { width: 160, height: 48, ariaHidden: 'true' });
   const prompt = el('p', { ariaLive: 'polite' });
@@ -40,14 +38,10 @@ export function mountMinigame(
     el(
       'header',
       {},
-      el(
-        'span',
-        {},
-        replay ? '再戦' : topic.kind === 'stop' ? '止める' : '覚える',
-      ),
+      el('span', {}, replay ? '再戦' : kinds[topic.kind]),
       clock,
     ),
-    el('h2', {}, age + '歳　' + topic.name),
+    el('h2', {}, topic.milestone + '歳　' + name),
     picture,
     labels,
     prompt,
@@ -65,25 +59,57 @@ export function mountMinigame(
         onclick: () => render(action),
         onkeydown: (event: KeyboardEvent) => {
           if (event.repeat) event.preventDefault();
+          if (topic.kind !== 'find' || typeof action !== 'number') return;
+          const steps: Record<string, number> = {
+            ArrowLeft: -1,
+            ArrowRight: 1,
+            ArrowUp: -columns,
+            ArrowDown: columns,
+          };
+          const step = steps[event.key];
+          if (step !== undefined) {
+            event.preventDefault();
+            const next = (action + step + cells) % cells;
+            const tiles = controls.querySelectorAll('button');
+            tiles[next]?.focus({ preventScroll: true });
+          }
         },
       },
       label,
     );
   }
   function show({ phase, index, score }: Frame) {
+    controls.classList.toggle('minigame-search', phase === 'find');
     controls.replaceChildren();
     labels.replaceChildren();
     if (phase === 'intro') {
-      prompt.textContent = instruction;
+      prompt.textContent =
+        topic.kind === 'find'
+          ? instruction + '　押し間違いは記録に＋1秒。'
+          : instruction;
       controls.append(button('はじめる', 'start'));
     } else if (phase === 'stop') {
       prompt.textContent = instruction;
-      controls.append(
-        button(
-          age === 15 ? '鉛筆を置く' : age === 45 ? '止める' : '写真を撮る',
-          'stop',
-        ),
-      );
+      controls.append(button(game.stopLabel, 'stop'));
+    } else if (phase === 'find') {
+      prompt.textContent = instruction;
+      for (let i = 0; i < cells; i++) {
+        const tile = button('', i);
+        tile.ariaLabel =
+          String(Math.floor(i / columns) + 1) +
+          '行' +
+          ((i % columns) + 1) +
+          '列';
+        const icon = el('canvas', {
+          width: 32,
+          height: 20,
+          ariaHidden: 'true',
+        });
+        const ctx = icon.getContext('2d');
+        if (ctx) paintItem(ctx, name, i === game.answer);
+        tile.append(icon);
+        controls.append(tile);
+      }
     } else if (phase === 'study') {
       prompt.textContent = faces ? '顔と名前を覚えよう' : '左から順に覚えよう';
       labels.append(
@@ -100,9 +126,11 @@ export function mountMinigame(
       prompt.textContent =
         score === -Infinity
           ? '時間切れ'
-          : topic.kind === 'memory'
-            ? score + ' / 3 問正解'
-            : '目標との差　' + Math.abs(score ?? 0) + ' ミリ秒';
+          : topic.kind === 'find'
+            ? '記録　' + Math.abs(score ?? 0) / 1000 + ' 秒'
+            : topic.kind === 'memory'
+              ? score + ' / 3 問正解'
+              : '目標との差　' + Math.abs(score ?? 0) + ' ミリ秒';
     }
     controls.querySelector('button')?.focus({ preventScroll: true });
   }
@@ -119,14 +147,21 @@ export function mountMinigame(
         ? seconds + '秒後に自動開始'
         : phase === 'done'
           ? '記録'
-          : phase === 'stop' && age === 15
+          : phase === 'stop' && name === '定期テスト'
             ? '計測中'
             : '残り ' + seconds + ' 秒';
-    if (key !== last || (phase === 'stop' && age !== 15)) {
-      draw(picture, age, frame, game);
+    if (key !== last || (phase === 'stop' && name !== '定期テスト')) {
+      draw(picture, name, frame, game, reduced.matches);
       last = key;
     }
-    if (age === 45 && phase === 'stop') labels.textContent = String(reading);
+    if (name === '健康診断' && phase === 'stop')
+      labels.textContent = String(reading);
+    if (
+      phase === 'find' &&
+      (labels.textContent === '' || typeof action === 'number')
+    ) {
+      labels.textContent = '押し間違い　＋' + frame.mistakes + ' 秒';
+    }
     if (score !== undefined) {
       disposed = true;
       onFinish(score);

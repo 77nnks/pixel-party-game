@@ -2,24 +2,28 @@ import { expect, it } from 'vitest';
 import { MILESTONES } from '../shared/types.ts';
 import { chooseTopic, TOPICS } from './topics.ts';
 
-it('全節目でその年齢の題材が遊べ、使用済みでも候補が尽きない', () => {
-  expect(TOPICS.map((t) => t.milestone)).toEqual(MILESTONES);
-  for (const age of MILESTONES) {
-    const topic = chooseTopic(age, [], () => 0);
-    expect(topic.milestone).toBe(age);
-    expect(chooseTopic(age, [topic.name], () => 0)).toEqual(topic);
-  }
-});
+it.each(MILESTONES)(
+  '%i歳では違う遊び方を優先し、一巡したらまた選べる',
+  (age) => {
+    const first = chooseTopic(age, [], () => 0);
+    const second = chooseTopic(age, [first.name], () => 0);
+    expect(first.milestone).toBe(age);
+    expect(second.milestone).toBe(age);
+    expect(second.kind).not.toBe(first.kind);
+    expect(chooseTopic(age, [second.name], () => 0.99)).toEqual(first);
+    expect(chooseTopic(age, [first.name, second.name], () => 0.99)).toEqual(
+      second,
+    );
+  },
+);
 
-it('ほかの年齢を除き、未使用の候補から選ぶ', () => {
-  const extra = {
-    milestone: 15,
-    name: '一夜漬け',
-    description: 'ノートを覚えて答える',
-    kind: 'memory',
-  } as const;
-  const topics = [...TOPICS, extra];
-  expect(chooseTopic(15, ['定期テスト'], () => 0, topics)).toEqual(extra);
-  expect(chooseTopic(15, [], () => 0.99, topics)).toEqual(extra);
-  expect(() => chooseTopic(5, [], () => 0, [extra])).toThrow();
+it('該当する年齢がなければ知らせる', () => {
+  expect(() =>
+    chooseTopic(
+      5,
+      [],
+      () => 0,
+      TOPICS.filter((t) => t.milestone !== 5),
+    ),
+  ).toThrow();
 });

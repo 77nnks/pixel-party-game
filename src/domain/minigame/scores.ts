@@ -1,6 +1,7 @@
+import { NO_RECORD } from './contest.ts';
 import type { Random } from '../shared/types.ts';
 
-// どちらの遊び方も大きい記録ほど上位。時刻は端末内で同じ基準・単位で測る。
+// どの遊び方も大きい記録ほど上位。時刻は端末内で同じ基準・単位で測る。
 export function stopScore(target: number, pressed: number | null): number {
   return pressed === null ? -Infinity : -Math.abs(pressed - target);
 }
@@ -23,4 +24,27 @@ export function memoryScore(
 ): number {
   return question.filter((expected, index) => expected === answers[index])
     .length;
+}
+
+// 仮。誤答は記録だけに1秒ずつ加算。保存時の「記録なし」は成功に使わない。
+export function findScore(elapsed: number | null, mistakes: number): number {
+  return elapsed === null
+    ? -Infinity
+    : Math.max(NO_RECORD + 1, -(Math.round(elapsed) + 1000 * mistakes));
+}
+
+export function createSearch(size: number, random: Random) {
+  const answer = Math.floor(random() * size);
+  let mistakes = 0;
+  return {
+    answer,
+    select(index: number, elapsed: number) {
+      if (index === answer) return findScore(elapsed, mistakes);
+      if (Number.isInteger(index) && index >= 0 && index < size) mistakes++;
+      return undefined;
+    },
+    get mistakes() {
+      return mistakes;
+    },
+  };
 }

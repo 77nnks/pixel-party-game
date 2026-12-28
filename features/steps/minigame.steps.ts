@@ -42,30 +42,23 @@ interface MinigameWorld extends World {
   scores: Map<string, number>;
   result: RoundResult;
   replay: Map<string, number>;
-  topics?: readonly Topic[];
   played?: string[];
   topic: Topic;
 }
 
 Given(
-  '{int} 歳の節目に「{word}」と「{word}」がある',
+  '{int} 歳の節目に遊び方の違う「{word}」と「{word}」がある',
   function (
     this: MinigameWorld,
     age: Milestone,
     first: string,
     second: string,
   ) {
-    const topic = TOPICS.find((t) => t.milestone === age && t.name === first);
-    assert.ok(topic);
-    this.topics = [
-      topic,
-      {
-        milestone: age,
-        name: second,
-        description: 'ノートを覚えて答える',
-        kind: 'memory',
-      },
-    ];
+    const available = TOPICS.filter((t) => t.milestone === age);
+    const a = available.find((t) => t.name === first);
+    const b = available.find((t) => t.name === second);
+    assert.ok(a && b);
+    assert.notEqual(a.kind, b.kind);
   },
 );
 Given(
@@ -81,7 +74,6 @@ When(
       Number(age) as Milestone,
       this.played ?? [],
       () => 0,
-      this.topics,
     );
   },
 );

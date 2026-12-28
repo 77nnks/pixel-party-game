@@ -2,7 +2,7 @@ import { TOPICS, type Topic } from '../../domain/minigame/topics.ts';
 import { el } from '../dom.ts';
 import { mountMinigame } from './index.ts';
 import { draw } from './picture.ts';
-import { round } from './round.ts';
+import { round, kinds } from './round.ts';
 
 const root = document.querySelector('main');
 if (!root) throw Error('見本の表示先がありません');
@@ -46,7 +46,7 @@ function menu() {
   const cards = TOPICS.map((topic) => {
     const canvas = el('canvas', { width: 160, height: 48, ariaHidden: 'true' });
     const preview = round(topic, () => 0, 0);
-    draw(canvas, topic.milestone, preview.update(0), preview);
+    draw(canvas, topic.name, preview.update(0), preview);
     return el(
       'button',
       { onclick: () => start(topic) },
@@ -54,13 +54,7 @@ function menu() {
       el(
         'span',
         {},
-        el(
-          'b',
-          {},
-          topic.milestone +
-            '歳　' +
-            (topic.kind === 'stop' ? '止める' : '覚える'),
-        ),
+        el('b', {}, topic.milestone + '歳　' + kinds[topic.kind]),
         topic.name,
       ),
     );
