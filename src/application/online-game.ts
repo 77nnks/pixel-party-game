@@ -1,3 +1,5 @@
+import type { Action } from '../domain/match/action.ts';
+import { NO_RECORD } from '../domain/minigame/contest.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
 import type { Game } from './game.ts';
 import type {
@@ -20,6 +22,12 @@ export interface RoomLink {
   readonly onTold: (listener: (message: ServerMessage) => void) => () => void;
 }
 
+/** 時間切れの記録は、そのままでは文字にして送れない。 */
+const sendable = (action: Action): Action =>
+  action.kind === 'play' && !Number.isFinite(action.score)
+    ? { ...action, score: NO_RECORD }
+    : action;
+
 /** 部屋で進んでいる対戦を、画面から使う形にする。 */
 export function onlineGame(link: RoomLink, clock: () => number): Game {
   const roomNow = (): { room: RoomView; play: PlayView } => {
@@ -34,6 +42,7 @@ export function onlineGame(link: RoomLink, clock: () => number): Game {
   let last = first;
   let receivedAt = clock();
   let arrived = '';
+  let wasLost = false;
   let myPace: Pace | null = null;
   let present: readonly SiblingId[] = [];
   const paces = new Map<string, number>();
@@ -52,6 +61,14 @@ export function onlineGame(link: RoomLink, clock: () => number): Game {
       if (room?.play && room !== last.room) {
         last = { room, play: room.play };
         receivedAt = clock();
+      }
+      // 部屋は、つなぎ直した人の時間を数え直すので、選択肢が出ていることをもう一度伝える。
+      if (!link.isConnected()) wasLost = true;
+      else if (wasLost) {
+        wasLost = false;
+        const { mark } = last.play;
+        if (mark !== '' && mark === arrived)
+          link.send({ type: 'arrive', mark });
       }
       // つなぎ直した人にも、今どこを見ているかがわかるようにする。
       const now = presentIn(last);
@@ -90,7 +107,12 @@ export function onlineGame(link: RoomLink, clock: () => number): Game {
     },
     personalityOf: () => null,
     view: () => last.play.view,
-    act: (action) => link.send({ type: 'act', mark: last.play.mark, action }),
+    act: (action) =>
+      link.send({
+        type: 'act',
+        mark: last.play.mark,
+        action: sendable(action),
+      }),
     results: () => last.play.results,
     entrusted: () => last.play.entrusted,
     onChange: (listener) => changed.push(listener),
