@@ -444,3 +444,69 @@ aside {
   justify-items: start;
   gap: 4px;
 }
+
+/* 友達と遊ぶときだけ出るもの */
+.clock {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 4px 18px;
+  background: var(--hot);
+  color: #fff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.clock[hidden] {
+  display: none;
+}
+.notice {
+  position: absolute;
+  inset: 54px 12px auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--paper);
+  border: 4px solid var(--ink);
+  font-weight: 700;
+}
+.notice:empty {
+  display: none;
+}
+.reactions {
+  position: absolute;
+  right: 10px;
+  bottom: 44px;
+  display: flex;
+  gap: 8px;
+}
+.reactions button {
+  padding: 6px 12px;
+  border-color: var(--ink);
+}
+.sibling {
+  position: relative;
+}
+.reaction {
+  position: absolute;
+  inset: auto 2px 4px;
+  padding: 2px 4px;
+  background: #fff;
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  font-weight: 800;
+}
+.leave {
+  margin-top: auto;
+  font-size: 14px;
+}
+.leave.active {
+  background: var(--hot);
+  color: #fff;
+}
+.talk .row .note {
+  font-size: 0.9em;
+}

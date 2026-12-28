@@ -28,13 +28,21 @@ const LAST = 2;
 const MISS = { from: 60, to: 700 } as const;
 /** 「覚える」で、3問のうち、1問ごとに正しく答える割合（仮）。 */
 const REMEMBERS = 0.8;
+/** 「見つける」で、答えを見つけるまでの時間（仮、ミリ秒）。 */
+const FINDS = { from: 1300, to: 4200 } as const;
+
+const between = (
+  { from, to }: { readonly from: number; readonly to: number },
+  random: Random,
+) => Math.round(from + random() * (to - from));
 
 /** 人が遊んだときと同じ単位の記録。 */
 const playMinigame = (topic: string, random: Random): number => {
   const kind = TOPICS.find(({ name }) => name === topic)?.kind;
-  return kind === 'memory'
-    ? [0, 1, 2].filter(() => random() < REMEMBERS).length
-    : -Math.round(MISS.from + random() * (MISS.to - MISS.from));
+  if (kind === 'memory') {
+    return [0, 1, 2].filter(() => random() < REMEMBERS).length;
+  }
+  return -between(kind === 'find' ? FINDS : MISS, random);
 };
 
 const weightedPick = <T>(

@@ -7,7 +7,7 @@ import {
   readMatches,
   removeMatch,
 } from '../../src/application/past-matches.ts';
-import { resultsOf } from '../../src/application/solo-game.ts';
+import { resultsOf } from '../../src/application/results.ts';
 import { initialAvatar } from '../../src/domain/avatar/index.ts';
 import { decide } from '../../src/domain/computer/computer.ts';
 import { PERSONALITIES } from '../../src/domain/computer/personality.ts';
@@ -58,6 +58,7 @@ const playWhole = (): PastMatch => {
       avatar: { ...initialAvatar, name: life.name },
     })),
     state.records,
+    'me',
   );
 };
 

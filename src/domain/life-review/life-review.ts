@@ -151,6 +151,11 @@ function nickname(choices: readonly Choice[], used: Set<string>) {
 export function reviewLives(
   records: readonly LifeRecord[],
   siblings: readonly SiblingId[],
+  /** おまかせで選んだ場面。タイプの判定には、できるだけ使わない。 */
+  entrusted: readonly {
+    readonly sibling: SiblingId;
+    readonly sceneId: string;
+  }[] = [],
 ): readonly LifeReview[] {
   const used = new Set<string>();
   return siblings.map((sibling) => {
@@ -166,7 +171,17 @@ export function reviewLives(
     return {
       sibling,
       highlights: highlights(own),
-      type: lifeType(countAxes(choices.map((c) => ({ ...c, manual: true })))),
+      type: lifeType(
+        countAxes(
+          choices.map((choice) => ({
+            ...choice,
+            manual: !entrusted.some(
+              (each) =>
+                each.sibling === sibling && each.sceneId === choice.sceneId,
+            ),
+          })),
+        ),
+      ),
       nickname: nickname(choices, used),
     };
   });

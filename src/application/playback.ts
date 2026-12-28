@@ -2,7 +2,11 @@ import type { LifeCatalog } from '../domain/life-catalog/types.ts';
 import { findScene } from '../domain/match/scenes.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { MatchView } from '../domain/match/view.ts';
-import type { Milestone, SiblingId } from '../domain/shared/types.ts';
+import {
+  type Milestone,
+  MILESTONES,
+  type SiblingId,
+} from '../domain/shared/types.ts';
 
 /**
  * 画面に次に見せること。対戦は先に進んでいることがあるので、
@@ -182,6 +186,19 @@ export function nextBeat(
   return {
     kind: 'result',
     records: first === chose ? [chose] : [first, chose],
+  };
+}
+
+/** いない間に過ぎた年は、見せずに飛ばす。今の年齢のことからは見せる。 */
+export function catchUp(progress: Progress, view: MatchView): Progress {
+  const past = view.records.flatMap(({ milestone }, i) =>
+    milestone < view.age ? [`reveal:${i}`, `answer:${i}`, `record:${i}`] : [],
+  );
+  const before = MILESTONES.findLast((age) => age < view.age) ?? 0;
+  return {
+    age: Math.max(progress.age, past.length > 0 ? before : 0),
+    done: [...new Set([...progress.done, ...past])],
+    focus: progress.focus,
   };
 }
 

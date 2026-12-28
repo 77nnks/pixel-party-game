@@ -13,5 +13,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "features", "tests", "scripts", "*.ts"]
+  "include": ["src", "features", "tests", "scripts", "*.ts"],
+  "exclude": ["src/worker"]
 }

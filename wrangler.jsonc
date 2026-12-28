@@ -1,7 +1,17 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pixel-party-game",
+  "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-17",
   "workers_dev": true,
-  "assets": { "directory": "./dist" },
+  "assets": {
+    "directory": "./dist",
+    // 画面のファイルはそのまま配り、部屋だけをプログラムで動かす。
+    "run_worker_first": ["/api/*"],
+  },
+  // 合言葉1つにつき、部屋を1つ動かす。
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
 }

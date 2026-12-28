@@ -7,8 +7,10 @@ import {
 import type { LifePillars } from '../domain/life-catalog/types.ts';
 import type { GoalProgress } from '../domain/match/happiness.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
+import type { EntrustedChoice } from '../domain/room/room.ts';
+import type { SiblingId } from '../domain/shared/types.ts';
 import { describeRecord } from './describe-record.ts';
-import { type LifeResult, ME } from './solo-game.ts';
+import type { LifeResult } from './results.ts';
 
 const VERSION = 1;
 /** 端末に残す対戦の数（仮）。古いものから消える。 */
@@ -44,6 +46,8 @@ export interface PastMatch {
 export function pastMatchOf(
   results: readonly (LifeResult & { readonly avatar: Avatar })[],
   records: readonly LifeRecord[],
+  me: SiblingId,
+  entrusted: readonly EntrustedChoice[] = [],
 ): PastMatch {
   const nameOf = (id: string) =>
     results.find((life) => life.id === id)?.name ?? '';
@@ -54,12 +58,13 @@ export function pastMatchOf(
   const reviews = reviewLives(
     records,
     results.map(({ id }) => id),
+    entrusted,
   );
   const lives = results.map((life, i): PastLife => {
     const review = reviews[i];
     if (!review) throw new Error('評価がありません');
     return {
-      isMe: life.id === ME,
+      isMe: life.id === me,
       avatar: life.avatar,
       rank: life.rank,
       total: life.total,

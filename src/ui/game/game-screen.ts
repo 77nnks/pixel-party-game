@@ -1,5 +1,9 @@
+import type { Game } from '../../application/game.ts';
+import { onlineGame } from '../../application/online-game.ts';
+import { beatKey, pacingOf } from '../../application/pacing.ts';
 import {
   type Beat,
+  catchUp,
   finishBeat,
   nextBeat,
   nothingSeen,
@@ -16,11 +20,11 @@ import {
   removeMatch,
 } from '../../application/past-matches.ts';
 import {
-  ME,
-  resumeSoloGame,
-  type SoloGame,
-  startSoloGame,
-} from '../../application/solo-game.ts';
+  REACTIONS,
+  type Reaction,
+  readCode,
+} from '../../application/room-protocol.ts';
+import { resumeSoloGame, startSoloGame } from '../../application/solo-game.ts';
 import {
   type Avatar,
   editAvatar,
@@ -65,12 +69,17 @@ import { el } from '../dom.ts';
 import { ownColors } from '../avatar/sprites.ts';
 import { NO_RECORD } from '../../domain/minigame/contest.ts';
 import { TOPICS } from '../../domain/minigame/topics.ts';
+import { HURRY } from '../../domain/room/time.ts';
 import { mountMinigame } from '../minigame/index.ts';
+import { mountRooms } from '../room/rooms.ts';
+import type { OpenLink } from '../room/link.ts';
 import { type Cast, lineUp, settingAt, speakerOf } from './casting.ts';
-import { drawFace, drawSeated, FACE } from './character.ts';
+import { drawSeated } from './character.ts';
+import { button, face, picture } from '../parts.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
+const ROOM_KEY = 'online-room';
 const PAST_KEY = 'past-matches';
 
 const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
@@ -139,6 +148,21 @@ const SEASON_TIME = 380;
 const LETTER_TIME = 28;
 const SUSPENSE_TIME = 1600;
 const RECORD_TIME = 1500;
+/** 友達が待っているときに、ミニゲームを自動で始めるまでの時間（仮）。 */
+const START_TIME = 20_000;
+const REACTION_TIME = 2600;
+const REACTION_WORDS: Readonly<Record<Reaction, string>> = {
+  笑う: 'あははっ',
+  驚く: 'えーっ！？',
+  拍手: 'パチパチ',
+  泣く: 'うるうる',
+};
+/** 同じ日に生まれた人数ごとの呼び方。 */
+const BIRTHS: Readonly<Record<number, readonly [string, string]>> = {
+  2: ['双子', 'ふたつの人生'],
+  3: ['三つ子', '三つの人生'],
+  4: ['四つ子', '四つの人生'],
+};
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const room = new Image();
@@ -171,8 +195,38 @@ const storage = {
 
 const pastMatches = () => readMatches(storage.get(PAST_KEY));
 
+/** 部屋に戻るための保存。 */
+interface SavedSeat {
+  readonly code: string;
+  readonly token: string;
+  /** 部屋で何回目の対戦を、どこまで見たか。 */
+  readonly play: number;
+  readonly progress: Progress;
+  /** 自分でやめた。戻るときは、自分で選ぶ。 */
+  readonly left: boolean;
+}
+
+const savedSeat = (): SavedSeat | null => {
+  try {
+    const saved = JSON.parse(storage.get(ROOM_KEY) ?? 'null') as SavedSeat;
+    return saved && typeof saved.token === 'string' ? saved : null;
+  } catch {
+    return null;
+  }
+};
+const keepSeat = (change: Partial<SavedSeat>) => {
+  const seat = {
+    play: 0,
+    progress: nothingSeen,
+    left: false,
+    ...savedSeat(),
+    ...change,
+  };
+  storage.set(ROOM_KEY, JSON.stringify(seat));
+};
+
 /** 続きから遊ぶための保存。まだ見ていない結果も、続きから見られるようにする。 */
-const savedGame = (): { game: SoloGame; progress: Progress } | null => {
+const savedGame = () => {
   const text = storage.get(SAVE_KEY);
   if (!text) return null;
   try {
@@ -185,33 +239,6 @@ const savedGame = (): { game: SoloGame; progress: Progress } | null => {
   } catch {
     return null;
   }
-};
-
-const button = (
-  label: string,
-  onclick: () => void,
-  className = '',
-): HTMLButtonElement =>
-  el('button', { type: 'button', className, onclick }, label);
-
-const picture = (width: number, height: number, label: string) => {
-  const canvas = el('canvas', { width, height, className: 'pixels' });
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', label);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('絵を描けません');
-  context.imageSmoothingEnabled = false;
-  return { canvas, context };
-};
-
-const face = (avatar: Avatar, age: Milestone) => {
-  const { canvas, context } = picture(
-    FACE.width,
-    FACE.height,
-    `${avatar.name}の顔`,
-  );
-  drawFace(context, avatar, age);
-  return canvas;
 };
 
 const roomPicture = (
@@ -229,8 +256,19 @@ const roomPicture = (
   return canvas;
 };
 
+/** 見せ場を次へ進めるしくみを作る。文字を出している途中なら、先に全部出す。 */
+type Page = (isTyping?: () => boolean) => {
+  readonly control: HTMLElement;
+  readonly focus: () => void;
+  readonly listen: () => void;
+  readonly start: () => void;
+};
+
 interface Shell {
   readonly main: HTMLElement;
+  readonly clock: HTMLElement;
+  readonly notice: HTMLElement;
+  readonly reactions: HTMLElement;
   readonly stage: Stage;
   readonly place: HTMLElement;
   readonly year: HTMLElement;
@@ -240,8 +278,16 @@ interface Shell {
 }
 
 export function mountGame(root: HTMLElement): void {
-  let game: SoloGame | null = null;
+  let game: Game | null = null;
   let progress = nothingSeen;
+  /** 今の対戦と、どこまで見たかを端末に残す。 */
+  let save = (): void => undefined;
+  /** 部屋の画面を片付ける。 */
+  let closeRooms = (): void => undefined;
+  /** 友達の進みぐあいが変わったときに、することがあればする。 */
+  let followPace = (): void => undefined;
+  const reactions = new Map<SiblingId, Reaction>();
+  let finaleRow: HTMLElement | null = null;
   let selected: string | null = null;
   let opened: SiblingId | null = null;
   let shell: Shell | null = null;
@@ -249,6 +295,10 @@ export function mountGame(root: HTMLElement): void {
   let shownKey = '';
   /** 会話の何番目か。 */
   let lineAt = 0;
+  /** 選択肢が出ているか。 */
+  let isChoosing = false;
+  /** 「やめる」を1回押した。もう一度押すと、やめる。 */
+  let isLeaving = false;
   let timers: ReturnType<typeof setTimeout>[] = [];
   /** ミニゲームを片付ける。遊んでいないときは何もしない。 */
   let closeContest = (): void => undefined;
@@ -259,6 +309,7 @@ export function mountGame(root: HTMLElement): void {
   const clearTimers = () => {
     for (const timer of timers) clearTimeout(timer);
     timers = [];
+    followPace = () => undefined;
   };
 
   const show = (...children: readonly HTMLElement[]) => {
@@ -266,39 +317,114 @@ export function mountGame(root: HTMLElement): void {
   };
 
   const nameOf = (view: MatchView, id: SiblingId) =>
-    id === ME
+    id === view.me.id
       ? view.me.name
       : (view.others.find((other) => other.id === id)?.name ?? '');
 
-  const idsOf = (view: MatchView) => [ME, ...view.others.map(({ id }) => id)];
+  const idsOf = (view: MatchView) => [
+    view.me.id,
+    ...view.others.map(({ id }) => id),
+  ];
   const avatarOf = (id: SiblingId): Avatar =>
-    game?.computers.find((other) => other.id === id)?.avatar ??
-    game?.avatar ??
-    initialAvatar;
+    game?.avatarOf(id) ?? initialAvatar;
 
-  const begin = (next: SoloGame, seen: Progress) => {
+  const begin = (next: Game, seen: Progress, keep: () => void) => {
     game?.stop();
     game = next;
     progress = seen;
+    save = keep;
     selected = null;
     opened = null;
     lineAt = 0;
+    reactions.clear();
+    finaleRow = null;
     openShell();
-    game.onChange(() => {
+    next.onChange(() => {
+      if (game !== next) return;
       save();
       render();
+    });
+    next.friends?.onPace(() => followPace());
+    next.friends?.onReact((from, reaction) => {
+      reactions.set(from, reaction);
+      render();
+      setTimeout(() => {
+        if (reactions.get(from) !== reaction) return;
+        reactions.delete(from);
+        if (game === next) render();
+      }, REACTION_TIME);
     });
     save();
     render();
   };
 
-  const save = () =>
-    storage.set(SAVE_KEY, JSON.stringify({ game: game?.save(), progress }));
+  const beginSolo = (next: ReturnType<typeof startSoloGame>, seen: Progress) =>
+    begin(next, seen, () =>
+      storage.set(SAVE_KEY, JSON.stringify({ game: next.save(), progress })),
+    );
+
+  /** 部屋で始まった対戦に入る。前に見た所があれば、その続きから。 */
+  const beginOnline = (open: OpenLink) => {
+    const play = open.room()?.play;
+    if (!play) return;
+    const seat = savedSeat();
+    const next = onlineGame(open, () => performance.now());
+    const seen =
+      seat?.play === play.number
+        ? catchUp(seat.progress, next.view())
+        : nothingSeen;
+    begin(next, seen, () => keepSeat({ play: play.number, progress }));
+  };
+
+  /** 友達と集まる画面。seatがあれば、その部屋に戻る。 */
+  const gather = (seat: SavedSeat | null, invited: string | null = null) => {
+    game?.stop();
+    game = null;
+    closeShell();
+    let playing: { open: OpenLink; number: number } | null = null;
+    closeRooms = mountRooms(root, {
+      seat,
+      invited,
+      avatar: lastAvatar(),
+      keepAvatar: (avatar) => saveAvatar({ setItem: storage.set }, avatar),
+      onSeat: (code, token) => {
+        const isSame = savedSeat()?.token === token;
+        if (!isSame) storage.remove(ROOM_KEY);
+        keepSeat({ code, token, left: false });
+      },
+      onPlay: (open) => {
+        const number = open.room()?.play?.number ?? 0;
+        if (playing?.open === open && playing.number === number) return;
+        playing = { open, number };
+        beginOnline(open);
+      },
+      onEnd: (reason) => {
+        if (reason !== 'moved') storage.remove(ROOM_KEY);
+        game?.stop();
+        game = null;
+        closeShell();
+      },
+      onLeave: (isOver) => {
+        if (isOver) storage.remove(ROOM_KEY);
+        leaveRoom();
+      },
+    });
+  };
+
+  const leaveRoom = () => {
+    closeRooms();
+    closeRooms = () => undefined;
+    game?.stop();
+    game = null;
+    closeShell();
+    title();
+  };
 
   const title = () => {
     const saved = savedGame();
     saved?.game.stop();
-    const start = button('ひとりで遊ぶ', makeAvatar, 'primary');
+    const seat = savedSeat();
+    const start = button('友達と遊ぶ', () => gather(null), 'primary');
     show(
       el(
         'main',
@@ -308,16 +434,22 @@ export function mountGame(root: HTMLElement): void {
           'section',
           { className: 'panel' },
           el('h1', {}, '同じ日に生まれた、ちがう人生'),
-          el('p', {}, '三つ子のひとりになって、5歳から65歳までを生きます。'),
+          el(
+            'p',
+            {},
+            'きょうだいのひとりになって、5歳から65歳までを生きます。',
+          ),
           el(
             'div',
             { className: 'row' },
             saved &&
-              button('続きから', () => {
+              button('ひとりの続きから', () => {
                 const resumed = savedGame();
-                if (resumed) begin(resumed.game, resumed.progress);
+                if (resumed) beginSolo(resumed.game, resumed.progress);
               }),
+            seat && button('さっきの部屋に戻る', () => gather(seat)),
             pastMatches().length > 0 && button('前回までの記録', () => album()),
+            button('ひとりで遊ぶ', makeAvatar),
             start,
           ),
         ),
@@ -359,14 +491,19 @@ export function mountGame(root: HTMLElement): void {
         const avatar = { ...made, name: made.name.trim() || 'あき' };
         save(avatar);
         close();
-        begin(startSoloGame({ avatar, random: Math.random }), nothingSeen);
+        beginSolo(startSoloGame({ avatar, random: Math.random }), nothingSeen);
       },
     });
   };
 
   const computerNote = (id: SiblingId) => {
-    const computer = game?.computers.find((other) => other.id === id);
-    return computer ? `CPU・${computer.personality.name}` : 'あなた';
+    if (id === game?.me) return 'あなた';
+    const personality = game?.personalityOf(id);
+    if (personality) return `CPU・${personality.name}`;
+    const friends = game?.friends;
+    if (friends?.presenceOf(id) === 'quit') return 'やめた・おまかせ';
+    if (friends?.isEntrusted(id)) return '通信切れ・おまかせ';
+    return friends?.presenceOf(id) === 'away' ? '通信が切れた' : '友達';
   };
 
   const openShell = () => {
@@ -377,18 +514,56 @@ export function mountGame(root: HTMLElement): void {
     const road = el('ol', { className: 'road', ariaLabel: '人生の道' });
     const aside = el('aside', { ariaLabel: 'きょうだい' });
     const talk = el('section', { className: 'talk' });
+    const clock = el('p', { className: 'clock', hidden: true });
+    clock.setAttribute('role', 'timer');
+    const notice = el('div', { className: 'notice', role: 'status' });
+    const reacting = el('div', { className: 'reactions' });
     const main = el(
       'main',
       { className: 'game' },
-      el('section', { className: 'stage' }, stage.canvas, year, road, place),
+      el(
+        'section',
+        { className: 'stage' },
+        stage.canvas,
+        year,
+        road,
+        place,
+        clock,
+        notice,
+        reacting,
+      ),
       aside,
       talk,
     );
-    shell = { main, stage, place, year, road, aside, talk };
+    shell = {
+      main,
+      stage,
+      place,
+      year,
+      road,
+      aside,
+      talk,
+      clock,
+      notice,
+      reactions: reacting,
+    };
+    ticking = setInterval(paintClock, 250);
     show(main);
   };
 
+  let ticking: ReturnType<typeof setInterval> | undefined;
+
+  /** 残り時間は、終わり近くにだけ見せる。 */
+  const paintClock = () => {
+    if (!shell) return;
+    const left = isChoosing ? (game?.friends?.timeLeft() ?? null) : null;
+    shell.clock.hidden = left === null || left > HURRY;
+    const text = `のこり ${Math.ceil((left ?? 0) / 1000)}秒`;
+    if (shell.clock.textContent !== text) shell.clock.textContent = text;
+  };
+
   const closeShell = () => {
+    clearInterval(ticking);
     clearTimers();
     closeContest();
     shell?.stage.stop();
@@ -425,7 +600,7 @@ export function mountGame(root: HTMLElement): void {
     if (view.turn) return view.turn.sibling === id ? 'この人の番' : '';
     if (view.gambler) return view.gambler === id ? '結果が出た' : '';
     const decided =
-      id === ME
+      id === view.me.id
         ? view.me.decided
         : view.others.find((other) => other.id === id)?.decided;
     return decided ? '✓ 決めた' : '…考え中';
@@ -448,7 +623,13 @@ export function mountGame(root: HTMLElement): void {
           el('span', {}, nameOf(view, id)),
           el('small', {}, computerNote(id)),
           el('span', { className: 'mark' }, markOf(view, id, beat)),
-          id === ME &&
+          reactions.has(id) &&
+            el(
+              'span',
+              { className: 'reaction' },
+              REACTION_WORDS[reactions.get(id) ?? '笑う'],
+            ),
+          id === view.me.id &&
             el(
               'span',
               { className: 'gambles' },
@@ -458,7 +639,151 @@ export function mountGame(root: HTMLElement): void {
         item.style.setProperty('--own', ownColors[avatarOf(id).own]);
         return item;
       }),
+      ...(game?.friends ? [leaveButton()] : []),
     );
+  };
+
+  /** 1回目は確かめるだけ。もう一度押すと、やめる。 */
+  const leaveButton = () =>
+    button(
+      isLeaving ? 'もう一度押すと、やめる' : 'やめる',
+      () => {
+        if (!isLeaving) {
+          isLeaving = true;
+          render();
+          return;
+        }
+        isLeaving = false;
+        keepSeat({ left: true });
+        game?.friends?.leave();
+        leaveRoom();
+      },
+      isLeaving ? 'leave active' : 'leave',
+    );
+
+  /** 通信が切れた人がいるとき、待つかおまかせにするかを聞く。 */
+  const paintNotice = ({ notice }: Shell, view: MatchView) => {
+    const friends = game?.friends;
+    if (!friends) return;
+    const undecided = friends
+      .absentees()
+      .find(({ id, myVote }) => id !== view.me.id && !myVote);
+    const key = friends.isConnected() ? (undecided?.id ?? '') : 'lost';
+    if (notice.dataset.key === key) return;
+    notice.dataset.key = key;
+    if (!friends.isConnected()) {
+      notice.replaceChildren(
+        el('p', {}, '通信が切れました。つなぎ直しています……'),
+      );
+      return;
+    }
+    notice.replaceChildren(
+      ...(undecided
+        ? [
+            el(
+              'p',
+              {},
+              `${nameOf(view, undecided.id)}の通信が切れています。どうする？`,
+            ),
+            button('もう少し待つ', () => friends.vote(undecided.id, 'wait')),
+            button(
+              'おまかせで進める',
+              () => friends.vote(undecided.id, 'entrust'),
+              'primary',
+            ),
+          ]
+        : []),
+    );
+  };
+
+  /** だれかの出来事を見ている間だけ、反応を送れる。 */
+  const paintReactions = (
+    { reactions: bar }: Shell,
+    view: MatchView,
+    beat: Beat,
+  ) => {
+    const friends = game?.friends;
+    const isWatching =
+      beat.kind === 'now'
+        ? view.task.kind === 'wait' && progress.age > 0
+        : beat.kind === 'talk'
+          ? beat.owner !== null && beat.owner !== view.me.id
+          : beat.kind !== 'years';
+    const isShown = Boolean(friends) && isWatching;
+    if (isShown === bar.childElementCount > 0) return;
+    bar.replaceChildren(
+      ...(friends && isShown
+        ? REACTIONS.map((reaction) =>
+            button(reaction, () => friends.react(reaction)),
+          )
+        : []),
+    );
+  };
+
+  /**
+   * 今の見せ場を、次へ進めるしくみ。友達と遊ぶときは、全員が押すか、時間がたつと進む。
+   * startは、文章を出し終えてから呼ぶ。
+   */
+  const pager = (
+    view: MatchView,
+    beat: Beat,
+    line: number,
+    next: () => void,
+    isHeld = () => false,
+  ) => {
+    const friends = game?.friends ?? null;
+    const { lead, after } = pacingOf(beat, view, friends?.present() ?? null);
+    const talk = beatKey(progress.age, beat);
+    let isPressed = false;
+    let isDone = false;
+    const done = () => {
+      if (isDone) return;
+      isDone = true;
+      next();
+    };
+    const has = (id: SiblingId) => (friends?.paceOf(id, talk) ?? 0) >= line;
+    const press = () => {
+      if (isHeld()) return;
+      isPressed = true;
+      friends?.tellPace({ talk, line });
+      if (lead !== 'everyone') {
+        done();
+        return;
+      }
+      go.disabled = true;
+      go.textContent = 'みんなを待っています';
+      follow();
+    };
+    const follow = () => {
+      if (lead === 'owner') {
+        if (beat.kind === 'talk' && beat.owner && has(beat.owner)) done();
+      } else if (isPressed && lead === 'everyone') {
+        const others = friends?.present().filter((id) => id !== view.me.id);
+        if (others?.every(has)) done();
+      }
+    };
+    const go = button('次へ', press, 'primary');
+    const isMine = lead !== 'owner';
+    return {
+      control: isMine
+        ? go
+        : el('p', { className: 'note' }, '番の人が、話を進めています'),
+      focus: () => {
+        if (isMine) go.focus();
+      },
+      listen: () => {
+        followPace = follow;
+        // 続けて届いていた分は、描き終えてから進める。
+        later(follow, 0);
+      },
+      start: () => {
+        if (after === null) return;
+        later(() => {
+          friends?.tellPace({ talk, line });
+          done();
+        }, after);
+      },
+    };
   };
 
   const nameTag = (avatar: Avatar) => {
@@ -472,7 +797,7 @@ export function mountGame(root: HTMLElement): void {
     { talk }: Shell,
     who: Avatar | null,
     text: string,
-    next: () => void,
+    page: Page,
     ...extra: readonly (HTMLElement | false)[]
   ) => {
     const line = el('p', { className: 'line' });
@@ -484,30 +809,36 @@ export function mountGame(root: HTMLElement): void {
     let count = calm ? text.length : 0;
     const type = () => {
       letters.textContent = text.slice(0, count);
-      if (count >= text.length) return;
+      if (count >= text.length) {
+        start();
+        return;
+      }
       count += 1;
       later(type, LETTER_TIME);
     };
-    const go = button(
-      '次へ',
-      () => {
-        if (count < text.length) {
-          count = text.length;
-          letters.textContent = text;
-        } else next();
-      },
-      'primary',
-    );
+    let isStarted = false;
+    const start = () => {
+      if (isStarted) return;
+      isStarted = true;
+      controls.start();
+    };
+    const controls = page(() => {
+      if (count >= text.length) return false;
+      count = text.length;
+      letters.textContent = text;
+      return true;
+    });
     talk.replaceChildren(
       ...[
         who && nameTag(who),
         line,
         ...extra.filter((item) => item !== false),
-        el('div', { className: 'row' }, go),
+        el('div', { className: 'row' }, controls.control),
       ].filter((item) => item !== null),
     );
+    controls.listen();
     type();
-    go.focus();
+    controls.focus();
   };
 
   /** きょうだいの今の暮らしを、言葉だけで見せる。 */
@@ -523,10 +854,12 @@ export function mountGame(root: HTMLElement): void {
         ? [el('li', {}, `${record.milestone}歳: ${record.text}`)]
         : [],
     );
-    const computer = game?.computers.find((other) => other.id === id);
-    const about = computer
-      ? `コンピューター。性格は「${computer.personality.name}」`
-      : mySummary(view);
+    const personality = game?.personalityOf(id);
+    const about = personality
+      ? `コンピューター。性格は「${personality.name}」`
+      : id === view.me.id
+        ? mySummary(view)
+        : '一緒に遊んでいる友達。目標は、結果発表まで見えない。';
     const sheet = el(
       'section',
       { className: 'sheet', role: 'dialog' },
@@ -625,7 +958,11 @@ export function mountGame(root: HTMLElement): void {
           ({ id }) => id === view.familyId,
         );
         return [
-          el('h2', {}, `${family?.name ?? ''}に、三つ子が生まれた`),
+          el(
+            'h2',
+            {},
+            `${family?.name ?? ''}に、${BIRTHS[view.order.length]?.[0] ?? ''}が生まれた`,
+          ),
           el('p', {}, family?.introduction ?? ''),
           el('p', {}, 'かなえたい目標を、こっそり選ぼう。'),
           el(
@@ -672,7 +1009,7 @@ export function mountGame(root: HTMLElement): void {
       }
       case 'gamble': {
         const record = view.records.findLast(
-          ({ type, sibling }) => type === 'chose' && sibling === ME,
+          ({ type, sibling }) => type === 'chose' && sibling === view.me.id,
         );
         return [
           el(
@@ -860,7 +1197,8 @@ export function mountGame(root: HTMLElement): void {
   };
 
   const waitingLine = (view: MatchView) => {
-    if (view.gambler === ME) return 'きょうだいの応援を、待っている……。';
+    if (view.gambler === view.me.id)
+      return 'きょうだいの応援を、待っている……。';
     if (view.gambler) {
       return `${nameOf(view, view.gambler)}は、自分の結果をじっと見つめている。`;
     }
@@ -989,16 +1327,24 @@ export function mountGame(root: HTMLElement): void {
         ...setting.actors.flatMap(({ key, bubble }) => (bubble ? [key] : [])),
       );
     }
-    const isOthers = beat.owner !== null && beat.owner !== ME;
+    const canSkip =
+      !game?.friends && beat.owner !== null && beat.owner !== view.me.id;
     tellLine(
       parts,
       who?.avatar ?? null,
       line.text,
-      () => {
-        lineAt += 1;
-        render();
-      },
-      isOthers && button('結果まで飛ばす', () => finish(beat, view), 'skip'),
+      (isTyping) =>
+        pager(
+          view,
+          beat,
+          lineAt + 1,
+          () => {
+            lineAt += 1;
+            render();
+          },
+          isTyping,
+        ),
+      canSkip && button('結果まで飛ばす', () => finish(beat, view), 'skip'),
     );
   };
 
@@ -1063,7 +1409,7 @@ export function mountGame(root: HTMLElement): void {
       parts,
       avatarOf(sibling),
       record.text,
-      () => finish(beat, view),
+      (isTyping) => pager(view, beat, 1, () => finish(beat, view), isTyping),
       gave ? el('p', { className: 'note' }, recordLine(view, gave)) : false,
       record.support === 'missed' &&
         el(
@@ -1084,9 +1430,12 @@ export function mountGame(root: HTMLElement): void {
 
   const scoreText = (name: string, score: number) => {
     if (score === NO_RECORD) return '時間切れ';
-    return topicOf(name).kind === 'memory'
-      ? `3問中 ${score}問 正解`
-      : `ずれ ${(-score / 1000).toFixed(2)}秒`;
+    const seconds = (-score / 1000).toFixed(2);
+    return {
+      memory: `3問中 ${score}問 正解`,
+      find: `${seconds}秒で 見つけた`,
+      stop: `ずれ ${seconds}秒`,
+    }[topicOf(name).kind];
   };
 
   /** 居間に、きょうだいがそろっている。 */
@@ -1157,7 +1506,7 @@ export function mountGame(root: HTMLElement): void {
     parts: Shell,
     view: MatchView,
     record: Extract<LifeRecord, { type: 'loved' }>,
-    next: () => void,
+    page: Page,
   ) => {
     const { sibling, character, choice, refused } = record;
     const isBig = choice === 'confess' || choice === 'marry';
@@ -1179,7 +1528,7 @@ export function mountGame(root: HTMLElement): void {
       parts,
       avatarOf(sibling),
       record.text,
-      next,
+      page,
       title !== '' &&
         el('p', { className: `turned ${refused ? 'worse' : 'better'}` }, title),
       cheers !== '' &&
@@ -1201,10 +1550,10 @@ export function mountGame(root: HTMLElement): void {
       return record?.type === 'loved' ? [record] : [];
     });
     const ids = records.map(({ sibling }) => sibling);
-    const go = button('次へ', () => finish(beat, view), 'primary');
     parts.place.textContent = `${ageNow()}歳 きょうだいの恋`;
     parts.stage.show(gathering(view, ids), 'きょうだいの恋');
     parts.stage.hop(...ids);
+    const controls = pager(view, beat, 1, () => finish(beat, view));
     parts.talk.replaceChildren(
       el(
         'ul',
@@ -1218,9 +1567,11 @@ export function mountGame(root: HTMLElement): void {
           ),
         ),
       ),
-      el('div', { className: 'row' }, go),
+      el('div', { className: 'row' }, controls.control),
     );
-    go.focus();
+    controls.listen();
+    controls.start();
+    controls.focus();
   };
 
   /** 恋の場面で、選ぶ前に伝えること。 */
@@ -1258,14 +1609,14 @@ export function mountGame(root: HTMLElement): void {
     parts: Shell,
     view: MatchView,
     record: Extract<LifeRecord, { type: 'contested' }>,
-    next: () => void,
+    page: Page,
   ) => {
     const { ranking, topic, occasion } = record;
     const ids = ranking.map(({ id }) => id);
     parts.place.textContent = `${ageNow()}歳 ${topic}`;
     parts.stage.show(gathering(view, ids, ids[0]), `${topic}の順位`);
     parts.stage.hop(ids[0] ?? '');
-    const go = button('次へ', next, 'primary');
+    const controls = page();
     parts.talk.replaceChildren(
       el(
         'p',
@@ -1297,9 +1648,11 @@ export function mountGame(root: HTMLElement): void {
           );
         }),
       ),
-      el('div', { className: 'row' }, go),
+      el('div', { className: 'row' }, controls.control),
     );
-    go.focus();
+    controls.listen();
+    controls.start();
+    controls.focus();
   };
 
   const playContest = (
@@ -1344,11 +1697,11 @@ export function mountGame(root: HTMLElement): void {
       );
       return;
     }
-    const start = button(
-      task.replay ? 'もう1回' : '始める',
-      () => playContest(parts, contest, task.replay),
-      'primary',
-    );
+    const play = () => {
+      clearTimers();
+      playContest(parts, contest, task.replay);
+    };
+    const start = button(task.replay ? 'もう1回' : '始める', play, 'primary');
     parts.talk.replaceChildren(
       el(
         'p',
@@ -1361,6 +1714,8 @@ export function mountGame(root: HTMLElement): void {
       el('div', { className: 'row' }, start),
     );
     start.focus();
+    // 友達を待たせすぎないよう、押さなくても始まる。
+    if (game?.friends) later(play, START_TIME);
   };
 
   const showEvent = (
@@ -1371,13 +1726,14 @@ export function mountGame(root: HTMLElement): void {
     const record = view.records[beat.record];
     if (!record) return;
     const who = avatarOf(record.sibling);
-    const next = () => finish(beat, view);
+    const page: Page = (isTyping) =>
+      pager(view, beat, 1, () => finish(beat, view), isTyping);
     if (record.type === 'loved') {
-      showLove(parts, view, record, next);
+      showLove(parts, view, record, page);
       return;
     }
     if (record.type === 'contested') {
-      showRanking(parts, view, record, next);
+      showRanking(parts, view, record, page);
       return;
     }
     if (record.type !== 'gambled') {
@@ -1401,7 +1757,7 @@ export function mountGame(root: HTMLElement): void {
         'そのあとのこと',
       );
       parts.stage.hop(...pair);
-      tellLine(parts, who, recordLine(view, record), next);
+      tellLine(parts, who, recordLine(view, record), page);
       return;
     }
 
@@ -1418,7 +1774,7 @@ export function mountGame(root: HTMLElement): void {
         parts,
         who,
         (isBetter ? script?.better : script?.worse) ?? '',
-        next,
+        page,
         el(
           'p',
           { className: isBetter ? 'turned better' : 'turned worse' },
@@ -1460,7 +1816,7 @@ export function mountGame(root: HTMLElement): void {
     if (task.kind === 'love' && view.me.bond) {
       const { character } = view.me.bond;
       parts.place.textContent = `${ageNow()}歳 ${characterOf(character).name}とのこと`;
-      parts.stage.show(couple(view, ME, character), '恋の場面');
+      parts.stage.show(couple(view, view.me.id, character), '恋の場面');
     } else if (task.kind === 'cheerLove') {
       parts.place.textContent = `${ageNow()}歳 恋のゆくえ`;
       parts.stage.show(gathering(view, task.confessors), '告白の前');
@@ -1481,7 +1837,7 @@ export function mountGame(root: HTMLElement): void {
       const owner = view.turn?.sibling ?? null;
       const last = script.lines.length - 1;
       const setting = settingAt(sceneId, script, last, castOf(view, owner));
-      const asked = owner ?? ME;
+      const asked = owner ?? view.me.id;
       parts.place.textContent = `${ageNow()}歳 ${script.when}`;
       parts.stage.show(
         {
@@ -1496,13 +1852,13 @@ export function mountGame(root: HTMLElement): void {
       );
     }
     const isMine = !['wait', 'cheer', 'love', 'cheerLove'].includes(task.kind);
-    const speaker = isMine ? ME : (view.turn?.sibling ?? view.gambler);
+    const speaker = isMine ? view.me.id : (view.turn?.sibling ?? view.gambler);
     parts.talk.replaceChildren(
       ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
       ...taskBody(view, task),
     );
     if (selected) {
-      parts.stage.hop(ME);
+      parts.stage.hop(view.me.id);
       parts.talk.querySelector<HTMLElement>('.active')?.focus();
     }
   };
@@ -1521,7 +1877,7 @@ export function mountGame(root: HTMLElement): void {
           return record?.type === 'chose' ? [record] : [];
         });
         parts.stage.hop(...view.order);
-        const go = button('次へ', () => finish(beat, view), 'primary');
+        const controls = pager(view, beat, 1, () => finish(beat, view));
         parts.talk.replaceChildren(
           el('p', { className: 'line' }, 'みんなの答えが、出そろった。'),
           el(
@@ -1536,17 +1892,23 @@ export function mountGame(root: HTMLElement): void {
               ),
             ),
           ),
-          el('div', { className: 'row' }, go),
+          el('div', { className: 'row' }, controls.control),
         );
-        go.focus();
+        controls.listen();
+        controls.start();
+        controls.focus();
         break;
       }
       case 'answer': {
         const record = view.records[beat.record];
         if (record?.type !== 'chose') return;
         parts.stage.hop(record.sibling);
-        tellLine(parts, avatarOf(record.sibling), choiceLabel(record), () =>
-          finish(beat, view),
+        tellLine(
+          parts,
+          avatarOf(record.sibling),
+          choiceLabel(record),
+          (isTyping) =>
+            pager(view, beat, 1, () => finish(beat, view), isTyping),
         );
         break;
       }
@@ -1628,6 +1990,8 @@ export function mountGame(root: HTMLElement): void {
     const match = pastMatchOf(
       results.map((life) => ({ ...life, avatar: avatarOf(life.id) })),
       view.records,
+      view.me.id,
+      game?.entrusted(),
     );
     // 続きから開き直しても、同じ対戦を2回残さない。
     if (!progress.done.includes('kept')) {
@@ -1635,28 +1999,56 @@ export function mountGame(root: HTMLElement): void {
       storage.set(PAST_KEY, JSON.stringify(addMatch(pastMatches(), match)));
       save();
     }
+    if (finaleRow) {
+      finaleRow.replaceChildren(...farewell(view));
+      return;
+    }
+    finaleRow = el('div', { className: 'row' }, ...farewell(view));
     show(
       el(
         'main',
         { className: 'finale' },
-        el('h1', {}, '三つの人生'),
+        el('h1', {}, BIRTHS[results.length]?.[1] ?? ''),
         livesOf(match),
-        el(
-          'div',
-          { className: 'row' },
-          button(
-            '新しい人生を始める',
-            () => {
-              game?.stop();
-              game = null;
-              storage.remove(SAVE_KEY);
-              title();
-            },
-            'primary',
-          ),
-        ),
+        finaleRow,
       ),
     );
+  };
+
+  /** 結果発表の後にできること。 */
+  const farewell = (view: MatchView): HTMLElement[] => {
+    const friends = game?.friends;
+    if (!friends) {
+      const restart = () => {
+        game?.stop();
+        game = null;
+        storage.remove(SAVE_KEY);
+        title();
+      };
+      return [button('新しい人生を始める', restart, 'primary')];
+    }
+    const again = friends.again();
+    const isWaiting = again.includes(view.me.id);
+    const more = button(
+      isWaiting ? 'みんなを待っています' : 'もう一度、同じ部屋で',
+      () => friends.playAgain(),
+      'primary',
+    );
+    const present = friends.present();
+    more.disabled = isWaiting || present.length < 2;
+    const wishes = again.map((id) => nameOf(view, id)).join('と');
+    return [
+      ...(wishes ? [el('p', {}, `${wishes}が、もう一度遊びたい！`)] : []),
+      ...(present.length < 2
+        ? [el('p', {}, 'ほかの人は、もう部屋にいません。')]
+        : []),
+      button('部屋を出る', () => {
+        friends.leave();
+        storage.remove(ROOM_KEY);
+        leaveRoom();
+      }),
+      more,
+    ];
   };
 
   /** 前回までの記録。端末にだけ残っている。 */
@@ -1720,6 +2112,11 @@ export function mountGame(root: HTMLElement): void {
     if (!shell) return;
     paintRoad(shell);
     paintAside(shell, view, beat);
+    paintNotice(shell, view);
+    paintReactions(shell, view, beat);
+    isChoosing = beat.kind === 'now' && view.task.kind !== 'wait';
+    if (isChoosing) game.friends?.arrive();
+    paintClock();
     shell.main.querySelector('.sheet')?.remove();
     if (opened) shell.main.append(lifeSheet(view, opened));
 
@@ -1727,6 +2124,7 @@ export function mountGame(root: HTMLElement): void {
     const key = JSON.stringify([
       beat,
       lineAt,
+      pacingOf(beat, view, game.friends?.present() ?? null).lead,
       beat.kind === 'now' && [
         view.task,
         selected,
@@ -1744,5 +2142,12 @@ export function mountGame(root: HTMLElement): void {
     showBeat(shell, view, beat);
   };
 
-  title();
+  // 招待のリンクで開いたか、対戦の途中で画面を閉じたときは、部屋へ進む。
+  const invited = readCode(
+    new URLSearchParams(location.search).get('room') ?? '',
+  );
+  const seat = savedSeat();
+  if (invited && invited !== seat?.code) gather(null, invited);
+  else if (seat && (invited || !seat.left)) gather(seat);
+  else title();
 }
