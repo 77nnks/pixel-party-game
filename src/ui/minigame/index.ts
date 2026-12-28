@@ -7,6 +7,7 @@ import {
   cells,
   columns,
   kinds,
+  instructionOf,
   type Action,
   type Frame,
 } from './round.ts';
@@ -83,11 +84,8 @@ export function mountMinigame(
     controls.replaceChildren();
     labels.replaceChildren();
     if (phase === 'intro') {
-      prompt.textContent =
-        topic.kind === 'find'
-          ? instruction + '　押し間違いは記録に＋1秒。'
-          : instruction;
-      controls.append(button('はじめる', 'start'));
+      prompt.textContent = instructionOf(topic);
+      controls.append(el('strong', { className: 'countdown' }));
     } else if (phase === 'stop') {
       prompt.textContent = instruction;
       controls.append(button(game.stopLabel, 'stop'));
@@ -144,7 +142,7 @@ export function mountMinigame(
     const seconds = Math.ceil(remaining / 1000);
     clock.textContent =
       phase === 'intro'
-        ? seconds + '秒後に自動開始'
+        ? 'まもなく開始'
         : phase === 'done'
           ? '記録'
           : phase === 'stop' && name === '定期テスト'
@@ -154,6 +152,8 @@ export function mountMinigame(
       draw(picture, name, frame, game, display.isCalm());
       last = key;
     }
+    const count = controls.querySelector('.countdown');
+    if (count) count.textContent = String(seconds);
     if (name === '健康診断' && phase === 'stop')
       labels.textContent = String(reading);
     if (

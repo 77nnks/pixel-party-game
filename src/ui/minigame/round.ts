@@ -8,8 +8,8 @@ import {
 import type { Topic } from '../../domain/minigame/topics.ts';
 import type { Random } from '../../domain/shared/types.ts';
 
-// 仮。再戦を含めて最長38秒。描画の回数に依存せず端末の単調時計で測る。
-const intro = 4000,
+// 仮。再戦を含めて最長37秒。描画の回数に依存せず端末の単調時計で測る。
+const intro = 3000,
   study = 4000,
   limit = 15000;
 export const columns = 4,
@@ -35,6 +35,10 @@ const instructions: Record<string, string> = {
   大掃除: '散らかった部屋で金色の鍵を探そう。',
   孫と花火: '花火が白い目印まで開いた瞬間に押そう。',
 };
+/** 始める前に読んでおく、遊び方。 */
+export const instructionOf = ({ name, kind, description }: Topic): string =>
+  (instructions[name] ?? description) +
+  (kind === 'find' ? '　押し間違いは記録に＋1秒。' : '');
 const stopLabels: Record<string, string> = {
   定期テスト: '鉛筆を置く',
   健康診断: '止める',

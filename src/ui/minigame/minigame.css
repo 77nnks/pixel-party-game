@@ -171,3 +171,9 @@ html:not(.calm) .minigame-grid button:hover {
   width: min(100%, 400px);
   margin: auto;
 }
+.countdown {
+  width: 100%;
+  font-size: 3em;
+  text-align: center;
+  line-height: 1.2;
+}

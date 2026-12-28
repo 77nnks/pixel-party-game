@@ -54,7 +54,7 @@ After(async function (this: ScreenWorld) {
 
 const ME = 'me';
 /** 自分のすることが、目当てのところに来るまで進めた保存を作る。 */
-const savedAt = (
+export const savedAt = (
   isThere: (state: MatchState) => boolean,
   change: (state: MatchState) => MatchState = (state) => state,
 ) => {
@@ -84,7 +84,7 @@ const savedAt = (
   return { ...saved, state: change(state) };
 };
 /** 今までのことは、全部見たことにする。 */
-const seenAll = (
+export const seenAll = (
   { records }: MatchState,
   age: number,
   talks: readonly string[],
@@ -128,7 +128,7 @@ export const openFresh = async (
 };
 
 /** ひとりの続きから、対戦に戻る。 */
-const open = async (
+export const open = async (
   world: ScreenWorld,
   game: { readonly state: MatchState },
   progress: Progress,
@@ -144,7 +144,7 @@ const open = async (
   return page;
 };
 
-const at = (age: Milestone) => (state: MatchState) =>
+export const at = (age: Milestone) => (state: MatchState) =>
   MILESTONES[state.milestoneIndex] === age && state.phase.kind === 'choosing';
 /** 18歳の、だれが進学するかを決める場面。 */
 export const savings = () =>
@@ -365,6 +365,9 @@ Then(
   },
 );
 
+/** ミニゲームが始まるまで数える時間。 */
+export const COUNTDOWN = 3000;
+
 // ---- 009 どの操作でも遊べる ----
 
 When(
@@ -390,6 +393,7 @@ When(
       await page.clock.runFor(2000);
     };
     await press(page.getByRole('button', { name: '始める' }));
+    await page.clock.runFor(COUNTDOWN);
     const next = page.locator('.contest button:enabled').first();
     assert.ok((await next.count()) > 0);
     for (let i = 0; i < 30 && (await next.count()) > 0; i += 1) {

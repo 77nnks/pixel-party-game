@@ -85,15 +85,21 @@ button:disabled {
   position: relative;
   display: grid;
   grid-template:
-    minmax(0, 1fr) clamp(276px, 46vh, 430px) / minmax(0, 1fr)
+    minmax(0, 1fr) auto clamp(276px, 42vh, 430px) / minmax(0, 1fr)
     clamp(148px, 12vw, 230px);
   height: 100%;
 }
+.game.reading {
+  grid-template-rows: minmax(0, 1fr) auto clamp(228px, 30vh, 330px);
+}
 .game .stage {
   position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
-.game .stage .pixels {
+.game .stage > .pixels {
+  grid-area: 2 / 1;
   width: 100%;
   height: 100%;
 }
@@ -125,8 +131,7 @@ button:disabled {
   display: none;
 }
 .road {
-  position: absolute;
-  inset: 0 0 auto;
+  grid-area: 1 / 1;
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   margin: 0;
@@ -166,7 +171,7 @@ button:disabled {
   color: var(--ink);
 }
 aside {
-  grid-row: 1 / 3;
+  grid-row: 1 / 4;
   grid-column: 2;
   display: flex;
   flex-direction: column;
@@ -186,7 +191,131 @@ aside {
 }
 .sibling small,
 .mark {
-  font-size: 14px;
+  font-size: max(14px, 0.85em);
+  line-height: 1.3;
+  word-break: keep-all;
+}
+.mark {
+  font-weight: 700;
+}
+.sibling.current {
+  z-index: 1;
+  background: var(--sun);
+  outline: 5px solid var(--own);
+  box-shadow: 0 0 0 8px var(--paper);
+}
+.turn-tag {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  padding: 0 8px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 800;
+}
+.sibling.current .turn-tag::before {
+  content: '▶';
+}
+
+/* だれの番かの帯。自分が操作するときは、色と印を変える。 */
+.guide-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding: 4px 24px;
+  background: var(--ink);
+  border-left: 14px solid var(--own);
+  color: var(--paper);
+}
+.guide-bar b {
+  font-size: 1.2em;
+}
+.guide-bar span {
+  font-weight: 700;
+}
+.guide-bar .my-goal {
+  margin-left: auto;
+  font-size: max(15px, 0.85em);
+}
+.guide-bar.mine {
+  background: var(--sun);
+  color: var(--ink);
+}
+.cut-in {
+  position: absolute;
+  inset: 28% 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 6px;
+  background: var(--own);
+  border-block: 6px solid var(--ink);
+  box-shadow: inset 0 0 0 4px var(--paper);
+  pointer-events: none;
+}
+.cut-in[hidden] {
+  display: none;
+}
+.cut-in .pixels {
+  width: clamp(96px, 10vw, 168px);
+}
+.cut-in strong {
+  padding: 0 24px;
+  background: var(--ink);
+  color: #fff;
+  font-size: clamp(34px, 4vw, 68px);
+}
+html:not(.calm) .cut-in {
+  animation: cut-in 1400ms steps(24) both;
+}
+@keyframes cut-in {
+  0% {
+    transform: translateX(100%);
+  }
+  14%,
+  82% {
+    transform: none;
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+.changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+.changes li {
+  padding: 2px 12px;
+  background: #dfeccb;
+  border: 2px solid #55753a;
+}
+.changes .down {
+  background: #e4e0ea;
+  border-color: #6d6480;
+}
+.pillars {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  margin: 0;
+}
+.pillars dd {
+  margin: 0;
+  color: var(--hot);
+  letter-spacing: 0.1em;
+}
+.lives summary {
+  min-height: 44px;
+  padding-top: 10px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .talk {
@@ -243,7 +372,7 @@ aside {
   color: #5d5670;
 }
 .gambles {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
 }
 .skip {
@@ -319,6 +448,7 @@ aside {
 /* 居間の絵は、縦72ドットで、横は真ん中を基準に切り取られる。 */
 .shelves {
   position: absolute;
+  grid-area: 2 / 1;
   inset: 0;
   container-type: size;
   pointer-events: none;

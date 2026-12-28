@@ -277,6 +277,8 @@ export function createStage(isCalm: () => boolean) {
     prop: null,
   };
   let propAt = 0;
+  /** 番の人の上に出す印。 */
+  let pointer: { readonly key: string; readonly color: string } | null = null;
   /** 実家の居間に置いた、思い出の品。 */
   let shelves: readonly Shelf[] = [];
 
@@ -361,6 +363,21 @@ export function createStage(isCalm: () => boolean) {
     const left = Math.round(motion.x - 19);
     const top = floor - sprite.height - up;
     context.drawImage(sprite, left, top);
+    if (pointer?.key === actor.key) {
+      const bob = isCalm() ? 0 : Math.floor(now / 400) % 2;
+      const tip = Math.max(7, top + 1 - bob);
+      for (const [grow, color] of [
+        [1, '#46304a'],
+        [0, pointer.color],
+      ] as const) {
+        context.fillStyle = color;
+        for (let row = -grow; row < 5 + grow; row += 1) {
+          const half = Math.min(4, 4 - row) + grow;
+          if (half < 0) continue;
+          context.fillRect(left + 19 - half, tip - 6 + row, half * 2 + 1, 1);
+        }
+      }
+    }
     if (!actor.bubble) return;
     const y = Math.max(0, top - 1);
     context.fillStyle = '#46304a';
@@ -421,6 +438,10 @@ export function createStage(isCalm: () => boolean) {
     },
     furnish(next: readonly Shelf[]) {
       shelves = next;
+    },
+    /** 番の人の上に、下向きの印を出す。 */
+    point(key: string | null, color: string) {
+      pointer = key ? { key, color } : null;
     },
     place: () => setting.place,
     /** ほかの所から歩いてくる。決めなければ、画面の右の外から。 */
