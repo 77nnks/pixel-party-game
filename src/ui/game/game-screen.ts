@@ -1,0 +1,2317 @@
+import type { Game } from '../../application/game.ts';
+import { onlineGame } from '../../application/online-game.ts';
+import { beatKey, pacingOf } from '../../application/pacing.ts';
+import {
+  type Beat,
+  catchUp,
+  finishBeat,
+  nextBeat,
+  nothingSeen,
+  type Progress,
+  yearsBetween,
+} from '../../application/playback.ts';
+import {
+  choiceNote,
+  SKILL_NAMES,
+  usesSupport,
+} from '../../application/choice-note.ts';
+import { describeRecord } from '../../application/describe-record.ts';
+import {
+  addMatch,
+  type Chapter,
+  type PastMatch,
+  pastMatchOf,
+  readMatches,
+  removeMatch,
+} from '../../application/past-matches.ts';
+import {
+  REACTIONS,
+  type Reaction,
+  readCode,
+} from '../../application/room-protocol.ts';
+import { resumeSoloGame, startSoloGame } from '../../application/solo-game.ts';
+import {
+  type Avatar,
+  editAvatar,
+  initialAvatar,
+} from '../../domain/avatar/index.ts';
+import { lifeCatalog } from '../../domain/life-catalog/catalog.ts';
+import {
+  LIFE_PILLARS,
+  type LifeLength,
+  type LifePillar,
+  type Skill,
+} from '../../domain/life-catalog/types.ts';
+import {
+  laterSeason,
+  type Season,
+  SEASONS,
+} from '../../domain/life-catalog/script.ts';
+import { scripts } from '../../domain/life-catalog/scripts.ts';
+import {
+  type Corner,
+  livingRoomAt,
+  type Memento,
+} from '../../domain/living-room/living-room.ts';
+import type { Outlook } from '../../domain/match/gamble.ts';
+import type { AxisMark } from '../../domain/life-review/axes.ts';
+import {
+  knownValue,
+  type LoveChoice,
+  type LoveOutlook,
+  loveOutlookOf,
+} from '../../domain/romance/bond.ts';
+import { characterAvatar } from './guests.ts';
+import { eventReward, loveProspect } from '../../domain/match/match.ts';
+import type { GoalProgress } from '../../domain/match/happiness.ts';
+import type { LastMatch, LifeRecord } from '../../domain/match/match-state.ts';
+import { findScene, isAvailable } from '../../domain/match/scenes.ts';
+import type { ContestView, MatchView, Task } from '../../domain/match/view.ts';
+import {
+  type Milestone,
+  MILESTONES,
+  type SiblingId,
+} from '../../domain/shared/types.ts';
+import livingRoom from '../assets/living-room.png';
+import { mountAvatarMaker } from '../avatar/index.ts';
+import { loadAvatar, saveAvatar } from '../avatar/maker.ts';
+import { el } from '../dom.ts';
+import { ownColors } from '../avatar/sprites.ts';
+import { NO_RECORD } from '../../domain/minigame/contest.ts';
+import { TOPICS } from '../../domain/minigame/topics.ts';
+import { HURRY } from '../../domain/room/time.ts';
+import { mountMinigame } from '../minigame/index.ts';
+import { mountRooms } from '../room/rooms.ts';
+import type { OpenLink } from '../room/link.ts';
+import { type Cast, lineUp, settingAt, speakerOf } from './casting.ts';
+import { drawSeated } from './character.ts';
+import {
+  drawShelves,
+  type Shelf,
+  keepsakeIcon,
+  SHELF_WIDTH,
+  SHELVES,
+} from './mementos.ts';
+import type { TuneName } from '../sound/tunes.ts';
+import { button, face, LENGTHS, picture } from '../parts.ts';
+import { sound, soundButton } from '../sound/index.ts';
+import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
+
+const SAVE_KEY = 'solo-game';
+const ROOM_KEY = 'online-room';
+const PAST_KEY = 'past-matches';
+const LAST_KEY = 'last-match';
+
+const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
+  work: '仕事',
+  money: 'お金',
+  love: '恋愛と家族',
+  siblings: 'きょうだい仲',
+  freeTime: '自分の時間',
+};
+const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
+  achieved: 'かなった',
+  almost: 'あと一歩だった',
+  halfway: '半分まで進んだ',
+  little: 'ほとんど進まなかった',
+};
+const VALUE_NAMES: Readonly<Record<AxisMark, string>> = {
+  飛び込む: '思いきって飛び込むこと',
+  見きわめる: 'じっくり見きわめること',
+  自分の夢: '自分の夢を追うこと',
+  まわりの人: 'まわりの人を思うこと',
+  気持ち: '気持ちにすなおなこと',
+  理屈: 'すじ道を立てて考えること',
+};
+const LOVE_CHOICES: Readonly<
+  Record<LoveChoice, { readonly label: string; readonly hint: string }>
+> = {
+  deepen: {
+    label: '仲を深める',
+    hint: '大事にしているものがわかり、後の告白がうまくいきやすくなる',
+  },
+  confess: { label: '告白する', hint: '' },
+  friends: {
+    label: '友達でいる',
+    hint: '自分の時間がとれそう・別の出会いがある',
+  },
+  marry: {
+    label: '結婚を申し込む',
+    hint: '恋愛と家族が充実しそう・ふたりでお金をためられそう',
+  },
+  together: { label: 'ふたりで過ごす', hint: '恋愛と家族が充実しそう' },
+  gather: {
+    label: 'きょうだいを食事に呼ぶ',
+    hint: 'きょうだい仲が深まりそう',
+  },
+  own: { label: '自分の時間を大事にする', hint: '自分の時間がとれそう' },
+};
+const LOVE_OUTLOOKS: Readonly<Record<LoveOutlook, string>> = {
+  faint: 'まだ、相手の気持ちは遠そう',
+  fair: 'もしかしたら、届くかもしれない',
+  bright: '目が合う回数が、ふえている。届きそう',
+};
+const OUTLOOKS: Readonly<Record<Outlook, string>> = {
+  faint: '好転の見込みは、まだ小さい。応援があれば、変わるかも',
+  fair: '得意が生きて、好転するかは五分五分。応援があれば、もっと',
+  bright: '得意が大きく生きて、好転の見込みは明るい',
+};
+/** 1つの季節を見せる時間。速く点滅しないようにする。 */
+const SEASON_TIME = 380;
+const LETTER_TIME = 28;
+const SUSPENSE_TIME = 1600;
+const RECORD_TIME = 1500;
+/** 友達が待っているときに、ミニゲームを自動で始めるまでの時間（仮）。 */
+const START_TIME = 20_000;
+/** 動きを減らす設定の人が、年月の移り変わりを読む時間。 */
+const CALM_TIME = 4000;
+const REACTION_TIME = 2600;
+const REACTION_WORDS: Readonly<Record<Reaction, string>> = {
+  笑う: 'あははっ',
+  驚く: 'えーっ！？',
+  拍手: 'パチパチ',
+  泣く: 'うるうる',
+};
+/** 同じ日に生まれた人数ごとの呼び方。 */
+const BIRTHS: Readonly<Record<number, readonly [string, string]>> = {
+  2: ['双子', 'ふたつの人生'],
+  3: ['三つ子', '三つの人生'],
+  4: ['四つ子', '四つの人生'],
+};
+const MOOD_SOUNDS = { good: 'joy', soso: 'item', bad: 'worry' } as const;
+/** 恋の場面、家の中、町や学校で、曲を変える。 */
+const tuneOf = (caption: string, place: string): TuneName =>
+  /恋|とのこと/.test(caption)
+    ? 'love'
+    : place === 'living-room' || place === 'one-room'
+      ? 'home'
+      : 'town';
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const room = new Image();
+room.src = livingRoom;
+
+/** 端末への保存は、使えない環境でもゲームを止めない。 */
+const storage = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // 保存できなくても、対戦は続けられる。
+    }
+  },
+  remove(key: string) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // 上と同じ。
+    }
+  },
+};
+
+const pastMatches = () => readMatches(storage.get(PAST_KEY));
+
+/** 直前にひとりで遊んだ対戦。 */
+const lastMatch = (): LastMatch | undefined => {
+  try {
+    const last = JSON.parse(storage.get(LAST_KEY) ?? 'null') as LastMatch;
+    return Array.isArray(last?.scenes) ? last : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** 部屋に戻るための保存。 */
+interface SavedSeat {
+  readonly code: string;
+  readonly token: string;
+  /** 部屋で何回目の対戦を、どこまで見たか。 */
+  readonly play: number;
+  readonly progress: Progress;
+  /** 自分でやめた。戻るときは、自分で選ぶ。 */
+  readonly left: boolean;
+}
+
+const savedSeat = (): SavedSeat | null => {
+  try {
+    const saved = JSON.parse(storage.get(ROOM_KEY) ?? 'null') as SavedSeat;
+    return saved && typeof saved.token === 'string' ? saved : null;
+  } catch {
+    return null;
+  }
+};
+const keepSeat = (change: Partial<SavedSeat>) => {
+  const seat = {
+    play: 0,
+    progress: nothingSeen,
+    left: false,
+    ...savedSeat(),
+    ...change,
+  };
+  storage.set(ROOM_KEY, JSON.stringify(seat));
+};
+
+/** 続きから遊ぶための保存。まだ見ていない結果も、続きから見られるようにする。 */
+const savedGame = () => {
+  const text = storage.get(SAVE_KEY);
+  if (!text) return null;
+  try {
+    const saved = JSON.parse(text) as {
+      game: unknown;
+      progress: Progress;
+    };
+    const game = resumeSoloGame(saved.game, Math.random);
+    return game && { game, progress: saved.progress };
+  } catch {
+    return null;
+  }
+};
+
+/** 棚は、きょうだいの並び順に付ける。 */
+const shelvesOf = (corners: readonly Corner[], avatars: readonly Avatar[]) =>
+  corners.map(({ shelf }, i) => ({
+    color: ownColors[avatars[i]?.own ?? initialAvatar.own],
+    pictures: shelf.map(({ picture }) => picture),
+  }));
+
+const roomPicture = (
+  avatars: readonly Avatar[],
+  age: Milestone,
+  label: string,
+  shelves: readonly Shelf[] = [],
+) => {
+  const { canvas, context } = picture(192, 72, label);
+  const paint = () => {
+    context.drawImage(room, 0, 0);
+    drawShelves(context, shelves);
+    drawSeated(context, avatars, age);
+  };
+  if (room.complete) paint();
+  else room.addEventListener('load', paint, { once: true });
+  return canvas;
+};
+
+/** 見せ場を次へ進めるしくみを作る。文字を出している途中なら、先に全部出す。 */
+type Page = (isTyping?: () => boolean) => {
+  readonly control: HTMLElement;
+  readonly focus: () => void;
+  readonly listen: () => void;
+  readonly start: () => void;
+};
+
+interface Shell {
+  readonly main: HTMLElement;
+  readonly clock: HTMLElement;
+  readonly notice: HTMLElement;
+  readonly reactions: HTMLElement;
+  readonly shelves: HTMLElement;
+  readonly stage: Stage;
+  readonly place: HTMLElement;
+  readonly year: HTMLElement;
+  readonly road: HTMLElement;
+  readonly aside: HTMLElement;
+  readonly talk: HTMLElement;
+}
+
+export function mountGame(root: HTMLElement): void {
+  let game: Game | null = null;
+  let progress = nothingSeen;
+  /** 今の対戦と、どこまで見たかを端末に残す。 */
+  let save = (): void => undefined;
+  /** 部屋の画面を片付ける。 */
+  let closeRooms = (): void => undefined;
+  /** 友達の進みぐあいが変わったときに、することがあればする。 */
+  let followPace = (): void => undefined;
+  const reactions = new Map<SiblingId, Reaction>();
+  let finaleRow: HTMLElement | null = null;
+  let selected: string | null = null;
+  let opened: SiblingId | null = null;
+  let shell: Shell | null = null;
+  /** 今出している内容。同じ間は、作り直さない。 */
+  let shownKey = '';
+  /** 会話の何番目か。 */
+  let lineAt = 0;
+  /** 選択肢が出ているか。 */
+  let isChoosing = false;
+  /** 「やめる」を1回押した。もう一度押すと、やめる。 */
+  let isLeaving = false;
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  /** ミニゲームを片付ける。遊んでいないときは何もしない。 */
+  let closeContest = (): void => undefined;
+
+  const later = (work: () => void, milliseconds: number) => {
+    timers.push(setTimeout(work, milliseconds));
+  };
+  const clearTimers = () => {
+    for (const timer of timers) clearTimeout(timer);
+    timers = [];
+    followPace = () => undefined;
+  };
+
+  const show = (...children: readonly HTMLElement[]) => {
+    root.replaceChildren(...children);
+  };
+
+  const nameOf = (view: MatchView, id: SiblingId) =>
+    id === view.me.id
+      ? view.me.name
+      : (view.others.find((other) => other.id === id)?.name ?? '');
+
+  const idsOf = (view: MatchView) => [
+    view.me.id,
+    ...view.others.map(({ id }) => id),
+  ];
+  const avatarOf = (id: SiblingId): Avatar =>
+    game?.avatarOf(id) ?? initialAvatar;
+
+  const begin = (next: Game, seen: Progress, keep: () => void) => {
+    game?.stop();
+    game = next;
+    progress = seen;
+    save = keep;
+    selected = null;
+    opened = null;
+    lineAt = 0;
+    reactions.clear();
+    finaleRow = null;
+    openShell();
+    next.onChange(() => {
+      if (game !== next) return;
+      save();
+      render();
+    });
+    next.friends?.onPace(() => followPace());
+    next.friends?.onReact((from, reaction) => {
+      reactions.set(from, reaction);
+      sound.play('react');
+      render();
+      setTimeout(() => {
+        if (reactions.get(from) !== reaction) return;
+        reactions.delete(from);
+        if (game === next) render();
+      }, REACTION_TIME);
+    });
+    save();
+    render();
+  };
+
+  const beginSolo = (next: ReturnType<typeof startSoloGame>, seen: Progress) =>
+    begin(next, seen, () => {
+      storage.set(SAVE_KEY, JSON.stringify({ game: next.save(), progress }));
+      storage.set(LAST_KEY, JSON.stringify(next.last()));
+    });
+
+  /** 部屋で始まった対戦に入る。前に見た所があれば、その続きから。 */
+  const beginOnline = (open: OpenLink) => {
+    const play = open.room()?.play;
+    if (!play) return;
+    const seat = savedSeat();
+    const next = onlineGame(open, () => performance.now());
+    const seen =
+      seat?.play === play.number
+        ? catchUp(seat.progress, next.view())
+        : nothingSeen;
+    begin(next, seen, () => keepSeat({ play: play.number, progress }));
+  };
+
+  /** 友達と集まる画面。seatがあれば、その部屋に戻る。 */
+  const gather = (seat: SavedSeat | null, invited: string | null = null) => {
+    game?.stop();
+    game = null;
+    closeShell();
+    let playing: { open: OpenLink; number: number } | null = null;
+    closeRooms = mountRooms(root, {
+      seat,
+      invited,
+      avatar: lastAvatar(),
+      keepAvatar: (avatar) => saveAvatar({ setItem: storage.set }, avatar),
+      onSeat: (code, token) => {
+        const isSame = savedSeat()?.token === token;
+        if (!isSame) storage.remove(ROOM_KEY);
+        keepSeat({ code, token, left: false });
+      },
+      onPlay: (open) => {
+        const number = open.room()?.play?.number ?? 0;
+        if (playing?.open === open && playing.number === number) return;
+        playing = { open, number };
+        beginOnline(open);
+      },
+      onEnd: (reason) => {
+        if (reason !== 'moved') storage.remove(ROOM_KEY);
+        game?.stop();
+        game = null;
+        closeShell();
+      },
+      onLeave: (isOver) => {
+        if (isOver) storage.remove(ROOM_KEY);
+        leaveRoom();
+      },
+    });
+  };
+
+  const leaveRoom = () => {
+    closeRooms();
+    closeRooms = () => undefined;
+    game?.stop();
+    game = null;
+    closeShell();
+    title();
+  };
+
+  const title = () => {
+    const saved = savedGame();
+    saved?.game.stop();
+    const seat = savedSeat();
+    sound.music('home');
+    const start = button('友達と遊ぶ', () => gather(null), 'primary');
+    show(
+      el(
+        'main',
+        { className: 'title' },
+        roomPicture(titleAvatars(), 5, '夕方の居間にいる、3人のきょうだい'),
+        el(
+          'section',
+          { className: 'panel' },
+          el('h1', {}, '同じ日に生まれた、ちがう人生'),
+          el(
+            'p',
+            {},
+            'きょうだいのひとりになって、5歳から65歳までを生きます。',
+          ),
+          el(
+            'div',
+            { className: 'row' },
+            saved &&
+              button('ひとりの続きから', () => {
+                const resumed = savedGame();
+                if (resumed) beginSolo(resumed.game, resumed.progress);
+              }),
+            seat && button('さっきの部屋に戻る', () => gather(seat)),
+            pastMatches().length > 0 && button('前回までの記録', () => album()),
+            soundButton(),
+            button('ひとりで遊ぶ', makeAvatar),
+            start,
+          ),
+        ),
+      ),
+    );
+    start.focus();
+  };
+
+  const lastAvatar = () => loadAvatar({ getItem: storage.get });
+
+  const titleAvatars = (): Avatar[] => {
+    const me = lastAvatar();
+    const second = editAvatar(
+      { ...initialAvatar, name: 'はる', hair: '短い', item: 'なし', own: '朱' },
+      { [me.own]: me.name },
+    ).current;
+    const third = editAvatar(
+      {
+        ...initialAvatar,
+        name: 'なつ',
+        hair: 'くせ毛',
+        hairColor: '黒',
+        item: '眼鏡',
+        own: '若草',
+      },
+      { [me.own]: me.name, [second.own]: second.name },
+    ).current;
+    return [me, second, third];
+  };
+
+  const makeAvatar = () => {
+    const save = (avatar: Avatar) =>
+      saveAvatar({ setItem: storage.set }, avatar);
+    const close = mountAvatarMaker(root, {
+      initial: lastAvatar(),
+      taken: {},
+      save,
+      onConfirm: (made) => {
+        const avatar = { ...made, name: made.name.trim() || 'あき' };
+        save(avatar);
+        close();
+        chooseLength(avatar);
+      },
+    });
+  };
+
+  /** ひとりで遊ぶ前に、1回の長さを選ぶ。 */
+  const chooseLength = (avatar: Avatar) => {
+    const choices = (Object.keys(LENGTHS) as LifeLength[]).map((lifeLength) =>
+      card(...LENGTHS[lifeLength], () => {
+        const previous = lastMatch();
+        beginSolo(
+          startSoloGame({ avatar, random: Math.random, lifeLength, previous }),
+          nothingSeen,
+        );
+      }),
+    );
+    show(
+      el(
+        'main',
+        { className: 'title' },
+        el(
+          'section',
+          { className: 'panel' },
+          el('h1', {}, '人生の長さを選ぶ'),
+          el('p', {}, '途中で閉じても、続きから遊べます。'),
+          el('div', { className: 'lengths' }, ...choices),
+          el('div', { className: 'row' }, button('戻る', title)),
+        ),
+      ),
+    );
+    choices[0]?.focus();
+  };
+
+  const computerNote = (id: SiblingId) => {
+    if (id === game?.me) return 'あなた';
+    const personality = game?.personalityOf(id);
+    if (personality) return `CPU・${personality.name}`;
+    const friends = game?.friends;
+    if (friends?.presenceOf(id) === 'quit') return 'やめた・おまかせ';
+    if (friends?.isEntrusted(id)) return '通信切れ・おまかせ';
+    return friends?.presenceOf(id) === 'away' ? '通信が切れた' : '友達';
+  };
+
+  const openShell = () => {
+    closeShell();
+    const stage = createStage(calm);
+    const place = el('p', { className: 'place' });
+    const year = el('div', { className: 'year', hidden: true });
+    const road = el('ol', { className: 'road', ariaLabel: '人生の道' });
+    const aside = el('aside', { ariaLabel: 'きょうだい' });
+    const talk = el('section', { className: 'talk' });
+    const clock = el('p', { className: 'clock', hidden: true });
+    clock.setAttribute('role', 'timer');
+    const notice = el('div', { className: 'notice', role: 'status' });
+    const reacting = el('div', { className: 'reactions' });
+    const shelves = el('div', { className: 'shelves' });
+    const main = el(
+      'main',
+      { className: 'game' },
+      el(
+        'section',
+        { className: 'stage' },
+        stage.canvas,
+        shelves,
+        year,
+        road,
+        place,
+        clock,
+        notice,
+        reacting,
+      ),
+      aside,
+      talk,
+    );
+    shell = {
+      main,
+      stage,
+      place,
+      year,
+      road,
+      aside,
+      talk,
+      clock,
+      notice,
+      reactions: reacting,
+      shelves,
+    };
+    ticking = setInterval(paintClock, 250);
+    show(main);
+  };
+
+  let ticking: ReturnType<typeof setInterval> | undefined;
+
+  /** 残り時間は、終わり近くにだけ見せる。 */
+  const paintClock = () => {
+    if (!shell) return;
+    const left = isChoosing ? (game?.friends?.timeLeft() ?? null) : null;
+    shell.clock.hidden = left === null || left > HURRY;
+    const text = `のこり ${Math.ceil((left ?? 0) / 1000)}秒`;
+    if (shell.clock.textContent !== text) shell.clock.textContent = text;
+  };
+
+  const closeShell = () => {
+    clearInterval(ticking);
+    clearTimers();
+    closeContest();
+    shell?.stage.stop();
+    shell = null;
+    shownKey = '';
+  };
+
+  const ageNow = (): Milestone =>
+    MILESTONES.findLast((age) => age <= progress.age) ?? 5;
+
+  const castOf = (view: MatchView, owner: SiblingId | null): Cast => ({
+    siblings: view.order.map((id) => ({ id, avatar: avatarOf(id) })),
+    age: ageNow(),
+    owner,
+  });
+
+  const paintRoad = ({ road }: Shell) => {
+    road.replaceChildren(
+      ...MILESTONES.map((age) => {
+        const isNow = progress.age > 0 && age === ageNow();
+        const item = el(
+          'li',
+          { className: isNow ? 'now' : age < progress.age ? 'past' : '' },
+          el('span', {}, String(age)),
+        );
+        if (isNow) item.setAttribute('aria-current', 'step');
+        return item;
+      }),
+    );
+  };
+
+  const markOf = (view: MatchView, id: SiblingId, beat: Beat) => {
+    if (beat.kind !== 'now') return '';
+    if (view.turn) return view.turn.sibling === id ? 'この人の番' : '';
+    if (view.gambler) return view.gambler === id ? '結果が出た' : '';
+    const decided =
+      id === view.me.id
+        ? view.me.decided
+        : view.others.find((other) => other.id === id)?.decided;
+    return decided ? '✓ 決めた' : '…考え中';
+  };
+
+  const paintAside = ({ aside }: Shell, view: MatchView, beat: Beat) => {
+    aside.replaceChildren(
+      ...idsOf(view).map((id) => {
+        const item = el(
+          'button',
+          {
+            type: 'button',
+            className: 'sibling',
+            onclick: () => {
+              opened = id;
+              render();
+            },
+          },
+          face(avatarOf(id), ageNow()),
+          el('span', {}, nameOf(view, id)),
+          el('small', {}, computerNote(id)),
+          el('span', { className: 'mark' }, markOf(view, id, beat)),
+          reactions.has(id) &&
+            el(
+              'span',
+              { className: 'reaction' },
+              REACTION_WORDS[reactions.get(id) ?? '笑う'],
+            ),
+          id === view.me.id &&
+            el(
+              'span',
+              { className: 'gambles' },
+              `賭け あと${view.me.gamblesLeft}回`,
+            ),
+        );
+        item.style.setProperty('--own', ownColors[avatarOf(id).own]);
+        return item;
+      }),
+      soundButton('leave'),
+      ...(game?.friends ? [leaveButton()] : []),
+    );
+  };
+
+  /** 1回目は確かめるだけ。もう一度押すと、やめる。 */
+  const leaveButton = () =>
+    button(
+      isLeaving ? 'もう一度押すと、やめる' : 'やめる',
+      () => {
+        if (!isLeaving) {
+          isLeaving = true;
+          render();
+          return;
+        }
+        isLeaving = false;
+        keepSeat({ left: true });
+        game?.friends?.leave();
+        leaveRoom();
+      },
+      isLeaving ? 'leave active' : 'leave',
+    );
+
+  /** 通信が切れた人がいるとき、待つかおまかせにするかを聞く。 */
+  const paintNotice = ({ notice }: Shell, view: MatchView) => {
+    const friends = game?.friends;
+    if (!friends) return;
+    const undecided = friends
+      .absentees()
+      .find(({ id, myVote }) => id !== view.me.id && !myVote);
+    const key = friends.isConnected() ? (undecided?.id ?? '') : 'lost';
+    if (notice.dataset.key === key) return;
+    notice.dataset.key = key;
+    if (!friends.isConnected()) {
+      notice.replaceChildren(
+        el('p', {}, '通信が切れました。つなぎ直しています……'),
+      );
+      return;
+    }
+    notice.replaceChildren(
+      ...(undecided
+        ? [
+            el(
+              'p',
+              {},
+              `${nameOf(view, undecided.id)}の通信が切れています。どうする？`,
+            ),
+            button('もう少し待つ', () => friends.vote(undecided.id, 'wait')),
+            button(
+              'おまかせで進める',
+              () => friends.vote(undecided.id, 'entrust'),
+              'primary',
+            ),
+          ]
+        : []),
+    );
+  };
+
+  /** だれかの出来事を見ている間だけ、反応を送れる。 */
+  const paintReactions = (
+    { reactions: bar }: Shell,
+    view: MatchView,
+    beat: Beat,
+  ) => {
+    const friends = game?.friends;
+    const isWatching =
+      beat.kind === 'now'
+        ? view.task.kind === 'wait' && progress.age > 0
+        : beat.kind === 'talk'
+          ? beat.owner !== null && beat.owner !== view.me.id
+          : beat.kind !== 'years';
+    const isShown = Boolean(friends) && isWatching;
+    if (isShown === bar.childElementCount > 0) return;
+    bar.replaceChildren(
+      ...(friends && isShown
+        ? REACTIONS.map((reaction) =>
+            button(reaction, () => friends.react(reaction)),
+          )
+        : []),
+    );
+  };
+
+  /**
+   * 今の見せ場を、次へ進めるしくみ。友達と遊ぶときは、全員が押すか、時間がたつと進む。
+   * startは、文章を出し終えてから呼ぶ。
+   */
+  const pager = (
+    view: MatchView,
+    beat: Beat,
+    line: number,
+    next: () => void,
+    isHeld = () => false,
+  ) => {
+    const friends = game?.friends ?? null;
+    const { lead, after } = pacingOf(beat, view, friends?.present() ?? null);
+    const talk = beatKey(progress.age, beat);
+    let isPressed = false;
+    let isDone = false;
+    const done = () => {
+      if (isDone) return;
+      isDone = true;
+      next();
+    };
+    const has = (id: SiblingId) => (friends?.paceOf(id, talk) ?? 0) >= line;
+    const press = () => {
+      if (isHeld()) return;
+      isPressed = true;
+      friends?.tellPace({ talk, line });
+      if (lead !== 'everyone') {
+        done();
+        return;
+      }
+      go.disabled = true;
+      go.textContent = 'みんなを待っています';
+      follow();
+    };
+    const follow = () => {
+      if (lead === 'owner') {
+        if (beat.kind === 'talk' && beat.owner && has(beat.owner)) done();
+      } else if (isPressed && lead === 'everyone') {
+        const others = friends?.present().filter((id) => id !== view.me.id);
+        if (others?.every(has)) done();
+      }
+    };
+    const go = button('次へ', press, 'primary');
+    const isMine = lead !== 'owner';
+    return {
+      control: isMine
+        ? go
+        : el('p', { className: 'note' }, '番の人が、話を進めています'),
+      focus: () => {
+        if (isMine) go.focus();
+      },
+      listen: () => {
+        followPace = follow;
+        // 続けて届いていた分は、描き終えてから進める。
+        later(follow, 0);
+      },
+      start: () => {
+        if (after === null) return;
+        later(() => {
+          friends?.tellPace({ talk, line });
+          done();
+        }, after);
+      },
+    };
+  };
+
+  const nameTag = (avatar: Avatar) => {
+    const tag = el('strong', { className: 'speaker' }, avatar.name);
+    tag.style.setProperty('--own', ownColors[avatar.own]);
+    return tag;
+  };
+
+  /** 1文字ずつ出す。途中で「次へ」を押すと、全部出る。 */
+  const tellLine = (
+    { talk }: Shell,
+    who: Avatar | null,
+    text: string,
+    page: Page,
+    ...extra: readonly (HTMLElement | false)[]
+  ) => {
+    const line = el('p', { className: 'line' });
+    // 読み上げでは、全文を1回だけ読めるようにする。
+    const spoken = el('span', { className: 'spoken' }, text);
+    const letters = el('span', {}, '');
+    letters.setAttribute('aria-hidden', 'true');
+    line.append(spoken, letters);
+    let count = calm ? text.length : 0;
+    const type = () => {
+      letters.textContent = text.slice(0, count);
+      if (count >= text.length) {
+        start();
+        return;
+      }
+      count += 1;
+      later(type, LETTER_TIME);
+    };
+    let isStarted = false;
+    const start = () => {
+      if (isStarted) return;
+      isStarted = true;
+      controls.start();
+    };
+    const controls = page(() => {
+      if (count >= text.length) return false;
+      count = text.length;
+      letters.textContent = text;
+      return true;
+    });
+    talk.replaceChildren(
+      ...[
+        who && nameTag(who),
+        line,
+        ...extra.filter((item) => item !== false),
+        el('div', { className: 'row' }, controls.control),
+      ].filter((item) => item !== null),
+    );
+    controls.listen();
+    type();
+    controls.focus();
+  };
+
+  /** きょうだいの今の暮らしを、言葉だけで見せる。 */
+  const cornersAt = (view: MatchView, age: number) =>
+    livingRoomAt(view.order, view.records, age, lifeCatalog);
+
+  /** 居間の棚を今の年齢にそろえ、押すと持ち主の品が見えるようにする。 */
+  const paintShelves = ({ stage, shelves }: Shell, view: MatchView) => {
+    const corners = cornersAt(view, ageNow());
+    stage.furnish(shelvesOf(corners, view.order.map(avatarOf)));
+    shelves.replaceChildren(
+      ...corners.flatMap(({ owner, shelf }, i) => {
+        const place = SHELVES[i];
+        if (!place || shelf.length === 0) return [];
+        const open = button('', () => {
+          opened = owner;
+          render();
+        });
+        open.ariaLabel = `${nameOf(view, owner)}の思い出の品`;
+        // 絵は真ん中を基準に切り取られるので、真ん中からの距離で置く。
+        const middle = place.left + SHELF_WIDTH / 2 - 96;
+        open.style.setProperty('--x', String(middle));
+        open.style.setProperty('--y', String(place.top - 3));
+        return [open];
+      }),
+    );
+  };
+
+  /** 押すと、何歳のどんな思い出かが見える。 */
+  const keepsakeItem = ({
+    name,
+    picture: kind,
+    milestone,
+    path,
+    text,
+  }: Memento) => {
+    const story = el(
+      'p',
+      { hidden: true },
+      `${milestone}歳『${path}』。${text}`,
+    );
+    const open = el(
+      'button',
+      {
+        type: 'button',
+        className: 'keepsake',
+        onclick: () => {
+          story.hidden = !story.hidden;
+          open.setAttribute('aria-expanded', String(!story.hidden));
+        },
+      },
+      keepsakeIcon(kind),
+      name,
+    );
+    open.setAttribute('aria-expanded', 'false');
+    return el('li', {}, open, story);
+  };
+
+  const keepsakesOf = (view: MatchView, id: SiblingId): HTMLElement[] => {
+    const corner = cornersAt(view, ageNow()).find(({ owner }) => owner === id);
+    if (!corner || corner.shelf.length === 0) return [];
+    const old = el(
+      'ul',
+      { className: 'keepsakes', hidden: true },
+      ...corner.box.map(keepsakeItem),
+    );
+    const box = button(`思い出の箱（${corner.box.length}）`, () => {
+      old.hidden = !old.hidden;
+    });
+    return [
+      el('h3', {}, '居間にある品'),
+      el('ul', { className: 'keepsakes' }, ...corner.shelf.map(keepsakeItem)),
+      ...(corner.box.length > 0 ? [box, old] : []),
+    ];
+  };
+
+  const lifeSheet = (view: MatchView, id: SiblingId) => {
+    const close = () => {
+      opened = null;
+      render();
+    };
+    const lived = view.records.flatMap((record, i) =>
+      progress.done.includes(`record:${i}`) &&
+      record.type === 'chose' &&
+      record.sibling === id
+        ? [el('li', {}, `${record.milestone}歳: ${record.text}`)]
+        : [],
+    );
+    const personality = game?.personalityOf(id);
+    const about = personality
+      ? `コンピューター。性格は「${personality.name}」`
+      : id === view.me.id
+        ? mySummary(view)
+        : '一緒に遊んでいる友達。目標は、結果発表まで見えない。';
+    const sheet = el(
+      'section',
+      { className: 'sheet', role: 'dialog' },
+      el('h2', {}, `${nameOf(view, id)}のこれまで`),
+      el('p', {}, about),
+      lived.length > 0
+        ? el('ul', {}, ...lived)
+        : el('p', {}, 'まだ、人生は始まったばかり。'),
+      ...keepsakesOf(view, id),
+      button('閉じる', close, 'primary close'),
+    );
+    queueMicrotask(() =>
+      sheet
+        .querySelector<HTMLElement>('.close')
+        ?.focus({ preventScroll: true }),
+    );
+    return sheet;
+  };
+
+  const mySummary = ({ me }: MatchView) => {
+    const goal = lifeCatalog.goals.find(({ id }) => id === me.goalId);
+    const skills = Object.entries(me.skills)
+      .filter(([, level]) => level > 0)
+      .map(([skill, level]) => `${SKILL_NAMES[skill as Skill]}${level}`);
+    return [
+      goal ? `目標: ${goal.name}（${goal.description}）` : '',
+      `得意: ${skills.join('、') || 'これから'}`,
+      `今の暮らし: ${LIFE_PILLARS.map(
+        (pillar) => `${PILLAR_NAMES[pillar]}${me.pillars[pillar]}`,
+      ).join('、')}`,
+    ]
+      .filter(Boolean)
+      .join(' ／ ');
+  };
+
+  const card = (
+    label: string,
+    note: string,
+    onclick: () => void,
+    { disabled = false, active = false } = {},
+  ) => {
+    const item = el(
+      'button',
+      {
+        type: 'button',
+        className: active ? 'choice active' : 'choice',
+        disabled,
+        onclick,
+      },
+      el('b', {}, label),
+      el('small', {}, note),
+    );
+    item.setAttribute('aria-pressed', String(active));
+    return item;
+  };
+
+  /** 1回目で選び、2回目で決める。 */
+  const confirmable = (
+    id: string,
+    label: string,
+    note: string,
+    decide: () => void,
+    disabled = false,
+  ) => {
+    const active = selected === id;
+    return card(
+      label,
+      active ? 'もう一度押すと決まります' : note,
+      () => {
+        if (active) {
+          selected = null;
+          decide();
+        } else {
+          selected = id;
+          render();
+        }
+      },
+      { disabled, active },
+    );
+  };
+
+  const taskBody = (view: MatchView, task: Task): HTMLElement[] => {
+    const current = game;
+    if (!current) return [];
+    switch (task.kind) {
+      case 'chooseGoal': {
+        const family = lifeCatalog.families.find(
+          ({ id }) => id === view.familyId,
+        );
+        return [
+          el(
+            'h2',
+            {},
+            `${family?.name ?? ''}に、${BIRTHS[view.order.length]?.[0] ?? ''}が生まれた`,
+          ),
+          el('p', {}, family?.introduction ?? ''),
+          el('p', {}, 'かなえたい目標を、こっそり選ぼう。'),
+          el(
+            'div',
+            { className: 'choices' },
+            ...lifeCatalog.goals
+              .filter(({ id }) => view.me.goalCandidates.includes(id))
+              .map((goal) =>
+                confirmable(goal.id, goal.name, goal.description, () =>
+                  current.act({ kind: 'chooseGoal', goalId: goal.id }),
+                ),
+              ),
+          ),
+        ];
+      }
+      case 'chooseScene': {
+        const scene = findScene(lifeCatalog, task.sceneId);
+        const shared = usesSupport(scene);
+        return [
+          el('p', { className: 'line' }, scripts[scene.id]?.ask ?? scene.title),
+          ...(shared
+            ? [
+                el(
+                  'p',
+                  { className: 'support' },
+                  `家の力: あと${view.support}人分`,
+                ),
+              ]
+            : []),
+          el(
+            'div',
+            { className: 'choices' },
+            ...scene.choices.map((choice) =>
+              confirmable(
+                choice.id,
+                choice.label,
+                choiceNote(choice, view.me, view.support),
+                () => current.act({ kind: 'choose', choiceId: choice.id }),
+                !isAvailable(choice, view.me, view.support),
+              ),
+            ),
+          ),
+        ];
+      }
+      case 'gamble': {
+        const record = view.records.findLast(
+          ({ type, sibling }) => type === 'chose' && sibling === view.me.id,
+        );
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            record?.type === 'chose' ? record.text : '',
+          ),
+          el('p', {}, 'この結果を、受け入れる？ それとも、賭けてみる？'),
+          el(
+            'div',
+            { className: 'choices' },
+            confirmable('accept', '受け入れる', 'このまま、次へ進む', () =>
+              current.act({ kind: 'gamble', gambles: false }),
+            ),
+            confirmable(
+              'gamble',
+              `賭ける（一生に、あと${view.me.gamblesLeft}回）`,
+              OUTLOOKS[task.outlook],
+              () => current.act({ kind: 'gamble', gambles: true }),
+            ),
+          ),
+        ];
+      }
+      case 'love': {
+        const outlook = loveOutlookOf(
+          loveProspect(view.me, view.records, lifeCatalog),
+        );
+        return [
+          ...loveStory(view, task.rivals),
+          el(
+            'div',
+            { className: 'choices' },
+            ...task.options.map((choice) =>
+              confirmable(
+                choice,
+                LOVE_CHOICES[choice].label,
+                choice === 'confess'
+                  ? LOVE_OUTLOOKS[outlook]
+                  : LOVE_CHOICES[choice].hint,
+                () => current.act({ kind: 'love', choice }),
+              ),
+            ),
+          ),
+        ];
+      }
+      case 'cheerLove':
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            'きょうだいが、告白しようとしている！',
+          ),
+          el(
+            'div',
+            { className: 'choices' },
+            ...task.confessors.map((id) => {
+              const bond = view.others.find((other) => other.id === id)?.bond;
+              const name = bond ? characterOf(bond.character).name : '';
+              return card(
+                `${nameOf(view, id)}を応援する`,
+                `${name}への告白がうまくいきやすくなり、きょうだい仲も深まる`,
+                () => current.act({ kind: 'cheerLove', for: id }),
+              );
+            }),
+            card('見守る', '何もしない', () =>
+              current.act({ kind: 'cheerLove', for: null }),
+            ),
+          ),
+        ];
+      case 'cheer':
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            `${nameOf(view, task.gambler)}が、賭けに出た！`,
+          ),
+          el(
+            'div',
+            { className: 'choices' },
+            card('応援する', '好転しやすくなる。自分は、得も損もしない', () =>
+              current.act({ kind: 'cheer', cheers: true }),
+            ),
+            card('見守る', '何もしない', () =>
+              current.act({ kind: 'cheer', cheers: false }),
+            ),
+          ),
+        ];
+      case 'reconsider':
+        return [
+          el('h2', {}, '望みが重なった'),
+          el(
+            'p',
+            {},
+            `家の力は${view.support}人分しかない。勝負するかどうかの答えは、まだ見えない。`,
+          ),
+          revealedList(view),
+          el(
+            'div',
+            { className: 'choices' },
+            confirmable(
+              'compete',
+              '勝負する',
+              '勝てば望みがかなう。負けたら別の道へ',
+              () => current.act({ kind: 'reconsider', answer: 'compete' }),
+            ),
+            confirmable(
+              'yield',
+              'ゆずる',
+              '別の道へ進む。相手に恩ができるかも',
+              () => current.act({ kind: 'reconsider', answer: 'yield' }),
+            ),
+          ),
+        ];
+      case 'askForHelp':
+        return [
+          el('h2', {}, '困ったことになった'),
+          el('p', {}, `${task.trouble}。だれかに頼ろうか。`),
+          el(
+            'div',
+            { className: 'choices' },
+            ...task.candidates.map(({ id, owesMe }) =>
+              confirmable(
+                id,
+                `${nameOf(view, id)}に頼む`,
+                owesMe ? '昔ゆずった恩がある' : '恩はないが、頼んでみる',
+                () => current.act({ kind: 'askForHelp', to: id }),
+              ),
+            ),
+            confirmable(
+              'nobody',
+              'だれにも頼らない',
+              'きょうだい仲は変わらない',
+              () => current.act({ kind: 'askForHelp', to: null }),
+            ),
+          ),
+        ];
+      case 'answerRequests': {
+        const [request] = task.requests;
+        if (!request) return [];
+        const from = nameOf(view, request.from);
+        return [
+          el('h2', {}, `${from}が、助けを求めている`),
+          el(
+            'p',
+            {},
+            `「${request.trouble}」${request.iOwe ? `。${from}には、昔ゆずってもらった恩がある。` : '。'}`,
+          ),
+          el(
+            'div',
+            { className: 'choices' },
+            confirmable(
+              'help',
+              '助ける',
+              request.canHelp
+                ? 'お金か自分の時間が減る。仲は深まりそう'
+                : 'お金も時間も、残っていない',
+              () =>
+                current.act({
+                  kind: 'answer',
+                  from: request.from,
+                  answer: 'help',
+                }),
+              !request.canHelp,
+            ),
+            confirmable(
+              'refuse',
+              '断る',
+              request.iOwe ? '仲がかなり悪くなりそう' : '仲が悪くなりそう',
+              () =>
+                current.act({
+                  kind: 'answer',
+                  from: request.from,
+                  answer: 'refuse',
+                }),
+            ),
+          ),
+        ];
+      }
+      default:
+        return [
+          el('p', { className: 'line' }, waitingLine(view)),
+          ...(view.revealed.length > 0 ? [revealedList(view)] : []),
+        ];
+    }
+  };
+
+  const waitingLine = (view: MatchView) => {
+    if (view.gambler === view.me.id)
+      return 'きょうだいの応援を、待っている……。';
+    if (view.gambler) {
+      return `${nameOf(view, view.gambler)}は、自分の結果をじっと見つめている。`;
+    }
+    if (view.turn) {
+      return `${nameOf(view, view.turn.sibling)}が、考えている……。`;
+    }
+    return 'ほかの人を待っています。みんなが決めると、いっせいに公開されます。';
+  };
+
+  /** 全員の選択を公開し、だれと望みが重なったかを見せる。 */
+  const revealedList = (view: MatchView) =>
+    el(
+      'ul',
+      { className: 'revealed' },
+      ...view.revealed.map(({ sibling, sceneId, choiceId, claims }) => {
+        const choice = findScene(lifeCatalog, sceneId).choices.find(
+          ({ id }) => id === choiceId,
+        );
+        return el(
+          'li',
+          { className: claims ? 'claims' : '' },
+          el('b', {}, nameOf(view, sibling)),
+          ` ${choice?.label ?? ''}`,
+        );
+      }),
+    );
+
+  const recordLine = (view: MatchView, record: LifeRecord): string =>
+    describeRecord(record, (id) => nameOf(view, id));
+
+  /** 今の見せ場を終えて、次へ進む。 */
+  const finish = (beat: Beat, view: MatchView) => {
+    progress = finishBeat(progress, beat, view);
+    lineAt = 0;
+    selected = null;
+    save();
+    render();
+  };
+
+  const showYears = (
+    { stage, talk, place, year }: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'years' }>,
+  ) => {
+    const everyone = view.order;
+    const years = yearsBetween(beat.from, beat.to);
+    const total = years.reduce(
+      (sum, { milliseconds }) => sum + milliseconds,
+      0,
+    );
+    const done = () => {
+      year.hidden = true;
+      finish(beat, view);
+    };
+    const paint = (age: number, season: Season) => {
+      const cast = {
+        ...castOf(view, null),
+        age: MILESTONES.findLast((each) => each <= age) ?? 5,
+      };
+      stage.show(
+        {
+          place: 'living-room',
+          season,
+          night: false,
+          actors: lineUp(cast, everyone),
+          prop: null,
+        },
+        `${age}歳のきょうだい`,
+      );
+      year.textContent = `${age}歳`;
+    };
+    place.textContent = '';
+    year.hidden = false;
+    sound.play('years');
+    const go = button('次へ', done, 'primary');
+    talk.replaceChildren(
+      el(
+        'p',
+        { className: 'line' },
+        beat.from === 0
+          ? 'きょうだいは、毎日いっしょに大きくなった。'
+          : `あれから、${beat.to - beat.from}年がたった。`,
+      ),
+      el('div', { className: 'row' }, go),
+    );
+    go.focus();
+    if (calm) {
+      paint(beat.to, 'spring');
+      if (game?.friends) later(done, CALM_TIME);
+      return;
+    }
+    paint(beat.from, 'spring');
+    for (let time = 0; time < total; time += SEASON_TIME) {
+      later(() => {
+        const passed = years.filter(
+          (_, i) => (i + 1) * (years[0]?.milliseconds ?? 0) <= time,
+        ).length;
+        const age = beat.from + passed;
+        paint(age, SEASONS[Math.floor(time / SEASON_TIME) % 4] ?? 'spring');
+      }, time);
+    }
+    later(() => {
+      paint(beat.to, 'spring');
+      stage.hop(...everyone);
+    }, total);
+    later(done, total + 1100);
+  };
+
+  const showTalk = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'talk' }>,
+  ) => {
+    const script = scripts[beat.sceneId];
+    const line = script?.lines[lineAt];
+    if (!script || !line) {
+      finish(beat, view);
+      return;
+    }
+    const cast = castOf(view, beat.owner);
+    const setting = settingAt(beat.sceneId, script, lineAt, cast);
+    const who = line.who ? speakerOf(line.who, cast) : null;
+    parts.place.textContent = `${ageNow()}歳 ${script.when}`;
+    parts.stage.show(setting, script.when);
+    if (line.cue) sound.play(line.cue);
+    if (line.cue === 'enter' && who) parts.stage.enter(who.key);
+    else if (line.cue) {
+      parts.stage.hop(
+        ...setting.actors.flatMap(({ key, bubble }) => (bubble ? [key] : [])),
+      );
+    }
+    const canSkip =
+      !game?.friends && beat.owner !== null && beat.owner !== view.me.id;
+    tellLine(
+      parts,
+      who?.avatar ?? null,
+      line.text,
+      (isTyping) =>
+        pager(
+          view,
+          beat,
+          lineAt + 1,
+          () => {
+            lineAt += 1;
+            render();
+          },
+          isTyping,
+        ),
+      canSkip && button('結果まで飛ばす', () => finish(beat, view), 'skip'),
+    );
+  };
+
+  const familyScript = (view: MatchView, index: number | undefined) => {
+    const record = view.records[index ?? -1];
+    return record?.type === 'chose' || record?.type === 'gambled'
+      ? scripts[record.sceneId]
+      : undefined;
+  };
+
+  /** 1人を真ん中に立たせて、その後の季節を見せる。 */
+  const spotlight = (
+    view: MatchView,
+    id: SiblingId,
+    script: (typeof scripts)[string] | undefined,
+    mood: 'good' | 'soso' | 'bad',
+  ): Setting => {
+    const [actor] = lineUp(castOf(view, null), [id]);
+    const place = script?.place ?? 'living-room';
+    const seated = place === 'shopping-street' ? '立つ' : '座る';
+    return {
+      place,
+      season: laterSeason(script?.season ?? 'winter'),
+      night: false,
+      prop: null,
+      actors: actor
+        ? [
+            {
+              ...actor,
+              pose: mood === 'good' ? '喜ぶ' : seated,
+              bubble: mood === 'good' ? '♪' : mood === 'bad' ? '…' : '',
+            },
+          ]
+        : [],
+    };
+  };
+
+  const showResult = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'result' }>,
+  ) => {
+    const last = beat.records.at(-1) ?? 0;
+    const record = view.records[last];
+    if (record?.type !== 'chose') return;
+    sound.play(MOOD_SOUNDS[record.tone]);
+    const { sibling } = record;
+    const gave = beat.records.length > 1 && view.records[beat.records[0] ?? 0];
+    const thanks = view.records.flatMap((other) =>
+      other.type === 'yielded' &&
+      other.milestone === record.milestone &&
+      other.to.includes(sibling)
+        ? [nameOf(view, other.sibling)]
+        : [],
+    );
+    parts.place.textContent = 'それから、しばらくして';
+    parts.stage.show(
+      spotlight(view, sibling, familyScript(view, last), record.tone),
+      `${nameOf(view, sibling)}のその後`,
+    );
+    parts.stage.hop(sibling);
+    tellLine(
+      parts,
+      avatarOf(sibling),
+      record.text,
+      (isTyping) => pager(view, beat, 1, () => finish(beat, view), isTyping),
+      gave ? el('p', { className: 'note' }, recordLine(view, gave)) : false,
+      record.support === 'missed' &&
+        el(
+          'p',
+          { className: 'note' },
+          `望みはかなわず、別の道『${record.path}』へ進んだ。`,
+        ),
+      thanks.length > 0 &&
+        el('p', { className: 'thanks' }, `${thanks.join('と')}のおかげ。`),
+    );
+  };
+
+  const topicOf = (name: string) => {
+    const topic = TOPICS.find((each) => each.name === name);
+    if (!topic) throw new Error(`題材がありません: ${name}`);
+    return topic;
+  };
+
+  const scoreText = (name: string, score: number) => {
+    if (score === NO_RECORD) return '時間切れ';
+    const seconds = (-score / 1000).toFixed(2);
+    return {
+      memory: `3問中 ${score}問 正解`,
+      find: `${seconds}秒で 見つけた`,
+      stop: `ずれ ${seconds}秒`,
+    }[topicOf(name).kind];
+  };
+
+  /** 居間に、きょうだいがそろっている。 */
+  const gathering = (
+    view: MatchView,
+    ids: readonly SiblingId[],
+    winner?: SiblingId,
+  ): Setting => ({
+    place: 'living-room',
+    season: 'summer',
+    night: false,
+    prop: null,
+    actors: lineUp(castOf(view, null), ids).map((actor) => ({
+      ...actor,
+      ...(actor.key === winner && { pose: '喜ぶ' as const, bubble: '♪' }),
+    })),
+  });
+
+  const characterOf = (id: string) => {
+    const character = lifeCatalog.characters.find((each) => each.id === id);
+    if (!character) throw new Error(`恋の相手がいません: ${id}`);
+    return character;
+  };
+
+  /** きょうだいのひとりと、恋の相手が並ぶ。 */
+  const couple = (
+    view: MatchView,
+    id: SiblingId,
+    character: string,
+    mood: 'good' | 'soso' | 'bad' = 'soso',
+  ): Setting => {
+    const { place, name } = characterOf(character);
+    const looks = view.order.map(avatarOf);
+    const pose: Actor['pose'] = mood === 'good' ? '喜ぶ' : '立つ';
+    const bubbles = { good: '♪', soso: '', bad: '…' } as const;
+    const actors = lineUp(castOf(view, null), [id], 1).map((actor) => ({
+      ...actor,
+      pose,
+      bubble: bubbles[mood],
+    }));
+    return {
+      // 15歳は、まだ会社にいない。
+      place: ageNow() === 15 && place === 'office' ? 'shopping-street' : place,
+      season: 'spring',
+      night: false,
+      prop: null,
+      actors: [
+        ...actors.map((actor) => ({
+          ...actor,
+          x: 78,
+          front: true as const,
+        })),
+        {
+          key: character,
+          avatar: characterAvatar(character, name, looks),
+          age: ageNow(),
+          pose,
+          x: 118,
+          front: true,
+          bubble: mood === 'good' ? '♪' : '',
+          dim: false,
+        },
+      ],
+    };
+  };
+
+  const showLove = (
+    parts: Shell,
+    view: MatchView,
+    record: Extract<LifeRecord, { type: 'loved' }>,
+    page: Page,
+  ) => {
+    const { sibling, character, choice, refused } = record;
+    const isBig = choice === 'confess' || choice === 'marry';
+    const mood = refused ? 'bad' : isBig ? 'good' : 'soso';
+    const cheers = record.cheeredBy.map((id) => nameOf(view, id)).join('と');
+    const { name } = characterOf(character);
+    const title =
+      choice === 'marry'
+        ? `${nameOf(view, sibling)}と${name}が、結婚した！`
+        : choice === 'confess'
+          ? refused
+            ? `${nameOf(view, sibling)}の告白は、届かなかった……`
+            : `${nameOf(view, sibling)}と${name}が、恋人になった！`
+          : '';
+    parts.place.textContent = `${ageNow()}歳 恋のゆくえ`;
+    if (isBig) sound.play(refused ? 'worry' : 'love');
+    parts.stage.show(couple(view, sibling, character, mood), title || name);
+    parts.stage.hop(sibling, ...(mood === 'good' ? [character] : []));
+    tellLine(
+      parts,
+      avatarOf(sibling),
+      record.text,
+      page,
+      title !== '' &&
+        el('p', { className: `turned ${refused ? 'worse' : 'better'}` }, title),
+      cheers !== '' &&
+        el(
+          'p',
+          { className: 'thanks' },
+          `${cheers}が応援した。きょうだい仲が深まった。`,
+        ),
+    );
+  };
+
+  const showLoves = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'loves' }>,
+  ) => {
+    const records = beat.records.flatMap((i) => {
+      const record = view.records[i];
+      return record?.type === 'loved' ? [record] : [];
+    });
+    const ids = records.map(({ sibling }) => sibling);
+    parts.place.textContent = `${ageNow()}歳 きょうだいの恋`;
+    parts.stage.show(gathering(view, ids), 'きょうだいの恋');
+    parts.stage.hop(...ids);
+    const controls = pager(view, beat, 1, () => finish(beat, view));
+    parts.talk.replaceChildren(
+      el(
+        'ul',
+        { className: 'revealed' },
+        ...records.map((record) =>
+          el(
+            'li',
+            { className: 'love' },
+            nameTag(avatarOf(record.sibling)),
+            el('span', {}, record.text),
+          ),
+        ),
+      ),
+      el('div', { className: 'row' }, controls.control),
+    );
+    controls.listen();
+    controls.start();
+    controls.focus();
+  };
+
+  /** 恋の場面で、選ぶ前に伝えること。 */
+  const loveStory = (view: MatchView, rivals: readonly SiblingId[]) => {
+    const { bond } = view.me;
+    if (!bond) return [];
+    const { name, meet } = characterOf(bond.character);
+    const value = knownValue(bond, lifeCatalog);
+    const line =
+      bond.stage === 'married'
+        ? `${name}との暮らしが続いている。今は、何を大事にする？`
+        : bond.stage === 'lover'
+          ? `${name}と恋人になって、しばらくたった。これから、どうする？`
+          : bond.closeness === 0
+            ? meet
+            : `${name}と過ごす時間が、ふえている。どうする？`;
+    return [
+      el('p', { className: 'line' }, line),
+      ...(value
+        ? [el('p', {}, `${name}が大事にしているもの: ${VALUE_NAMES[value]}`)]
+        : []),
+      ...(rivals.length > 0 && bond.stage === 'met'
+        ? [
+            el(
+              'p',
+              { className: 'support' },
+              `${rivals.map((id) => nameOf(view, id)).join('と')}も、${name}のことが気になっている。`,
+            ),
+          ]
+        : []),
+    ];
+  };
+
+  const showRanking = (
+    parts: Shell,
+    view: MatchView,
+    record: Extract<LifeRecord, { type: 'contested' }>,
+    page: Page,
+  ) => {
+    const { ranking, topic, occasion } = record;
+    const ids = ranking.map(({ id }) => id);
+    parts.place.textContent = `${ageNow()}歳 ${topic}`;
+    parts.stage.show(gathering(view, ids, ids[0]), `${topic}の順位`);
+    sound.play('win');
+    parts.stage.hop(ids[0] ?? '');
+    const controls = page();
+    parts.talk.replaceChildren(
+      el(
+        'p',
+        { className: 'line' },
+        `${nameOf(view, ids[0] ?? '')}が、${occasion === 'showdown' ? '勝負に勝った！' : '1番！'}`,
+      ),
+      el(
+        'ol',
+        { className: 'revealed ranking' },
+        ...ranking.map(({ id, score }, place) => {
+          const { siblings, freeTime } = eventReward(
+            place,
+            ranking.length,
+            record.milestone,
+          );
+          const rewards = [
+            siblings && `${PILLAR_NAMES.siblings}が上がった`,
+            freeTime && `${PILLAR_NAMES.freeTime}が上がった`,
+          ].filter(Boolean);
+          return el(
+            'li',
+            {},
+            el('b', {}, `${place + 1}位`),
+            nameTag(avatarOf(id)),
+            el('span', {}, scoreText(topic, score)),
+            occasion === 'family' &&
+              rewards.length > 0 &&
+              el('small', { className: 'thanks' }, rewards.join('・')),
+          );
+        }),
+      ),
+      el('div', { className: 'row' }, controls.control),
+    );
+    controls.listen();
+    controls.start();
+    controls.focus();
+  };
+
+  const playContest = (
+    { main }: Shell,
+    contest: ContestView,
+    replay: boolean,
+  ) => {
+    const overlay = el('div', { className: 'contest' });
+    main.append(overlay);
+    const dispose = mountMinigame(overlay, {
+      topic: topicOf(contest.topic),
+      replay,
+      random: Math.random,
+      onFinish: (score) => {
+        // 自分の記録を読めるように、少しだけ待つ。
+        later(() => game?.act({ kind: 'play', score }), RECORD_TIME);
+      },
+    });
+    closeContest = () => {
+      dispose();
+      overlay.remove();
+      closeContest = () => undefined;
+    };
+  };
+
+  /** 遊ぶ前に、何のためのミニゲームかを伝える。 */
+  const showContest = (parts: Shell, view: MatchView, contest: ContestView) => {
+    const { task } = view;
+    const isMine = task.kind === 'playMinigame';
+    const names = contest.players.map((id) => nameOf(view, id)).join('と');
+    const reason =
+      contest.occasion === 'showdown'
+        ? `${names}が、家の力をかけて勝負する。`
+        : 'きょうだい全員で参加する、家族の行事。';
+    parts.place.textContent = `${ageNow()}歳 ${contest.topic}`;
+    parts.stage.show(gathering(view, contest.players), contest.topic);
+    parts.stage.hop(...contest.players);
+    if (!isMine) {
+      parts.talk.replaceChildren(
+        el('p', { className: 'line' }, `「${contest.topic}」の最中……`),
+        el('p', {}, reason),
+      );
+      return;
+    }
+    const play = () => {
+      clearTimers();
+      playContest(parts, contest, task.replay);
+    };
+    const start = button(task.replay ? 'もう1回' : '始める', play, 'primary');
+    parts.talk.replaceChildren(
+      el(
+        'p',
+        { className: 'line' },
+        task.replay
+          ? '同じ記録だった！ もう1回だけ勝負。'
+          : `${contest.topic}: ${topicOf(contest.topic).description}`,
+      ),
+      el('p', {}, reason),
+      el('div', { className: 'row' }, start),
+    );
+    start.focus();
+    // 友達を待たせすぎないよう、押さなくても始まる。
+    if (game?.friends) later(play, START_TIME);
+  };
+
+  const showEvent = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'event' }>,
+  ) => {
+    const record = view.records[beat.record];
+    if (!record) return;
+    const who = avatarOf(record.sibling);
+    const page: Page = (isTyping) =>
+      pager(view, beat, 1, () => finish(beat, view), isTyping);
+    if (record.type === 'loved') {
+      showLove(parts, view, record, page);
+      return;
+    }
+    if (record.type === 'contested') {
+      showRanking(parts, view, record, page);
+      return;
+    }
+    if (record.type !== 'gambled') {
+      const pair = [
+        record.sibling,
+        ...('to' in record ? [record.to].flat() : []),
+        ...('by' in record && record.by !== 'outsider' ? [record.by] : []),
+      ];
+      parts.place.textContent = `${ageNow()}歳 そのあとのこと`;
+      parts.stage.show(
+        {
+          place: 'living-room',
+          season: 'winter',
+          night: false,
+          prop: null,
+          actors: lineUp(castOf(view, null), pair).map((actor) => ({
+            ...actor,
+            bubble: record.type === 'refused' ? '…' : '♪',
+          })),
+        },
+        'そのあとのこと',
+      );
+      parts.stage.hop(...pair);
+      tellLine(parts, who, recordLine(view, record), page);
+      return;
+    }
+
+    const script = familyScript(view, beat.record);
+    const isBetter = record.turned === 'better';
+    const cheers = record.cheeredBy.map((id) => nameOf(view, id)).join('と');
+    const open = () => {
+      sound.play(record.turned);
+      parts.stage.show(
+        spotlight(view, record.sibling, script, isBetter ? 'good' : 'bad'),
+        isBetter ? '好転した' : '悪化した',
+      );
+      parts.stage.hop(record.sibling);
+      tellLine(
+        parts,
+        who,
+        (isBetter ? script?.better : script?.worse) ?? '',
+        page,
+        el(
+          'p',
+          { className: isBetter ? 'turned better' : 'turned worse' },
+          `${isBetter ? '好転！' : '悪化……'} ${PILLAR_NAMES[record.pillar]}が、${isBetter ? '大きく上がった' : '少し下がった'}`,
+        ),
+        Boolean(record.settled) &&
+          el('p', { className: 'thanks' }, '困りごとも、なくなった。'),
+      );
+    };
+    const waiting = spotlight(view, record.sibling, script, 'soso');
+    parts.stage.show(
+      {
+        ...waiting,
+        actors: waiting.actors.map((actor) => ({ ...actor, bubble: '…' })),
+      },
+      '賭けの結果を待っている',
+    );
+    parts.place.textContent = '運命の分かれ道';
+    parts.talk.replaceChildren(
+      nameTag(who),
+      el('p', { className: 'line' }, 'さあ、どうなる……？'),
+      ...(cheers
+        ? [el('p', { className: 'note' }, `${cheers}が、応援している！`)]
+        : []),
+    );
+    sound.play('suspense');
+    if (calm) open();
+    else later(open, SUSPENSE_TIME);
+  };
+
+  const showNow = (parts: Shell, view: MatchView) => {
+    const { task } = view;
+    if (view.contest) {
+      showContest(parts, view, view.contest);
+      return;
+    }
+    const sceneId =
+      task.kind === 'chooseScene' ? task.sceneId : (view.turn?.sceneId ?? null);
+    const script = sceneId ? scripts[sceneId] : undefined;
+    if (task.kind === 'love' && view.me.bond) {
+      const { character } = view.me.bond;
+      parts.place.textContent = `${ageNow()}歳 ${characterOf(character).name}とのこと`;
+      parts.stage.show(couple(view, view.me.id, character), '恋の場面');
+    } else if (task.kind === 'cheerLove') {
+      parts.place.textContent = `${ageNow()}歳 恋のゆくえ`;
+      parts.stage.show(gathering(view, task.confessors), '告白の前');
+      parts.stage.hop(...task.confessors);
+    } else if (progress.age === 0) {
+      parts.place.textContent = '誕生';
+      parts.stage.show(
+        {
+          place: 'living-room',
+          season: 'spring',
+          night: false,
+          actors: lineUp(castOf(view, null), view.order),
+          prop: null,
+        },
+        '家の居間にいる、きょうだい',
+      );
+    } else if (sceneId && script) {
+      const owner = view.turn?.sibling ?? null;
+      const last = script.lines.length - 1;
+      const setting = settingAt(sceneId, script, last, castOf(view, owner));
+      const asked = owner ?? view.me.id;
+      parts.place.textContent = `${ageNow()}歳 ${script.when}`;
+      parts.stage.show(
+        {
+          ...setting,
+          actors: setting.actors.map((actor) => ({
+            ...actor,
+            bubble: actor.key === asked ? '…' : '',
+            dim: actor.key !== asked,
+          })),
+        },
+        script.when,
+      );
+    }
+    const isMine = !['wait', 'cheer', 'love', 'cheerLove'].includes(task.kind);
+    const speaker = isMine ? view.me.id : (view.turn?.sibling ?? view.gambler);
+    parts.talk.replaceChildren(
+      ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
+      ...taskBody(view, task),
+    );
+    if (selected) {
+      parts.stage.hop(view.me.id);
+      parts.talk.querySelector<HTMLElement>('.active')?.focus();
+    }
+  };
+
+  const showBeat = (parts: Shell, view: MatchView, beat: Beat) => {
+    switch (beat.kind) {
+      case 'years':
+        showYears(parts, view, beat);
+        break;
+      case 'talk':
+        showTalk(parts, view, beat);
+        break;
+      case 'reveal': {
+        const chosen = beat.records.flatMap((i) => {
+          const record = view.records[i];
+          return record?.type === 'chose' ? [record] : [];
+        });
+        sound.play('reveal');
+        parts.stage.hop(...view.order);
+        const controls = pager(view, beat, 1, () => finish(beat, view));
+        parts.talk.replaceChildren(
+          el('p', { className: 'line' }, 'みんなの答えが、出そろった。'),
+          el(
+            'ul',
+            { className: 'revealed' },
+            ...chosen.map((record) =>
+              el(
+                'li',
+                {},
+                nameTag(avatarOf(record.sibling)),
+                ` ${choiceLabel(record)}`,
+              ),
+            ),
+          ),
+          el('div', { className: 'row' }, controls.control),
+        );
+        controls.listen();
+        controls.start();
+        controls.focus();
+        break;
+      }
+      case 'answer': {
+        const record = view.records[beat.record];
+        if (record?.type !== 'chose') return;
+        parts.stage.hop(record.sibling);
+        tellLine(
+          parts,
+          avatarOf(record.sibling),
+          choiceLabel(record),
+          (isTyping) =>
+            pager(view, beat, 1, () => finish(beat, view), isTyping),
+        );
+        break;
+      }
+      case 'result':
+        showResult(parts, view, beat);
+        break;
+      case 'event':
+        showEvent(parts, view, beat);
+        break;
+      case 'loves':
+        showLoves(parts, view, beat);
+        break;
+      case 'now':
+        showNow(parts, view);
+    }
+  };
+
+  const choiceLabel = (record: Extract<LifeRecord, { type: 'chose' }>) => {
+    const { choices } = findScene(lifeCatalog, record.sceneId);
+    const label = choices.find(({ id }) => id === record.choiceId)?.label ?? '';
+    return label.startsWith('「') ? label : `「${label}」`;
+  };
+
+  /** 終わった対戦の、全員の一生を並べて見比べる。 */
+  const livesOf = (match: PastMatch) =>
+    el(
+      'div',
+      { className: 'lives' },
+      ...match.lives.map((life) => {
+        const article = el(
+          'article',
+          {},
+          face(life.avatar, 65),
+          el('h2', {}, `${life.rank}位 ${life.avatar.name}`),
+          el('p', { className: 'nickname' }, `「${life.nickname}」`),
+          el('p', { className: 'total' }, `幸せ点 ${life.total}`),
+          el(
+            'p',
+            {},
+            `目標「${life.goal}」は、${PROGRESS_NAMES[life.progress]}（${life.goalPoints}点）`,
+          ),
+          el(
+            'dl',
+            {},
+            ...LIFE_PILLARS.flatMap((pillar) => [
+              el('dt', {}, PILLAR_NAMES[pillar]),
+              el('dd', {}, String(life.pillars[pillar])),
+            ]),
+          ),
+          el(
+            'section',
+            { className: 'type' },
+            el('small', {}, '今回の人生のタイプ'),
+            el('h3', {}, life.type.name),
+            el('p', {}, life.type.description),
+          ),
+          el('h3', {}, '大事な選択'),
+          timeline(life.highlights),
+          el('h3', {}, 'たどった人生'),
+          timeline(life.story),
+        );
+        article.style.setProperty('--own', ownColors[life.avatar.own]);
+        return article;
+      }),
+    );
+
+  const timeline = (chapters: readonly Chapter[]) =>
+    el(
+      'ol',
+      {},
+      ...chapters.map(({ age, text }) =>
+        el('li', {}, el('b', {}, `${age}歳 `), text),
+      ),
+    );
+
+  const finale = (view: MatchView) => {
+    const results = game?.results();
+    if (!results) return;
+    const match = pastMatchOf(
+      results.map((life) => ({ ...life, avatar: avatarOf(life.id) })),
+      view.records,
+      view.me.id,
+      game?.entrusted(),
+    );
+    // 続きから開き直しても、同じ対戦を2回残さない。
+    if (!progress.done.includes('kept')) {
+      progress = { ...progress, done: [...progress.done, 'kept'] };
+      storage.set(PAST_KEY, JSON.stringify(addMatch(pastMatches(), match)));
+      save();
+    }
+    if (finaleRow) {
+      finaleRow.replaceChildren(...farewell(view));
+      return;
+    }
+    sound.music('finale');
+    sound.play('win');
+    finaleRow = el('div', { className: 'row' }, ...farewell(view));
+    show(
+      el(
+        'main',
+        { className: 'finale' },
+        el('h1', {}, BIRTHS[results.length]?.[1] ?? ''),
+        roomPicture(
+          [],
+          65,
+          '全員の思い出の品がそろった居間',
+          shelvesOf(cornersAt(view, Infinity), view.order.map(avatarOf)),
+        ),
+        livesOf(match),
+        finaleRow,
+      ),
+    );
+  };
+
+  /** 結果発表の後にできること。 */
+  const farewell = (view: MatchView): HTMLElement[] => {
+    const friends = game?.friends;
+    if (!friends) {
+      const restart = () => {
+        game?.stop();
+        game = null;
+        storage.remove(SAVE_KEY);
+        title();
+      };
+      return [button('新しい人生を始める', restart, 'primary')];
+    }
+    const again = friends.again();
+    const isWaiting = again.includes(view.me.id);
+    const more = button(
+      isWaiting ? 'みんなを待っています' : 'もう一度、同じ部屋で',
+      () => friends.playAgain(),
+      'primary',
+    );
+    const present = friends.present();
+    more.disabled = isWaiting || present.length < 2;
+    const wishes = again.map((id) => nameOf(view, id)).join('と');
+    return [
+      ...(wishes ? [el('p', {}, `${wishes}が、もう一度遊びたい！`)] : []),
+      ...(present.length < 2
+        ? [el('p', {}, 'ほかの人は、もう部屋にいません。')]
+        : []),
+      button('部屋を出る', () => {
+        friends.leave();
+        storage.remove(ROOM_KEY);
+        leaveRoom();
+      }),
+      more,
+    ];
+  };
+
+  /** 前回までの記録。端末にだけ残っている。 */
+  const album = (at = 0) => {
+    const matches = pastMatches();
+    const match = matches[at];
+    if (!match) {
+      title();
+      return;
+    }
+    const remove = button('この記録を消す', () => {
+      if (remove.classList.contains('active')) {
+        storage.set(PAST_KEY, JSON.stringify(removeMatch(matches, at)));
+        album();
+        return;
+      }
+      remove.classList.add('active');
+      remove.textContent = 'もう一度押すと、消える';
+    });
+    show(
+      el(
+        'main',
+        { className: 'finale' },
+        el('h1', {}, '前回までの記録'),
+        el(
+          'div',
+          { className: 'row pages' },
+          ...matches.map((each, i) => {
+            const me = each.lives.find(({ isMe }) => isMe);
+            const label = i === 0 ? '前回' : `${i + 1}回前`;
+            return button(
+              `${label} ${me?.rank ?? ''}位`,
+              () => album(i),
+              i === at ? 'active' : '',
+            );
+          }),
+        ),
+        livesOf(match),
+        el(
+          'div',
+          { className: 'row' },
+          remove,
+          button('戻る', title, 'primary'),
+        ),
+      ),
+    );
+  };
+
+  const render = () => {
+    if (!game) {
+      title();
+      return;
+    }
+    const view = game.view();
+    const beat = nextBeat(view, progress, lifeCatalog);
+    if (beat.kind === 'now' && view.task.kind === 'finished') {
+      closeShell();
+      finale(view);
+      return;
+    }
+    if (!shell) return;
+    paintRoad(shell);
+    paintAside(shell, view, beat);
+    paintNotice(shell, view);
+    paintReactions(shell, view, beat);
+    isChoosing = beat.kind === 'now' && view.task.kind !== 'wait';
+    if (isChoosing) game.friends?.arrive();
+    paintClock();
+    shell.main.querySelector('.sheet')?.remove();
+    if (opened) shell.main.append(lifeSheet(view, opened));
+
+    // ほかの人が決めただけのときは、読んでいる途中の内容を作り直さない。
+    const key = JSON.stringify([
+      beat,
+      lineAt,
+      pacingOf(beat, view, game.friends?.present() ?? null).lead,
+      beat.kind === 'now' && [
+        view.task,
+        selected,
+        view.turn,
+        view.gambler,
+        view.revealed,
+        view.contest?.topic,
+      ],
+    ]);
+    if (key === shownKey) return;
+    shownKey = key;
+    paintShelves(shell, view);
+    clearTimers();
+    closeContest();
+    shell.year.hidden = true;
+    showBeat(shell, view, beat);
+    sound.music(tuneOf(shell.place.textContent, shell.stage.place()));
+    shell.shelves.hidden = shell.stage.place() !== 'living-room';
+  };
+
+  // 招待のリンクで開いたか、対戦の途中で画面を閉じたときは、部屋へ進む。
+  const invited = readCode(
+    new URLSearchParams(location.search).get('room') ?? '',
+  );
+  const seat = savedSeat();
+  if (invited && invited !== seat?.code) gather(null, invited);
+  else if (seat && (invited || !seat.left)) gather(seat);
+  else title();
+}

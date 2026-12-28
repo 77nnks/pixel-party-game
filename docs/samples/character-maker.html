@@ -1,0 +1,1561 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>分身づくりの試作</title>
+    <meta
+      name="claude:search"
+      content="ドット絵の人生ゲームで使う、分身（アバター）を作る画面の試作です。髪型、髪の色、目、顔の特徴、肌、小物、自分の色、名前を選ぶと、夕焼けの居間に立つ分身がすぐに変わります。5歳から65歳までの姿と、立つ・座る・喜ぶ姿を確かめられます。キャラメイク、着せ替え。"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DotGothic16&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap"
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #46304a;
+        --paper: #fff3dc;
+        --card: #fffaf0;
+        --line: #dcbd94;
+        --hot: #c4502f;
+        --wall: #e8b068;
+        --own: #56679c;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          500 16px/1.5 'M PLUS Rounded 1c',
+          'Hiragino Maru Gothic ProN',
+          'Yu Gothic UI',
+          sans-serif;
+        overflow-x: clip;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        min-height: 44px;
+        border: 2px solid var(--line);
+        background: var(--card);
+        border-radius: 8px;
+        padding: 4px 10px;
+        font-weight: 700;
+      }
+      button:hover {
+        border-color: var(--ink);
+      }
+      :focus-visible {
+        outline: 3px solid var(--hot);
+        outline-offset: 2px;
+      }
+      button[aria-pressed='true'],
+      button[aria-selected='true'] {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: #fff6e4;
+      }
+      canvas {
+        image-rendering: pixelated;
+        display: block;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        height: 100%;
+        min-height: 680px;
+      }
+      #stage {
+        position: relative;
+        background: var(--ink);
+        display: flex;
+        flex-direction: column;
+      }
+      #view {
+        position: relative;
+        flex: 1;
+        overflow: hidden;
+        min-height: 0;
+      }
+      #scene {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #plate {
+        position: absolute;
+        left: 16px;
+        top: 16px;
+        background: var(--own);
+        color: #fff;
+        font:
+          26px/1.2 DotGothic16,
+          monospace;
+        padding: 8px 16px;
+        border: 3px solid var(--ink);
+        box-shadow: 0 0 0 3px #fff3dc;
+        max-width: calc(100% - 32px);
+        overflow-wrap: anywhere;
+        text-shadow: 0 2px 0 var(--ink);
+      }
+      #look {
+        padding: 12px 16px 16px;
+        color: #fff3dc;
+        display: grid;
+        gap: 10px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+      }
+      .row button {
+        flex: 1;
+        padding: 4px 2px;
+        white-space: nowrap;
+      }
+      #look button {
+        background: #5d4560;
+        border-color: #7d6480;
+        color: #fff3dc;
+      }
+      #look button[aria-pressed='true'] {
+        background: #ffd98a;
+        border-color: #ffd98a;
+        color: var(--ink);
+      }
+      #panel {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+      }
+      header {
+        padding: 16px 24px 10px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        font:
+          32px/1.1 DotGothic16,
+          monospace;
+        margin: 0;
+      }
+      header span {
+        font-size: 14px;
+      }
+      #tabs {
+        padding: 0 24px;
+        display: flex;
+        gap: 6px;
+        border-bottom: 3px solid var(--ink);
+      }
+      #tabs button {
+        flex: 1;
+        border-bottom: 0;
+        border-radius: 8px 8px 0 0;
+        font-size: 17px;
+      }
+      #body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px 24px 20px;
+      }
+      h2 {
+        font-size: 16px;
+        font-weight: 800;
+        margin: 0 0 8px;
+        display: flex;
+        justify-content: space-between;
+      }
+      h2 b {
+        font-weight: 700;
+        color: var(--hot);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+        gap: 8px;
+        margin-bottom: 18px;
+      }
+      .grid button {
+        padding: 6px 2px 6px;
+        font-size: 13px;
+        line-height: 1.25;
+        display: grid;
+        justify-items: center;
+        gap: 3px;
+        align-content: end;
+      }
+      .grid button[aria-pressed='true'] {
+        background: #ffd98a;
+        color: var(--ink);
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+      .sw {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+        gap: 8px;
+        margin-bottom: 18px;
+      }
+      .sw button {
+        padding: 5px;
+        font-size: 13px;
+        line-height: 1.2;
+        display: grid;
+        gap: 4px;
+      }
+      .sw i {
+        display: block;
+        height: 30px;
+        border-radius: 4px;
+        border: 2px solid var(--ink);
+      }
+      .sw button[aria-pressed='true'] {
+        background: #ffd98a;
+        color: var(--ink);
+        box-shadow: inset 0 0 0 2px var(--ink);
+      }
+      button:disabled {
+        cursor: not-allowed;
+        background: #eadcc6;
+        border-style: dashed;
+        color: #6b5569;
+      }
+      button:disabled i {
+        opacity: 0.4;
+      }
+      label {
+        font-weight: 800;
+        display: block;
+        margin-bottom: 8px;
+      }
+      #name {
+        width: 100%;
+        min-height: 52px;
+        font-size: 20px;
+        font-weight: 700;
+        border: 2px solid var(--ink);
+        border-radius: 8px;
+        background: #fff;
+        padding: 6px 14px;
+        margin-bottom: 18px;
+      }
+      footer {
+        padding: 12px 24px 16px;
+        display: flex;
+        gap: 8px;
+        border-top: 2px solid var(--line);
+        background: var(--paper);
+      }
+      #go {
+        flex: 1;
+        background: var(--hot);
+        border-color: var(--ink);
+        color: #fff;
+        font-size: 18px;
+        font-weight: 800;
+        min-height: 52px;
+      }
+      #undo:disabled {
+        opacity: 0.7;
+      }
+      #say {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        top: 82px;
+        background: #fff3dc;
+        color: var(--ink);
+        border: 3px solid var(--ink);
+        padding: 8px 14px;
+        font-weight: 700;
+      }
+      #say:empty {
+        display: none;
+      }
+      .grid.text {
+        grid-template-columns: 1fr 1fr;
+      }
+      .grid.text button {
+        font-size: 16px;
+        align-content: center;
+      }
+      .grid.face {
+        grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+      }
+      @media (min-width: 1280px) {
+        .grid.full,
+        .grid.face {
+          grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+          gap: 10px;
+        }
+        .grid button,
+        .sw button {
+          font-size: 15px;
+        }
+        .sw {
+          grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+        }
+        .sw i {
+          height: 40px;
+        }
+      }
+      @media (max-width: 759px) {
+        main {
+          display: block;
+          height: auto;
+          min-height: 0;
+        }
+        #stage {
+          position: sticky;
+          top: 0;
+          z-index: 2;
+        }
+        #view {
+          height: min(38vh, 300px);
+          flex: none;
+        }
+        #look {
+          padding: 8px 12px 10px;
+          gap: 6px;
+        }
+        #look .row button {
+          font-size: 14px;
+          min-height: 44px;
+        }
+        #say {
+          left: auto;
+          right: 10px;
+          top: 10px;
+          max-width: 60%;
+          font-size: 14px;
+          padding: 4px 10px;
+        }
+        #plate {
+          font-size: 20px;
+          left: 10px;
+          top: 10px;
+          padding: 4px 10px;
+        }
+        #panel {
+          height: auto;
+          overflow: visible;
+        }
+        #body {
+          overflow: visible;
+          padding: 14px 16px;
+        }
+        header {
+          padding: 12px 16px 8px;
+        }
+        h1 {
+          font-size: 26px;
+        }
+        #tabs {
+          padding: 0 16px;
+        }
+        #tabs button {
+          font-size: 15px;
+          padding: 4px;
+        }
+        footer {
+          position: sticky;
+          bottom: 0;
+          padding: 10px 16px;
+        }
+        footer button {
+          padding: 4px 8px;
+        }
+        #go {
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section id="stage" aria-label="分身の見え方">
+        <div id="view">
+          <canvas id="scene" role="img" aria-label="居間にいる分身"></canvas>
+          <div id="plate"></div>
+          <div id="say" role="status"></div>
+        </div>
+        <div id="look">
+          <div class="row" id="poses" role="group" aria-label="姿"></div>
+          <div class="row" id="ages" role="group" aria-label="年齢"></div>
+        </div>
+      </section>
+      <section id="panel">
+        <header>
+          <h1>自分の分身を作る</h1>
+          <span>画面の試作。組み合わせは約30万通り</span>
+        </header>
+        <div id="tabs" role="tablist"></div>
+        <div id="body" role="tabpanel"></div>
+        <footer>
+          <button id="undo">元に戻す</button><button id="rand">おまかせ</button
+          ><button id="go">この分身で生まれる</button>
+        </footer>
+      </section>
+    </main>
+    <script>
+      {
+        // 分身の描画。部品を順に重ね、色を最後に決める。
+        const OUT = '#46304a',
+          SK_MOUTH = '#b5503f';
+        const mix = (a, b, t) => {
+          const p = (s) =>
+            [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+          const x = p(a),
+            y = p(b);
+          return (
+            '#' +
+            x
+              .map((v, i) =>
+                Math.round(v * (1 - t) + y[i] * t)
+                  .toString(16)
+                  .padStart(2, '0'),
+              )
+              .join('')
+          );
+        };
+        const HAIR_COLORS = {
+          黒: '#5d4a60',
+          こげ茶: '#6d4643',
+          茶: '#a35943',
+          赤茶: '#b9533f',
+          橙: '#c47a3e',
+          金: '#dbb45c',
+          灰: '#8d8493',
+          桃: '#d98a96',
+          青: '#5f7fae',
+          若葉: '#7f9c62',
+        };
+        const SKINS = {
+          明るい: '#ffdcb2',
+          ふつう: '#fccb91',
+          小麦: '#e8ad73',
+          日焼け: '#cc8a57',
+          こげ茶: '#a4683f',
+          深い: '#7b4a33',
+        };
+        const OWN = {
+          朱: '#df5f3c',
+          藍: '#56679c',
+          若草: '#b4b557',
+          藤: '#9a6fa8',
+          山吹: '#e5a93b',
+          桜: '#e08a9c',
+          青緑: '#4f9a94',
+          鼠: '#7d7f92',
+        };
+        const STYLES = {
+          短い: ['aki'],
+          刈り上げ: ['fade'],
+          つんつん: ['spike'],
+          センター分け: ['center'],
+          くせ毛: ['natsu', 'curl'],
+          ボブ: ['haru', 'n1', 'cover'],
+          ぱっつん: ['haru', 'n1', 'bangs', 'cover'],
+          長い: ['haru', 'long', 'cover'],
+          ウェーブ: ['haru', 'wave', 'cover'],
+          一つ結び: ['up', 'pony'],
+          二つ結び: ['up', 'twin'],
+          三つ編み: ['up', 'braid'],
+          おだんご: ['up', 'bun'],
+          ハーフアップ: ['haru', 'long', 'top', 'cover'],
+        };
+        const EYES = [
+          'たて長',
+          'まる',
+          'たれ目',
+          'つり目',
+          'にっこり',
+          'まつげ',
+        ];
+        const FACES = [
+          'なし',
+          'ほお紅',
+          'そばかす',
+          '泣きぼくろ',
+          'ばんそうこう',
+        ];
+        const ITEMS = [
+          'なし',
+          '眼鏡',
+          'サングラス',
+          'ヘアピン',
+          'リボン',
+          '花',
+          'カチューシャ',
+          'イヤリング',
+          'ヘッドホン',
+          'ベレー帽',
+          'ニット帽',
+          'キャップ',
+        ];
+        const HEAD = {
+          aki: [
+            '.........ooooo.oooo.......',
+            '.......oohhhhhohhhhoo.....',
+            '......ohhhhhhhhhhhhhho....',
+            '.....ohhhhhhhhhdhhhhhho...',
+            '....ohhhllhhhhhhdhhhhhho..',
+            '...ohhhllhhhhhhhhdhhhhhho.',
+            '...ohhhlhhhhhhhhhhhhhdhho.',
+            '..ohhhhhhhhhhdhhhhhhhhdhho',
+            '..ohhhhhhhhhdhhhhhdhhhhhho',
+            '..ohhhshhhhhdhhhhhhdhhhdo.',
+            '..odhhshhhhshhhhhhhdhhhho.',
+            '...odssshhsshhhhhhhhhhhhho',
+            '...osssshssssshhhhhhdhhhho',
+            '...ossssssssssdhhhhdhhhdo.',
+            '...osssssssssssdhsssdhho..',
+            '...osssssssssssdhssssddo..',
+            '...osssssssssssohssssooo..',
+            '....osssssssssssosssoo....',
+            '.....oosssssssssoooo......',
+            '.......oooooooooo.........',
+          ],
+          haru: [
+            '.........oooooooo.........',
+            '.......oohhhhhhhhoo.......',
+            '......ohhhhhhhhhhhho......',
+            '.....ohhhhhhhhhhhhhho.....',
+            '....ohhhhhhhdhhhhhhhho....',
+            '...ohhhllhhhhdhhhhhhhho...',
+            '...ohhllhhhhhhdhhhhhhho...',
+            '..ohhhlhhhhhhhhhhhhhhhho..',
+            '..ohhhhhhdhhhhhhhhhhhhho..',
+            '..ohhhhhhdhhhhhhhdhhhhho..',
+            '..ohhshhhdhhshhhhdhhhhhho.',
+            '..ohhsshhhhsshhhhhdhhhhho.',
+            '..ohhssshhsssshhhhdhhhhho.',
+            '..odhssssssssshhhhhhhhhho.',
+            '..odhsssssssssdhhssshhhho.',
+            '..odhsssssssssdhhsssshhho.',
+            '..odhsssssssssdhhsssdhhho.',
+            '..ohdhsssssssshhhhddhhhho.',
+            '..ohhdosssssssohhhhhhhhho.',
+            '..ohhhooooooooohhhhhhhhho.',
+          ],
+          natsu: [
+            '.........ooo..oooo........',
+            '.......oohhhoohhhhooo.....',
+            '.....oohhhhhhhhhhhhhhoo...',
+            '....ohhhhhhdhhhhhdhhhhho..',
+            '...ohhhllhhhdhhhhhdhhhho..',
+            '..ohhhllhdhhhhhhhhhhhhhho.',
+            '..ohhhlhhhdhhhhdhhhhdhhho.',
+            '.ohhhhhhhhhhhhhhdhhhhdhhho',
+            '.ohhhhdhhhhhdhhhhhhhhhhhho',
+            '..ohhhdhhhhhdhhhhhdhhhhho.',
+            '.ohhshhhhhshhhhhhhhdhhhho.',
+            '.ohhsshhhsshhhhhhhhhhdhhho',
+            '.ohdsssshsssshhhhhdhhhdhho',
+            '..odssssssssshhhhhdhhhhho.',
+            '..ohsssssssssshhssshhhho..',
+            '.ohdssssssssssdhsssshhhho.',
+            '.ohhssssssssssdhsssddhhho.',
+            '..oohsssssssshhhhddhhhho..',
+            '...ohoossssssohhhhhhhdo...',
+            '....ooo.oooooohhhohhoo....',
+          ],
+          up: [
+            '.........oooooooo.........',
+            '.......oohhhhhhhhoo.......',
+            '......ohhhhhhhhhhhho......',
+            '.....ohhhhhhhhhdhhhho.....',
+            '....ohhhhhhhhhhhdhhhho....',
+            '...ohhhllhhhhdhhhhhhhho...',
+            '...ohhllhhhhhhdhhhdhhho...',
+            '..ohhhlhhhhhhhhhhhhdhhho..',
+            '..ohhhhhhdhhhhhhdhhhhhho..',
+            '..ohhhhhhdhhhhhhhdhhhhdo..',
+            '..ohhshhhhdhshhhhhdhhhdo..',
+            '..ohhsshhhhsshhhhhhhhhdo..',
+            '..ohdsshhhssshhhhhhhhdo...',
+            '..ohdssssssssshhhhhhhdo...',
+            '..ohdsssssssssdhssshhdo...',
+            '..ohdsssssssssdhssshdo....',
+            '..ohdssssssssssdsssdo.....',
+            '..ohdosssssssssssooo......',
+            '...oo.oosssssssoo.........',
+            '........ooooooo...........',
+          ],
+          fade: [
+            '........ooooooooooo.......',
+            '.....ooohhhhhhhhhhhoo.....',
+            '....ohhhhhhhhhhhhhhhho....',
+            '...ohhhllhhhhhdhhhhhhho...',
+            '...ohhllhhhhhhhdhhhhhhho..',
+            '...ohhhhhhhhhhhhhhdhhhho..',
+            '...ohhhhhdhhhhhhhhhdhhho..',
+            '...ohhhhdhhhhhdhhhhhhhdo..',
+            '...ohhhhhhhhhdhhhhhddddo..',
+            '...ohshhhshhhhhdddffffo...',
+            '...osssssssssddffffffffo..',
+            '...ossssssssssffffffffo...',
+            '...ossssssssssffffffffo...',
+            '...osssssssssssfffffffo...',
+            '...osssssssssssfsssfffo...',
+            '...osssssssssssfssssfo....',
+            '...osssssssssssssssffo....',
+            '....osssssssssssossoo.....',
+            '.....oosssssssssoooo......',
+            '.......oooooooooo.........',
+          ],
+          center: [
+            '.........ooooo.oooo.......',
+            '.......oohhhhhohhhhoo.....',
+            '......ohhhhhhhhhhhhhho....',
+            '.....ohhhhhhdhhhhhhhhho...',
+            '....ohhhllhhdhhhhhhhhhho..',
+            '...ohhhllhhdhhhhllhhhhhho.',
+            '...ohhhlhhhdhhhhhllhhdhho.',
+            '..ohhhhhhhdhdhhhhhhhhhdhho',
+            '..ohhhhhhdssdhhhhhhdhhhhho',
+            '..ohhhhhdssssdhhhhhhdhhdo.',
+            '..ohhhhdssssssdhhhhhdhhho.',
+            '..ohhhdssssssssdhhhhhhhhho',
+            '..ohhdsssssssssdhhhhdhhhho',
+            '..oddssssssssssdhhhdhhhdo.',
+            '...osssssssssssdhsssdhho..',
+            '...osssssssssssdhssssddo..',
+            '...osssssssssssohssssooo..',
+            '....osssssssssssosssoo....',
+            '.....oosssssssssoooo......',
+            '.......oooooooooo.........',
+          ],
+          spike: [
+            '.........oo...............',
+            '........oho....ooo........',
+            '...oo..ohho..oohho...oo...',
+            '...ohoohhho.ohhhho.oohho..',
+            '...ohhhhhhhohhhhhoohhho...',
+            '....ohhhhhhhhhhhhhhhhho...',
+            '.oooohhhhhhdhhhhdhhhhhhoo.',
+            '.ohhhhhhhhdhhhhdhhhhhhhhho',
+            '..ohhhhllhhhhhhhhhhdhhhho.',
+            '...ohhllhhhhhhhhhhhhdhho..',
+            '..ohhhlhhhhhdhhhhhhhhhhooo',
+            '.ohhhhhhhhhhhhdhhhhhhhhho.',
+            '..ohhhhhhhhhdhhhhhdhhhhhho',
+            '..ohhhshhhhhdhhhhhhdhhhdo.',
+            '..odhhshhhhshhhhhhhdhhhho.',
+            '...odssshhsshhhhhhhhhhhhho',
+            '...osssshssssshhhhhhdhhhho',
+            '...ossssssssssdhhhhdhhhdo.',
+            '...osssssssssssdhsssdhho..',
+            '...osssssssssssdhssssddo..',
+            '...osssssssssssohssssooo..',
+            '....osssssssssssosssoo....',
+            '.....oosssssssssoooo......',
+            '.......oooooooooo.........',
+          ],
+        };
+        const SIT = [
+            '..........nnnn............',
+            '..........nnnn............',
+            '.......ooownnwooo.........',
+            '......oaaawwwwaaao........',
+            '.....oaaaaawwaaaaao.......',
+            '....oaaaaaaaaaaaaaao......',
+            '....oaaaoaaaaaaoaaaao.....',
+            '...oaaaaoaaaaaaoaaaao.....',
+            '...oaaaoaaaaaaaaoaaaao....',
+            '...oaaaoaaaaaaaaoaaaao....',
+            '...ottttoooaaaaaoaaaao....',
+            '..ossssssssooooottttao....',
+            '..osssssssoossssssstto....',
+            '...oooooooosssssssooo.....',
+            '...........oooooooo.......',
+          ],
+          SITKID = [
+            '..........nnnn............',
+            '.........oownnwoo.........',
+            '.......oaawwwwaao.........',
+            '......oaaaaaaaaaao........',
+            '.....oaaoaaaaaoaaao.......',
+            '.....oaaoaaaaaoaaao.......',
+            '....ottoooaaaaottao.......',
+            '...ossssssooossssto.......',
+            '...ooooooossssssoo........',
+            '.........ooooooo..........',
+          ],
+          STAND = [
+            '..........nnnn............',
+            '..........nnnn............',
+            '.......ooownnwooo.........',
+            '......oaaawwwwaaao........',
+            '.....oaaaaawwaaaaao.......',
+            '.....oaaoaaaaaaoaao.......',
+            '.....oaaoaaaaaaoaao.......',
+            '.....oaaoaaaaaaoaao.......',
+            '.....oaaoaaaaaaoaao.......',
+            '.....ottoaaaaaaotto.......',
+            '.....ossoaaaaaaosso.......',
+            '......ooopppppppooo.......',
+            '.......opppppppppo........',
+            '.......opppppppppo........',
+            '.......opppooopppo........',
+            '.......opppo.opppo........',
+            '.......opppo.opppo........',
+            '......obbbbo.obbbbo.......',
+            '......oooooo.oooooo.......',
+          ];
+        const W = 42,
+          H = 54,
+          OX = 6,
+          OY = 7;
+        function avatar(o, age = 18, pose = 'stand', mood = '') {
+          const hat = ['ベレー帽', 'ニット帽', 'キャップ'].includes(o.item),
+            [base0, ...mod] = STYLES[o.hair],
+            base = hat && base0 === 'spike' ? 'aki' : base0,
+            slim = base === 'haru' || base === 'up',
+            has = (m) => mod.includes(m),
+            old = age === 65;
+          const hc = old
+            ? mix(HAIR_COLORS[o.hairColor], '#efe6e0', 0.72)
+            : HAIR_COLORS[o.hairColor];
+          const h = hc,
+            d = mix(hc, OUT, old ? 0.28 : 0.42),
+            l = mix(hc, '#fff3dc', old ? 0.45 : 0.25);
+          const s = SKINS[o.skin],
+            n = mix(s, '#c8553d', 0.3),
+            own = OWN[o.own],
+            sub = '#fde2ba',
+            ownD = mix(own, OUT, 0.18);
+          const wear = {
+            5: ['stripe', own, sub],
+            10: ['stripe', own, '#fff6e2'],
+            15: ['uniform', '#4b4a63', own],
+            18: ['tie', own, '#fff0d8'],
+            22: ['shirt', own, '#fff0d8'],
+            30: ['apron', sub, own],
+            45: ['shirt', own, '#fff0d8'],
+            65: ['knit', own, ownD],
+          }[age];
+          const [cloth, main, trim] = wear,
+            P = {
+              o: OUT,
+              h,
+              d,
+              l,
+              s,
+              n,
+              a: main,
+              t: trim,
+              w: '#fff0d8',
+              p: age === 22 ? '#3f4663' : '#6d5560',
+              b: '#8a4f3d',
+              f: mix(d, s, 0.42),
+            };
+          const g = new Map(),
+            K = (x, y) => x + ',' + y,
+            set = (x, y, c) => g.set(K(x, y), c),
+            get = (x, y) => g.get(K(x, y)),
+            del = (x, y) => g.delete(K(x, y));
+          const kid = age <= 10,
+            hy = age === 5 ? 5 : age === 10 ? 3 : old ? 2 : 0,
+            by = 18 + hy;
+          const span = (rows, x0, y0, fill) =>
+            rows.forEach(([a, b], y) => {
+              for (let x = a; x <= b; x++)
+                set(
+                  x0 + x,
+                  y0 + y,
+                  x === a || x === b || y === 0 || y === rows.length - 1
+                    ? OUT
+                    : typeof fill === 'function'
+                      ? fill(x, y)
+                      : fill,
+                );
+            });
+          const put = (t, oy) =>
+            t.forEach((r, y) =>
+              [...r].forEach((c, x) => {
+                if (c !== '.') set(x + 1, y + oy, P[c]);
+              }),
+            );
+          // 後ろ髪
+          const sway = (y) =>
+              has('wave') ? [0, 1, 1, 0, -1, -1][(y - hy + 60) % 6] : 0,
+            k = has('n1') ? 1 : ({ 5: 4, 10: 5, 45: 6, 65: 3 }[age] ?? 8);
+          if (base === 'haru') {
+            for (let y = 19 + hy; y < 19 + hy + k; y++) {
+              const a = 3 - sway(y),
+                b = (has('wave') ? 24 : 25) + sway(y);
+              for (let x = a; x <= b; x++)
+                set(x, y, x === a || x === b ? OUT : x < 20 ? d : h);
+            }
+            const y = 19 + hy + k;
+            for (let x = 4; x < 25; x++)
+              set(x, has('wave') && x % 6 < 2 ? y - 1 : y, OUT);
+          }
+          const tail = (x0, y0, rows, flip) => {
+            const t = rows.map(([a, b]) => (flip ? [8 - b, 8 - a] : [a, b]));
+            span(t, x0, y0, (x, y) => {
+              const [a, b] = t[y];
+              return flip
+                ? x < a + 3
+                  ? d
+                  : h
+                : x > b - 3
+                  ? d
+                  : x === a + 2 && y > 2 && y < 8
+                    ? l
+                    : h;
+            });
+          };
+          if (has('pony'))
+            tail(20, hy + 2, [
+              [3, 7],
+              [2, 9],
+              [2, 10],
+              [2, 11],
+              [3, 12],
+              [4, 12],
+              [5, 13],
+              [5, 13],
+              [6, 13],
+              [6, 13],
+              [6, 13],
+              [6, 13],
+              [6, 13],
+              [6, 12],
+              [6, 12],
+              [6, 12],
+              [7, 12],
+              [7, 11],
+              [8, 11],
+              [9, 10],
+            ]);
+          if (has('twin')) {
+            const t = [
+              [1, 5],
+              [0, 7],
+              [0, 8],
+              [1, 9],
+              [1, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
+              [2, 8],
+              [2, 8],
+              [3, 8],
+              [3, 7],
+              [4, 7],
+              [5, 6],
+            ];
+            tail(22, hy + 8, t);
+            tail(-3, hy + 8, t, 1);
+          }
+          if (has('bun') && !hat)
+            span(
+              [
+                [3, 6],
+                [1, 8],
+                [0, 9],
+                [0, 9],
+                [0, 9],
+                [0, 9],
+                [1, 8],
+                [1, 8],
+              ],
+              13,
+              hy - 6,
+              (x, y) =>
+                y === 7
+                  ? own
+                  : x > 6
+                    ? d
+                    : y === 2 && x > 1 && x < 4
+                      ? l
+                      : x + y === 8
+                        ? d
+                        : h,
+            );
+          // 体
+          let B = pose === 'sit' ? (kid ? SITKID : SIT) : STAND;
+          if (pose !== 'sit' && kid)
+            B =
+              age === 5
+                ? [...B.slice(0, 7), ...B.slice(9, 13), ...B.slice(16)]
+                : [...B.slice(0, 8), ...B.slice(9, 14), ...B.slice(15)];
+          put(B, by);
+          const on = (x, y) => get(x, y) === main;
+          for (let y = by + 3; y < H; y++)
+            for (let x = 1; x < 26; x++) {
+              if (!on(x, y)) continue;
+              const r = y - by;
+              if (cloth === 'stripe' && (r === 4 || r === 6 || r === 9))
+                set(x, y, trim);
+              if (
+                cloth === 'apron' &&
+                x > 8 &&
+                x < 17 &&
+                (r > 5 || x < 11 || x > 14)
+              )
+                set(x, y, trim);
+              if (cloth === 'shirt' && x === 12 && r > 4 && r % 2)
+                set(x, y, trim);
+              if (cloth === 'knit' && r > 4 && r % 2 && (x + r) % 4 === 0)
+                set(x, y, trim);
+              if (
+                cloth === 'tie' &&
+                ((r === 4 && (x === 11 || x === 12)) ||
+                  (r === 5 && (x === 11 || x === 12)) ||
+                  (r === 6 && x === 12))
+              )
+                set(x, y, mix(own, '#7a2030', 0.65));
+              if (cloth === 'uniform' && x === 12 && r > 3 && r % 2 === 0)
+                set(x, y, trim);
+            }
+          const md = mix(main, OUT, 0.16);
+          for (let y = by + 3; y < H; y++)
+            for (let x = 17; x < 24; x++) if (on(x, y)) set(x, y, md);
+          // 頭と前髪
+          put(HEAD[base], hy - (HEAD[base].length - 20));
+          if (has('bangs')) {
+            for (let y = 8; y < 12; y++)
+              for (let x = 4; x < 16; x++)
+                set(x, y + hy, y === 11 || (y > 8 && x % 4 === 3) ? d : h);
+          }
+          // 耳を髪で隠し、頬にかかる毛束にする
+          if (has('cover'))
+            for (let y = 13; y < 20; y++)
+              for (let x = 15; x < 24; x++) {
+                const c = get(x, y + hy);
+                if (c === s || c === d || c === h)
+                  if (x !== 15 || y < 17)
+                    set(
+                      x,
+                      y + hy,
+                      x === 15 || (x === 19 && y > 12) || (x === 22 && y > 15)
+                        ? d
+                        : h,
+                    );
+              }
+          if (has('curl'))
+            for (let y = 12; y < 18; y++)
+              for (let x = 14; x < 24; x++)
+                if (get(x, y + hy) === s)
+                  set(x, y + hy, (x + y) % 5 === 0 ? d : h);
+          if (has('wave'))
+            for (let y = 8; y < 20; y++) {
+              const Y = y + hy,
+                a = 3 - sway(Y),
+                b = 24 + sway(Y);
+              for (let x = b + 1; x < 29; x++) del(x, Y);
+              for (let x = 0; x < a; x++) del(x, Y);
+              for (let x = 20; x < b; x++) set(x, Y, h);
+              for (let x = a + 1; x < 4; x++) set(x, Y, h);
+              set(a, Y, OUT);
+              set(b, Y, OUT);
+              if (y > 10) set(18 + sway(Y), Y, d);
+              if (y > 9) set(22 + sway(Y), Y, d);
+            }
+          if (has('wave'))
+            for (let Y = 20 + hy; Y < 18 + hy + k; Y++) {
+              set(22 + sway(Y), Y, d);
+              if (sway(Y) > 0) set(4, Y, h);
+            }
+          if (has('top')) {
+            // 上半分だけを後ろでまとめる
+            for (const [x, y] of [
+              [14, 10],
+              [15, 10],
+              [16, 9],
+              [17, 9],
+              [18, 8],
+              [19, 8],
+            ])
+              set(x, y + hy, d);
+            [
+              '.oo.oo.',
+              'oaaoaao',
+              'oaaoaao',
+              '.ooaoo.',
+              '.oaoao.',
+              '..o.o..',
+            ].forEach((t, y) =>
+              [...t].forEach((c, x) => {
+                if (c !== '.') set(x + 19, y + hy + 5, c === 'o' ? OUT : own);
+              }),
+            );
+            for (let y = 11; y < 19; y++) set(y < 15 ? 21 : 22, y + hy, d);
+          }
+          if (has('pony'))
+            for (const [x, y] of [
+              [22, 3],
+              [22, 4],
+              [23, 4],
+              [23, 5],
+              [23, 6],
+              [24, 6],
+            ])
+              set(x, y + hy, own);
+          if (has('twin'))
+            for (const y of [9, 10, 11, 12]) {
+              set(3, y + hy, own);
+              set(y < 11 ? 24 : 23, y + hy, own);
+            }
+          if (has('braid'))
+            for (const X of [2, 19]) {
+              let y = hy + 17;
+              const row = (t) => {
+                [...t].forEach((c, x) => {
+                  if (c !== '.') set(X + x, y, { o: OUT, h, d, l, a: own }[c]);
+                });
+                y++;
+              };
+              row('.ooo.');
+              for (let i = 0; i < (kid ? 2 : 3); i++) {
+                row('ohhho');
+                row('odhdo');
+                row('ohdho');
+                row('.odo.');
+              }
+              row('.oao.');
+              row('ohhho');
+              row('.ooo.');
+            }
+          // 目
+          const [L, R] = slim ? [7, 12] : [6, 12],
+            e = 13 + hy,
+            eye = mood === 'happy' ? 'にっこり' : o.eye;
+          for (const x of [L, R]) {
+            const q = x === L ? -1 : 1;
+            if (eye === 'にっこり') {
+              set(x - 1, e + 2, OUT);
+              set(x, e + 1, OUT);
+              set(x + 1, e + 2, OUT);
+              continue;
+            }
+            if (eye === 'まる') {
+              for (const a of [0, 1])
+                for (const b of [1, 2])
+                  set(x + (x === L ? -a : a) * 1, e + b, OUT);
+            } else for (let y = old ? 1 : 0; y < 3; y++) set(x, e + y, OUT);
+            if (kid && eye !== 'まる') {
+              set(x - 1, e + 1, OUT);
+              set(x - 1, e + 2, OUT);
+              set(x - 1, e, '#fff6e2');
+            }
+            if (eye === 'たれ目') set(x + q, e + 1, OUT);
+            if (eye === 'つり目') (set(x + q, e - 1, OUT), set(x, e + 2, s));
+            if (eye === 'まつげ') (set(x + q, e, OUT), set(x + q, e - 1, OUT));
+          }
+          const m = (L + R) >> 1,
+            bl = mix(s, '#ef6f56', 0.42);
+          if (o.face === 'ほお紅')
+            for (const x of [L - 2, L - 1, R + 1])
+              if (get(x, e + 3) === s) set(x, e + 3, bl);
+          if (o.face !== 'ほお紅')
+            for (const x of [L - 1, R + 1])
+              if (get(x, e + 3) === s) set(x, e + 3, mix(s, bl, 0.55));
+          if (o.face === 'そばかす')
+            [
+              [L - 1, 3],
+              [L + 1, 3],
+              [R - 1, 3],
+              [R + 1, 3],
+              [m + 1, 2],
+            ].forEach(
+              ([x, y]) =>
+                get(x, e + y) === s && set(x, e + y, mix(s, '#8a4a30', 0.5)),
+            );
+          if (o.face === '泣きぼくろ') set(R + 1, e + 3, OUT);
+          if (o.face === 'ばんそうこう') {
+            for (const x of [m, m + 1]) set(x, e + 2, '#fff0d8');
+            set(m - 1, e + 2, '#e8b98a');
+            set(m + 2, e + 2, '#e8b98a');
+          }
+          if (mood === 'happy') {
+            set(m, e + 3, SK_MOUTH);
+            set(m + 1, e + 3, SK_MOUTH);
+            set(m, e + 4, '#ea7f63');
+            set(m + 1, e + 4, '#ea7f63');
+          }
+          if (age >= 45)
+            for (const x of [L, R]) {
+              set(x - 1, e - 1, d);
+              set(x, e - 1, d);
+              if (old && eye !== 'にっこり') set(x + 1, e + 3, n);
+            }
+          // 小物
+          const it = o.item,
+            hairish = (c) => c === h || c === d || c === l;
+          if (it === '眼鏡' || it === 'サングラス') {
+            const G = it === '眼鏡' ? '#5f6f94' : OUT;
+            for (const x of [L, R]) {
+              [
+                [-1, -1],
+                [0, -1],
+                [1, -1],
+                [-1, 3],
+                [0, 3],
+                [1, 3],
+                [-2, 0],
+                [-2, 1],
+                [-2, 2],
+                [2, 0],
+                [2, 1],
+                [2, 2],
+              ].forEach(([a, b]) => set(x + a, e + b, G));
+              if (it !== '眼鏡')
+                for (let a = -1; a < 2; a++)
+                  for (let b = 0; b < 3; b++)
+                    set(x + a, e + b, b === 0 && a < 1 ? '#7d6c8c' : '#5a4663');
+            }
+          }
+          if (it === 'ヘアピン')
+            for (const [x, y] of [
+              [6, 8],
+              [7, 8],
+              [8, 8],
+              [6, 10],
+              [7, 10],
+            ])
+              set(x, y + hy, '#f6d15c');
+          if (it === 'リボン') {
+            ['oo...oo', 'oaooaao', 'oaaoaao', 'oaooaao', 'oo...oo'].forEach(
+              (r, y) =>
+                [...r].forEach(
+                  (c, x) =>
+                    c !== '.' && set(x + 15, y + hy + 1, c === 'o' ? OUT : own),
+                ),
+            );
+          }
+          if (it === '花') {
+            ['.ooo..', 'ofofo.', 'offyfo', '.ofofo', '..ooo.'].forEach((r, y) =>
+              [...r].forEach(
+                (c, x) =>
+                  c !== '.' &&
+                  set(
+                    x + 15,
+                    y + hy + 4,
+                    { o: OUT, f: '#fff0e0', y: '#f0b43c' }[c],
+                  ),
+              ),
+            );
+          }
+          if (it === 'カチューシャ')
+            for (let x = 2; x < 27; x++)
+              for (const y of [4, 5])
+                if (hairish(get(x, y + hy)))
+                  set(x, y + hy, y === 5 ? ownD : own);
+          if (it === 'イヤリング') {
+            set(19, 17 + hy, '#f6d15c');
+            set(19, 18 + hy, '#f6d15c');
+          }
+          if (it === 'ヘッドホン') {
+            for (let x = 5; x < 23; x++) {
+              const y = hy - 1 + Math.round(((x - 13.5) / 8.5) ** 2 * 4);
+              set(x, y, own);
+              set(x, y - 1, OUT);
+            }
+            span(
+              [
+                [1, 4],
+                [0, 5],
+                [0, 5],
+                [0, 5],
+                [0, 5],
+                [1, 4],
+              ],
+              16,
+              hy + 12,
+              (x) => (x > 3 ? ownD : own),
+            );
+          }
+          if (it === 'ベレー帽')
+            span(
+              [
+                [7, 8],
+                [3, 13],
+                [1, 16],
+                [0, 18],
+                [0, 18],
+                [1, 17],
+              ],
+              4,
+              hy - 2,
+              (x, y) => (y === 4 || x > 14 ? ownD : own),
+            );
+          if (it === 'ニット帽' || it === 'キャップ') {
+            const cap = it === 'キャップ',
+              e0 = slim ? [4, 23] : [3, 25];
+            span(
+              [
+                [6, 13],
+                [4, 16],
+                [3, 18],
+                [2, 19],
+                [1, 20],
+                [0, 21],
+                [0, 21],
+                [0, 21],
+              ].map(([a, b]) => [a, Math.min(b, e0[1] - e0[0])]),
+              e0[0] - (slim ? 1 : 0),
+              hy - 1,
+              (x, y) =>
+                !cap && y > 4
+                  ? x % 2
+                    ? mix(own, '#fff0d8', 0.35)
+                    : own
+                  : x > 15
+                    ? ownD
+                    : own,
+            );
+            if (cap)
+              span(
+                [
+                  [0, 12],
+                  [0, 13],
+                  [1, 13],
+                ],
+                -1,
+                hy + 5,
+                () => ownD,
+              );
+            else
+              span(
+                [
+                  [1, 4],
+                  [0, 5],
+                  [0, 5],
+                  [1, 4],
+                ],
+                10,
+                hy - 5,
+                () => '#fff0d8',
+              );
+          }
+          // 手を上げる
+          if (pose === 'wave') {
+            for (let y = by + 4; y < by + 12; y++)
+              for (let x = 18; x < 21; x++) del(x, y);
+            for (let y = by + 4; y < by + 11; y++) set(17, y, OUT);
+            span(
+              [
+                [5, 8],
+                [4, 9],
+                [4, 9],
+                [4, 9],
+                [3, 9],
+                [2, 8],
+                [1, 7],
+                [0, 6],
+                [0, 5],
+                [0, 3],
+              ],
+              18,
+              by - 4,
+              (x, y) => (y < 4 ? s : main),
+            );
+          }
+          return g;
+        }
+        function draw(cv, o, age, pose, mood, crop) {
+          const g = avatar(o, age, pose, mood),
+            [cx, cy, cw, ch] = crop || [0, 0, W, H];
+          cv.width = cw;
+          cv.height = ch;
+          const c = cv.getContext('2d');
+          for (const [k, v] of g) {
+            const [x, y] = k.split(',').map(Number);
+            c.fillStyle = v;
+            c.fillRect(x + OX - cx, y + OY - cy, 1, 1);
+          }
+        }
+
+        const $ = (i) => document.getElementById(i),
+          KEY = 'avatar-draft-1';
+        const TAKEN = { 朱: 'はる', 若草: 'なつ' };
+        const start = {
+          hair: 'ボブ',
+          hairColor: '茶',
+          skin: 'ふつう',
+          eye: 'たて長',
+          face: 'ほお紅',
+          item: 'リボン',
+          own: '藍',
+          call: '姉妹',
+          name: 'あき',
+        };
+        const LISTS = {
+          call: ['兄弟', '姉妹'],
+          hair: Object.keys(STYLES),
+          hairColor: Object.keys(HAIR_COLORS),
+          skin: Object.keys(SKINS),
+          eye: EYES,
+          face: FACES,
+          item: ITEMS,
+          own: Object.keys(OWN).filter((k) => !TAKEN[k]),
+        };
+        let o = { ...start },
+          age = 18,
+          pose = 'stand',
+          tab = '髪',
+          past = [];
+        const ok = (s) => {
+          const r = { ...start };
+          for (const k in LISTS) if (s && LISTS[k].includes(s[k])) r[k] = s[k];
+          if (s && typeof s.name === 'string') r.name = s.name.slice(0, 8);
+          return r;
+        };
+        const TABS = {
+          髪: [
+            ['髪型', 'hair', 'full'],
+            ['髪の色', 'hairColor', HAIR_COLORS],
+          ],
+          顔: [
+            ['目', 'eye', 'face'],
+            ['顔の特徴', 'face', 'face'],
+            ['肌の色', 'skin', SKINS],
+          ],
+          小物: [['身につける物', 'item', 'full']],
+          名前と色: [
+            ['呼び方', 'call', 'text'],
+            ['自分の色', 'own', OWN],
+          ],
+        };
+        const POSES = [
+            ['stand', '立つ'],
+            ['sit', '座る'],
+            ['wave', '喜ぶ'],
+          ],
+          AGES = [5, 10, 15, 18, 22, 30, 45, 65];
+        const bg = new Image();
+        bg.src =
+          'data:image/png;base64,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';
+        const scene = () => {
+          const v = $('view'),
+            cv = $('scene'),
+            r = v.clientWidth / v.clientHeight,
+            H0 = 66,
+            w = Math.min(74, Math.round(H0 * r)),
+            h = Math.round(w / r);
+          cv.width = w;
+          cv.height = h;
+          const c = cv.getContext('2d');
+          c.imageSmoothingEnabled = false;
+          const sx = Math.max(0, Math.min(192 - w, 146 - (w >> 1))),
+            sy = Math.max(0, 72 - h);
+          c.fillStyle = '#e9b26c';
+          c.fillRect(0, 0, w, h);
+          if (bg.complete)
+            c.drawImage(
+              bg,
+              sx,
+              sy,
+              w,
+              Math.min(h, 72),
+              0,
+              h - Math.min(h, 72),
+              w,
+              Math.min(h, 72),
+            );
+          const t = document.createElement('canvas');
+          draw(t, o, age, pose, pose === 'wave' ? 'happy' : '');
+          const px = t
+            .getContext('2d')
+            .getImageData(0, 0, t.width, t.height).data;
+          let low = 0;
+          for (let i = 3; i < px.length; i += 4)
+            if (px[i]) low = Math.floor(i / 4 / t.width);
+          const x = Math.round(w / 2 - 19),
+            foot = h - 4;
+          c.fillStyle = 'rgba(90,40,40,.38)';
+          c.fillRect(x + 6, foot - 1, 24, 3);
+          c.fillRect(x + 8, foot + 2, 20, 1);
+          c.drawImage(t, x, foot - low);
+        };
+        const put = (k, v) => {
+          if (o[k] === v) return;
+          past.push({ ...o });
+          if (past.length > 50) past.shift();
+          o = { ...o, [k]: v };
+          $('say').textContent = '';
+          show();
+        };
+        const thumbs = () =>
+          document.querySelectorAll('#body canvas').forEach((c) => {
+            const f = c.dataset.k === 'eye' || c.dataset.k === 'face',
+              t = { ...o, [c.dataset.k]: c.dataset.v };
+            if (f) t.item = 'なし';
+            draw(c, t, 18, 'stand', '', f ? [7, 16, 22, 14] : [1, 0, 41, 33]);
+            const z = (f ? 3 : 2) + (innerWidth >= 1280 ? 1 : 0);
+            c.style.width = c.width * z + 'px';
+            c.style.height = c.height * z + 'px';
+          });
+        const marks = () => {
+          document
+            .querySelectorAll('#body button')
+            .forEach((b) =>
+              b.setAttribute('aria-pressed', o[b.dataset.k] === b.dataset.v),
+            );
+          document
+            .querySelectorAll('#body h2 b')
+            .forEach((b) => (b.textContent = o[b.dataset.k]));
+        };
+        const show = () => {
+          document.documentElement.style.setProperty('--own', OWN[o.own]);
+          $('plate').textContent = o.name.trim() || '名前なし';
+          $('undo').disabled = !past.length;
+          thumbs();
+          marks();
+          scene();
+          try {
+            localStorage.setItem(KEY, JSON.stringify(o));
+          } catch {}
+          window.claude?.hot?.snapshot?.(() => ({ o, age, pose, tab }));
+        };
+        const list = (id, a, cur, fn) => {
+          $(id).innerHTML = a
+            .map(
+              ([v, t]) =>
+                `<button data-v="${v}" aria-pressed="${v == cur}">${t}</button>`,
+            )
+            .join('');
+          $(id).onclick = (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            fn(b.dataset.v);
+            [...$(id).children].forEach((x) =>
+              x.setAttribute('aria-pressed', x === b),
+            );
+            $('say').textContent = '';
+            scene();
+          };
+        };
+        const open = () => {
+          $('tabs').innerHTML = Object.keys(TABS)
+            .map(
+              (t) =>
+                `<button role="tab" aria-selected="${t === tab}">${t}</button>`,
+            )
+            .join('');
+          $('body').innerHTML =
+            (tab === '名前と色'
+              ? `<label for="name">呼び名（8文字まで）</label><input id="name" maxlength="8" autocomplete="off">`
+              : '') +
+            TABS[tab]
+              .map(([t, k, m]) => {
+                const sw = typeof m === 'object',
+                  a = sw ? Object.keys(m) : LISTS[k];
+                return (
+                  `<h2>${t}<b data-k="${k}"></b></h2><div class="${sw ? 'sw' : 'grid ' + m}" role="group" aria-label="${t}">` +
+                  a
+                    .map((v) => {
+                      const by = k === 'own' && TAKEN[v];
+                      return `<button data-k="${k}" data-v="${v}"${by ? ' disabled' : ''}>${sw ? `<i style="background:${m[v]}"></i>` : m === 'text' ? '' : `<canvas data-k="${k}" data-v="${v}"></canvas>`}${by ? by + 'の色' : v}</button>`;
+                    })
+                    .join('') +
+                  '</div>'
+                );
+              })
+              .join('');
+          if ($('name')) {
+            $('name').value = o.name;
+            $('name').oninput = (e) => {
+              o = { ...o, name: e.target.value };
+              show();
+            };
+          }
+          $('body').scrollTop = 0;
+          show();
+        };
+        $('tabs').onclick = (e) => {
+          const b = e.target.closest('button');
+          if (b) {
+            tab = b.textContent;
+            open();
+          }
+        };
+        $('body').onclick = (e) => {
+          const b = e.target.closest('button');
+          if (b && !b.disabled) put(b.dataset.k, b.dataset.v);
+        };
+        $('undo').onclick = () => {
+          if (past.length) {
+            const n = o.name;
+            o = { ...past.pop(), name: n };
+            $('say').textContent = '';
+            show();
+          }
+        };
+        $('rand').onclick = () => {
+          past.push({ ...o });
+          const n = { ...o };
+          for (const k in LISTS)
+            if (k !== 'call')
+              n[k] = LISTS[k][(Math.random() * LISTS[k].length) | 0];
+          o = n;
+          $('say').textContent = '';
+          show();
+        };
+        $('go').onclick = () => {
+          pose = 'wave';
+          poses();
+          $('say').textContent =
+            (o.name.trim() || '分身') + 'に決定。試作はここまでです。';
+          scene();
+        };
+        const poses = () => list('poses', POSES, pose, (v) => (pose = v)),
+          ages = () =>
+            list(
+              'ages',
+              AGES.map((a) => [a, a + '歳']),
+              age,
+              (v) => (age = +v),
+            );
+        const boot = (d) => {
+          let s = d?.o;
+          if (!s)
+            try {
+              s = JSON.parse(localStorage.getItem(KEY));
+            } catch {}
+          o = ok(s);
+          if (AGES.includes(d?.age)) age = d.age;
+          if (POSES.some((p) => p[0] === d?.pose)) pose = d.pose;
+          if (TABS[d?.tab]) tab = d.tab;
+          poses();
+          ages();
+          open();
+        };
+        bg.onload = scene;
+        const ro = new ResizeObserver(() => {
+          thumbs();
+          scene();
+        });
+        if (window.claude?.hot?.ready) window.claude.hot.ready(boot);
+        else boot(window.claude?.hot?.data);
+        ro.observe($('view'));
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,328 @@
+.avatar-maker {
+  --ink: #46304a;
+  --line: #dcbd94;
+  --paper: #fff3dc;
+  --hot: #c4502f;
+  --gold: #ffd98a;
+  font:
+    500 16px/1.5 'M PLUS Rounded 1c',
+    'Hiragino Maru Gothic ProN',
+    'Yu Gothic UI',
+    sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  height: 100dvh;
+  min-height: 680px;
+  & * {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  & button,
+  & input {
+    font: inherit;
+    color: inherit;
+    font-weight: 700;
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px 10px;
+    background: #fffaf0;
+  }
+  & button {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  & button:hover {
+    border-color: var(--ink);
+  }
+  & :focus-visible {
+    outline: 3px solid var(--hot);
+    outline-offset: 1px;
+  }
+  & button[aria-pressed='true'] {
+    color: var(--paper);
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  & button:disabled {
+    background: #eadcc6;
+    color: #6b5569;
+    border-style: dashed;
+    cursor: not-allowed;
+  }
+  & canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+  & .stage,
+  & .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  & .stage {
+    background: var(--ink);
+  }
+  & .view {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  & .view canvas {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+  }
+  & .plate,
+  & .say {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    padding: 8px 16px;
+    border: 3px solid var(--ink);
+    overflow-wrap: anywhere;
+    max-width: calc(100% - 32px);
+  }
+  & .plate {
+    color: white;
+    box-shadow: 0 0 0 3px var(--paper);
+    font:
+      26px/1.2 DotGothic16,
+      monospace;
+    text-shadow: 0 2px var(--ink);
+  }
+  & .say {
+    top: 82px;
+    right: 16px;
+    font-weight: 700;
+    background: var(--paper);
+  }
+  & .say:empty {
+    display: none;
+  }
+  & .look {
+    display: grid;
+    gap: 10px;
+    padding: 12px 12px 16px;
+  }
+  & .row,
+  & .tabs,
+  & footer,
+  & header {
+    display: flex;
+    gap: 6px;
+  }
+  & .row {
+    flex-wrap: wrap;
+  }
+  & .row button {
+    flex: 1;
+    padding: 4px 0;
+    background: #5d4560;
+    border-color: #7d6480;
+    color: var(--paper);
+    white-space: nowrap;
+    font-size: clamp(14px, 1.35vw, 16px);
+  }
+  & .row button[aria-pressed='true'] {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: var(--ink);
+  }
+  & header {
+    padding: 16px 24px 10px;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  & h1 {
+    margin: 0;
+    font:
+      32px/1.1 DotGothic16,
+      monospace;
+  }
+  & header span {
+    font-size: 14px;
+  }
+  & .tabs {
+    padding: 0 24px;
+    border-bottom: 3px solid var(--ink);
+  }
+  & .tabs button {
+    flex: 1;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+    font-size: 17px;
+  }
+  & .parts {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 24px 20px;
+    scroll-padding: 6px;
+  }
+  & h2 {
+    font-size: 16px;
+    font-weight: 800;
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 8px;
+  }
+  & h2 b {
+    color: var(--hot);
+  }
+  & .parts div {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(var(--cell, 90px), 1fr));
+    margin-bottom: 18px;
+  }
+  & .parts button {
+    display: grid;
+    gap: 3px;
+    justify-items: center;
+    align-content: end;
+    font-size: 13px;
+    line-height: 1.25;
+    padding: 6px 2px;
+  }
+  & .parts button[aria-pressed='true'] {
+    background: var(--gold);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  & .face {
+    --cell: 80px;
+  }
+  & .full canvas {
+    width: 82px;
+  }
+  & .face canvas {
+    width: 66px;
+  }
+  & .sw {
+    --cell: 62px;
+  }
+  & .sw button {
+    padding: 5px;
+    align-content: start;
+  }
+  & .sw i {
+    width: 100%;
+    height: 30px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+  }
+  & :disabled i {
+    opacity: 0.4;
+  }
+  & .parts .text {
+    grid-template-columns: 1fr 1fr;
+  }
+  & .text button {
+    font-size: 16px;
+    align-content: center;
+  }
+  & label {
+    font-weight: 800;
+  }
+  & input {
+    display: block;
+    width: 100%;
+    font-size: 20px;
+    border-color: var(--ink);
+    background: white;
+    min-height: 52px;
+    margin: 8px 0 18px;
+  }
+  & footer {
+    border-top: 2px solid var(--line);
+    background: var(--paper);
+    padding: 12px 24px 16px;
+    gap: 8px;
+  }
+  & .go {
+    flex: 1;
+    color: white;
+    background: var(--hot);
+    border-color: var(--ink);
+    font-size: 18px;
+    font-weight: 800;
+    min-height: 52px;
+  }
+  @media (min-width: 1280px) {
+    & .full,
+    & .face {
+      --cell: 132px;
+    }
+    & .parts button {
+      font-size: 15px;
+    }
+    & .full canvas {
+      width: 123px;
+    }
+    & .face canvas {
+      width: 88px;
+    }
+    & .sw {
+      --cell: 84px;
+    }
+    & .sw i {
+      height: 40px;
+    }
+  }
+  @media (max-width: 959px) {
+    & .row:last-child {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+    & .tabs button,
+    & footer button,
+    & .go {
+      font-size: 15px;
+      padding: 4px;
+    }
+  }
+  @media (max-width: 759px) {
+    display: block;
+    height: auto;
+    min-height: 0;
+    & .stage {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    & .view {
+      flex: none;
+      height: min(38vh, 300px);
+    }
+    & .look {
+      padding: 6px 10px;
+      gap: 5px;
+    }
+    & .parts {
+      overflow: visible;
+      padding: 14px;
+    }
+    & .parts button,
+    & input {
+      scroll-margin-block: calc(min(38vh, 300px) + 170px) 90px;
+    }
+    & header,
+    & footer {
+      padding: 10px;
+    }
+    & h1 {
+      font-size: 26px;
+    }
+    & .tabs {
+      padding: 0 10px;
+    }
+    & footer {
+      position: sticky;
+      bottom: 0;
+    }
+  }
+}

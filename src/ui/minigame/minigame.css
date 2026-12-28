@@ -1,0 +1,175 @@
+.minigame-demo,
+.minigame-panel,
+.minigame-menu {
+  box-sizing: border-box;
+  color: #46304a;
+  font:
+    600 18px/1.5 'Hiragino Maru Gothic ProN',
+    'BIZ UDPGothic',
+    'Yu Gothic UI',
+    'Noto Sans JP',
+    sans-serif;
+}
+.minigame-demo {
+  margin: 0;
+  min-height: 100svh;
+  background: #46304a;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.minigame-demo main {
+  width: min(100%, 720px);
+  min-width: 0;
+}
+.minigame-panel,
+.minigame-menu {
+  width: min(100%, 720px);
+  margin: auto;
+  padding: clamp(12px, 3vw, 28px);
+  text-align: center;
+  background: #fff3dc;
+  border: 4px solid #dcbd94;
+  border-radius: 16px;
+  box-shadow: 0 6px #291e36;
+}
+.minigame-panel header,
+.minigame-controls,
+.minigame-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.minigame-panel header span:first-child,
+.minigame-menu small {
+  background: #ffd98a;
+  padding: 4px 12px;
+  border-radius: 6px;
+}
+.minigame-panel h2,
+.minigame-menu h1 {
+  font-size: 1.65em;
+  margin: 8px 0 16px;
+}
+.minigame-panel canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  outline: 3px solid #46304a;
+}
+.minigame-labels {
+  display: flex;
+  justify-content: space-around;
+  font-size: 1.35em;
+  min-height: 1.5em;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.minigame-labels span {
+  flex: 1;
+}
+.minigame-panel p {
+  margin: 8px 0 18px;
+}
+.minigame-controls {
+  min-height: 56px;
+}
+.minigame-panel button,
+.minigame-menu button,
+.minigame-actions button {
+  box-sizing: border-box;
+  min-height: 52px;
+  min-width: 44px;
+  flex: 1;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  background: #fffaf0;
+  color: #46304a;
+  border: 2px solid #46304a;
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: 0 3px #46304a;
+  touch-action: manipulation;
+}
+.minigame-controls button:only-child {
+  color: white;
+  background: #b64629;
+}
+.minigame-panel button:hover,
+.minigame-menu button:hover,
+.minigame-actions button:hover {
+  background: #ffd98a;
+  color: #46304a;
+}
+.minigame-panel button:focus-visible,
+.minigame-menu button:focus-visible,
+.minigame-actions button:focus-visible {
+  outline: 3px solid #c4502f;
+  outline-offset: 3px;
+}
+.minigame-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.minigame-grid button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.minigame-grid canvas {
+  width: 40%;
+  image-rendering: pixelated;
+}
+.minigame-grid span {
+  display: grid;
+}
+.minigame-grid b {
+  font-size: 0.8em;
+  color: #a64027;
+}
+.minigame-actions {
+  margin-top: 20px;
+}
+@media (max-width: 540px) {
+  .minigame-menu,
+  .minigame-panel {
+    font-size: 16px;
+  }
+  .minigame-grid button {
+    display: grid;
+    gap: 4px;
+    text-align: center;
+  }
+  .minigame-grid canvas {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .minigame-grid button:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.minigame-search {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.minigame-search button {
+  padding: 3px;
+}
+.minigame-search canvas {
+  width: min(100%, 96px);
+  margin: auto;
+  outline: none;
+}
+.minigame-panel:has(.minigame-search) > canvas {
+  width: min(100%, 400px);
+  margin: auto;
+}

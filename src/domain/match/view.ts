@@ -1,0 +1,259 @@
+import { awaited, type Contest } from '../minigame/contest.ts';
+import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
+import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
+import { type Outlook, outlookOf } from './gamble.ts';
+import { askableSiblings, owes } from './help.ts';
+import { confessorsFor, helpsLeft } from './match.ts';
+import {
+  type LifeRecord,
+  type MatchState,
+  type Occasion,
+  type Phase,
+  RuleViolation,
+  type Sibling,
+  type Turn,
+} from './match-state.ts';
+
+/** 今、その人がすること。 */
+export type Task =
+  | { readonly kind: 'chooseGoal' }
+  | { readonly kind: 'chooseScene'; readonly sceneId: string }
+  | { readonly kind: 'reconsider' }
+  | { readonly kind: 'playMinigame'; readonly replay: boolean }
+  | {
+      readonly kind: 'askForHelp';
+      readonly trouble: string;
+      readonly candidates: readonly {
+        readonly id: SiblingId;
+        readonly owesMe: boolean;
+      }[];
+    }
+  | {
+      readonly kind: 'answerRequests';
+      readonly requests: readonly {
+        readonly from: SiblingId;
+        readonly trouble: string;
+        readonly iOwe: boolean;
+        readonly canHelp: boolean;
+      }[];
+    }
+  | {
+      readonly kind: 'love';
+      readonly options: readonly LoveChoice[];
+      /** 同じ人を好きなきょうだい。 */
+      readonly rivals: readonly SiblingId[];
+    }
+  | {
+      readonly kind: 'cheerLove';
+      readonly confessors: readonly SiblingId[];
+    }
+  | { readonly kind: 'gamble'; readonly outlook: Outlook }
+  | { readonly kind: 'cheer'; readonly gambler: SiblingId }
+  | { readonly kind: 'wait' }
+  | { readonly kind: 'finished' };
+
+export interface OtherSibling {
+  readonly id: SiblingId;
+  readonly name: string;
+  /** 今することを終えたか。何を選んだかは含めない。 */
+  readonly decided: boolean;
+  readonly bond: Bond | null;
+  /** 対戦が終わってからだけ入る。 */
+  readonly goalId?: string;
+}
+
+/** 1人の遊ぶ人に渡してよいことだけを集めたもの。画面もコンピューターもこれを使う。 */
+export interface MatchView {
+  readonly familyId: string;
+  readonly age: Milestone;
+  readonly support: number;
+  readonly me: Sibling & { readonly decided: boolean };
+  readonly others: readonly OtherSibling[];
+  /** 自分も含めた並び順。どの端末でも同じになる。 */
+  readonly order: readonly SiblingId[];
+  readonly records: readonly LifeRecord[];
+  /** 望みが重なって、まだ反映できていない、公開済みの選択。ほかのときは空。 */
+  readonly revealed: readonly RevealedChoice[];
+  /** 1人ずつの場面で、今選んでいる人。ほかのときはnull。 */
+  readonly turn: Turn | null;
+  /** 賭けるかを決めている人か、応援を待っている人。ほかのときはnull。 */
+  readonly gambler: SiblingId | null;
+  /** 今行っているミニゲーム。ほかのときはnull。 */
+  readonly contest: ContestView | null;
+  readonly task: Task;
+}
+
+/** 順位が決まるまで、記録は見せない。 */
+export interface ContestView {
+  readonly occasion: Occasion;
+  readonly topic: string;
+  readonly players: readonly SiblingId[];
+  /** まだ記録を出していない人。 */
+  readonly playing: readonly SiblingId[];
+}
+
+export interface RevealedChoice {
+  readonly sibling: SiblingId;
+  readonly sceneId: string;
+  readonly choiceId: string;
+  /** 家の力を望んだか。 */
+  readonly claims: boolean;
+}
+
+/** 考え直しへの答えは、全員がそろうまで含めない。 */
+const revealedChoices = ({ phase, siblings }: MatchState): RevealedChoice[] =>
+  phase.kind === 'reconsidering' || phase.kind === 'showdown'
+    ? siblings.map(({ id }) => ({
+        sibling: id,
+        sceneId: phase.scenes[id] ?? '',
+        choiceId: phase.choices[id] ?? '',
+        claims: phase.claimants.includes(id),
+      }))
+    : [];
+
+const contestIn = (phase: Phase): Contest | null =>
+  phase.kind === 'showdown' || phase.kind === 'familyEvent'
+    ? phase.contest
+    : null;
+
+const contestView = ({ phase }: MatchState): ContestView | null => {
+  const contest = contestIn(phase);
+  return (
+    contest && {
+      occasion: phase.kind === 'showdown' ? 'showdown' : 'family',
+      topic: contest.topic,
+      players: contest.players,
+      playing: awaited(contest),
+    }
+  );
+};
+
+const pendingTask = (state: MatchState, me: Sibling): Task => {
+  const { phase } = state;
+  const wait: Task = { kind: 'wait' };
+  switch (phase.kind) {
+    case 'choosingGoals':
+      return me.goalId ? wait : { kind: 'chooseGoal' };
+    case 'choosing':
+      return Object.hasOwn(phase.choices, me.id) ||
+        !Object.hasOwn(phase.scenes, me.id)
+        ? wait
+        : { kind: 'chooseScene', sceneId: phase.scenes[me.id] ?? '' };
+    case 'reconsidering':
+      return phase.claimants.includes(me.id) &&
+        !Object.hasOwn(phase.answers, me.id)
+        ? { kind: 'reconsider' }
+        : wait;
+    case 'showdown':
+    case 'familyEvent':
+      return awaited(phase.contest).includes(me.id)
+        ? { kind: 'playMinigame', replay: phase.contest.tied.length > 0 }
+        : wait;
+    case 'gambling': {
+      const [{ sibling, skill }] = phase.chances;
+      if (!phase.cheers) {
+        return sibling === me.id
+          ? { kind: 'gamble', outlook: outlookOf(skill) }
+          : wait;
+      }
+      return sibling === me.id || Object.hasOwn(phase.cheers, me.id)
+        ? wait
+        : { kind: 'cheer', gambler: sibling };
+    }
+    case 'romance': {
+      const { bond } = me;
+      if (!bond || Object.hasOwn(phase.choices, me.id)) return wait;
+      return {
+        kind: 'love',
+        options: loveOptions(bond, MILESTONES[state.milestoneIndex] ?? 65),
+        rivals: state.siblings
+          .filter(
+            (other) => other !== me && other.bond?.character === bond.character,
+          )
+          .map(({ id }) => id),
+      };
+    }
+    case 'cheeringLove': {
+      const confessors = confessorsFor(phase.choices, me.id);
+      return confessors.length === 0 || Object.hasOwn(phase.cheers, me.id)
+        ? wait
+        : { kind: 'cheerLove', confessors };
+    }
+    case 'askingHelp': {
+      const trouble = phase.troubles[me.id];
+      if (!Object.hasOwn(phase.troubles, me.id) || !trouble) return wait;
+      if (Object.hasOwn(phase.asked, me.id)) return wait;
+      const candidates = askableSiblings(
+        me.id,
+        state.siblings,
+        Object.keys(phase.troubles),
+        state.gratitudes,
+      ).map((id) => ({ id, owesMe: owes(state.gratitudes, id, me.id) }));
+      return { kind: 'askForHelp', trouble: trouble.text, candidates };
+    }
+    case 'answeringHelp': {
+      const requests = requestsTo(phase, me.id).map(({ from }) => ({
+        from,
+        trouble: phase.troubles[from]?.text ?? '',
+        iOwe: owes(state.gratitudes, me.id, from),
+        canHelp: helpsLeft(state, me.id) > 0,
+      }));
+      return requests.length > 0 ? { kind: 'answerRequests', requests } : wait;
+    }
+    case 'finished':
+      return { kind: 'finished' };
+  }
+};
+
+/** 家族の場面では全員が選ぶので、番はない。 */
+const turnOf = ({ phase, siblings }: MatchState): Turn | null => {
+  if (phase.kind !== 'choosing') return null;
+  const [turn, ...others] = Object.entries(phase.scenes);
+  return turn && others.length < siblings.length - 1
+    ? { sibling: turn[0], sceneId: turn[1] }
+    : null;
+};
+
+const requestsTo = (
+  phase: Extract<Phase, { kind: 'answeringHelp' }>,
+  id: SiblingId,
+) => phase.requests.filter(({ to, answer }) => to === id && !answer);
+
+/** 断るしかなかったことは、断った本人の記録だけに残す。 */
+const hideReason = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
+  if (record.type !== 'refused' || record.sibling === viewer) return record;
+  const { milestone, sibling, type, to, owed } = record;
+  return { milestone, sibling, type, to, owed };
+};
+
+export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
+  const me = state.siblings.find(({ id }) => id === viewer);
+  if (!me) throw new RuleViolation(`きょうだいがいません: ${viewer}`);
+  const finished = state.phase.kind === 'finished';
+  const decided = (sibling: Sibling) =>
+    pendingTask(state, sibling).kind === 'wait';
+
+  return {
+    familyId: state.familyId,
+    age: MILESTONES[state.milestoneIndex] ?? 65,
+    support: state.support,
+    me: { ...me, decided: decided(me) },
+    others: state.siblings
+      .filter((sibling) => sibling !== me)
+      .map((sibling) => ({
+        id: sibling.id,
+        name: sibling.name,
+        bond: sibling.bond,
+        decided: decided(sibling),
+        ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
+      })),
+    order: state.siblings.map(({ id }) => id),
+    records: state.records.map((record) => hideReason(record, viewer)),
+    revealed: revealedChoices(state),
+    turn: turnOf(state),
+    gambler:
+      state.phase.kind === 'gambling' ? state.phase.chances[0].sibling : null,
+    contest: contestView(state),
+    task: pendingTask(state, me),
+  };
+}

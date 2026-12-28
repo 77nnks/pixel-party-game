@@ -1,0 +1,33 @@
+.sound {
+  width: min(520px, calc(100% - 32px));
+  padding: 24px;
+  background: var(--card);
+  color: var(--ink);
+  border: 4px solid var(--ink);
+}
+.sound[open] {
+  display: grid;
+  gap: 16px;
+}
+.sound::backdrop {
+  background: rgb(43 39 72 / 60%);
+}
+.sound fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sound legend {
+  padding: 0 0 6px;
+  font-weight: 700;
+}
+.sound .active {
+  background: var(--sun);
+  border-color: var(--ink);
+}
+.sound .primary {
+  justify-self: end;
+}
