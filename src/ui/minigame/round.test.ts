@@ -74,3 +74,13 @@ it.each(['かくれんぼ', '虫とり', '引っ越し', '大掃除'])(
     expect(round(topic, () => 0, 0).update(19000, 0).score).toBe(-Infinity);
   },
 );
+
+it('一夜漬けではノートの科目を覚える', () => {
+  const topic = TOPICS.find((t) => t.name === '一夜漬け');
+  if (!topic) throw Error();
+  const game = round(topic, () => 0, 0);
+  expect(game.question).toEqual(['理', '理', '理']);
+  expect(game.update(8000, 0).phase).toBe('answer');
+  game.update(8100, 0);
+  expect(game.update(8200, 0).score).toBe(3);
+});
