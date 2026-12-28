@@ -395,7 +395,7 @@ Given(
     this.records = [chose(name, 'lesson-10', 'cram')];
   },
 );
-When('{string} が絵本を押す', function (this: LifeWorld, _name: string) {
+When(/^"[^"]*" が絵本を押す$/, function (this: LifeWorld) {
   const memento = roomOf(this, 15)
     .flatMap(({ shelf }) => shelf)
     .find(({ name }) => name === '英語の絵本');

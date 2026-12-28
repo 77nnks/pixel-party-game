@@ -18,6 +18,7 @@
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "test:bdd": "node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js",
+    "test:screens": "vite build && SCREENS=1 node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:bdd && npm run build"
   },
   "devDependencies": {
@@ -27,6 +28,7 @@
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
+    "playwright-core": "^1.63.0",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",

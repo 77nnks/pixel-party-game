@@ -16,11 +16,7 @@ import type {
   MatchState,
   Sibling,
 } from '../../src/domain/match/match-state.ts';
-import {
-  isAvailable,
-  pick,
-  pickAftermath,
-} from '../../src/domain/match/scenes.ts';
+import { isAvailable, pickAftermath } from '../../src/domain/match/scenes.ts';
 import { type MatchView, viewFor } from '../../src/domain/match/view.ts';
 import { seededRandom } from '../../src/domain/shared/seeded-random.ts';
 import {
@@ -149,8 +145,8 @@ Then(
 );
 
 Given(
-  '{string} と {string} が「自分の店を開く」を選べる',
-  function (this: GrowthWorld, _a: string, _b: string) {
+  /^"[^"]*" と "[^"]*" が「自分の店を開く」を選べる$/,
+  function (this: GrowthWorld) {
     this.option = openShop;
   },
 );
@@ -241,7 +237,7 @@ Then(
   },
 );
 When(
-  /^(進学の家族|部活動)の場面が届く$/,
+  /^(進学の家族|部活動)の場面 が届く$/,
   function (this: GrowthWorld, which: string) {
     const id = which === '部活動' ? 'club-15' : 'savings-18';
     this.scene =
@@ -349,15 +345,15 @@ Given(
   },
 );
 When(
-  '30 歳の節目で {string} が {string} の様子を見る',
-  function (this: GrowthWorld, viewer: string, _name: string) {
+  /^30 歳の節目で "([^"]*)" が "[^"]*" の様子を見る$/,
+  function (this: GrowthWorld, viewer: string) {
     this.view = viewFor(this.state, viewer);
     assert.equal(this.view.age, 30);
   },
 );
 Then(
-  '{string} には、店が人気であることが見える',
-  function (this: GrowthWorld, _viewer: string) {
+  /^"[^"]*" には、店が人気であることが見える$/,
+  function (this: GrowthWorld) {
     assert.ok(JSON.stringify(this.view.records).includes(POPULAR));
   },
 );
@@ -523,14 +519,14 @@ Given(
   },
 );
 When(
-  'どちらの対戦でも、同じ偶然で {string} に選ばせる',
-  function (this: GrowthWorld, _name: string) {
+  /^どちらの対戦でも、同じ偶然で "[^"]*" に選ばせる$/,
+  function (this: GrowthWorld) {
     const [name = ''] = this.picks;
     this.picks = ['自分の店を持つ', '家族を支え続ける'].map((goalId) =>
       thinkAs(quarrelView({ [name]: goalId }), 'competitive', 100).join(),
     );
   },
 );
-Then('{string} の選択は同じである', function (this: GrowthWorld, _: string) {
+Then(/^"[^"]*" の選択は同じである$/, function (this: GrowthWorld) {
   assert.equal(this.picks[0], this.picks[1]);
 });

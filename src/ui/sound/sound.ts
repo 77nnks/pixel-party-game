@@ -161,6 +161,9 @@ export function createSound(
       tune = next;
       restartMusic();
     },
+    close() {
+      clearInterval(timer);
+    },
   };
 }
 

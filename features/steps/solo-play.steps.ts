@@ -46,8 +46,8 @@ const othersDecided = ({ game }: SoloWorld) =>
 Before({ tags: '@solo' }, () => {
   mock.timers.enable({ apis: ['setTimeout'] });
 });
-After({ tags: '@solo' }, function (this: SoloWorld) {
-  this.game.stop();
+After({ tags: '@solo' }, function (this: Partial<SoloWorld>) {
+  this.game?.stop();
   mock.timers.reset();
 });
 

@@ -6,6 +6,7 @@ import {
   finishBeat,
   nextBeat,
   nothingSeen,
+  type Progress,
 } from '../../src/application/playback.ts';
 import {
   type Delivery,
@@ -20,6 +21,7 @@ import {
   readClientMessage,
   type RoomView,
 } from '../../src/application/room-protocol.ts';
+import type { LifeResult } from '../../src/application/results.ts';
 import {
   resumeSoloGame,
   startSoloGame,
@@ -27,13 +29,17 @@ import {
 import { type Avatar, initialAvatar } from '../../src/domain/avatar/index.ts';
 import { entrust } from '../../src/domain/computer/autopilot.ts';
 import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
+import type { Choice } from '../../src/domain/life-catalog/types.ts';
 import { reviewLives } from '../../src/domain/life-review/life-review.ts';
 import type { Action } from '../../src/domain/match/action.ts';
-import type { MatchState } from '../../src/domain/match/match-state.ts';
+import type {
+  LifeRecord,
+  MatchState,
+} from '../../src/domain/match/match-state.ts';
 import type { MatchView } from '../../src/domain/match/view.ts';
 import { HURRY } from '../../src/domain/room/time.ts';
 import { findScene } from '../../src/domain/match/scenes.ts';
-import type { Milestone } from '../../src/domain/shared/types.ts';
+import { type Milestone, MILESTONES } from '../../src/domain/shared/types.ts';
 
 const CODE = '123456';
 const NAMES = ['あき', 'はる', 'なつ', 'ふゆ'];
@@ -1018,13 +1024,33 @@ When('どちらの対戦も終わる', function (this: RoomWorld) {
 Then('どちらの対戦でも、幸せ点は同じである', function (this: RoomWorld) {
   const alone = startSoloGame({ avatar: initialAvatar, random: seeded(1) });
   alone.stop();
+  // 部屋とひとりの対戦では、人を見分ける値だけが違う。
+  const saved = alone.save();
+  const ids = saved.state.siblings.map(({ id }) => id);
+  const state = stateOf(this);
   const solo = resumeSoloGame(
-    { ...alone.save(), state: stateOf(this) },
+    {
+      ...saved,
+      state: {
+        ...state,
+        siblings: state.siblings.map((each, i) => ({ ...each, id: ids[i] })),
+      },
+    },
     seeded(1),
   );
-  assert.ok(solo);
-  assert.ok(solo.results()?.length);
-  assert.deepEqual(solo.results(), playOf(this, 'あき').results);
+  const scores = (results: readonly LifeResult[] | null | undefined) =>
+    results?.map(({ name, pillars, goal, total, rank }) => ({
+      name,
+      pillars,
+      goal,
+      total,
+      rank,
+    }));
+  assert.equal(solo?.results()?.length, 3);
+  assert.deepEqual(
+    scores(solo.results()),
+    scores(playOf(this, 'あき').results),
+  );
 });
 
 Given(
@@ -1047,3 +1073,175 @@ Then(
     );
   },
 );
+
+// ---- 012 みんなの結果 ----
+
+/** 18歳の進学の場面を、部屋の全員に届ける。 */
+const openSavings = (world: RoomWorld) => {
+  begin(world, NAMES.slice(0, 3));
+  playUntil(world, () => stateOf(world).phase.kind === 'choosing');
+  const everyone = stateOf(world).siblings.map(({ id }) => id);
+  replaceState(world, {
+    milestoneIndex: MILESTONES.indexOf(18),
+    support: 1,
+    records: [],
+    phase: {
+      kind: 'choosing',
+      scenes: Object.fromEntries(everyone.map((id) => [id, 'savings-18'])),
+      choices: {},
+    },
+  });
+};
+const chooseSavings = (
+  world: RoomWorld,
+  isWanted: Readonly<Record<string, (choice: Choice) => boolean>>,
+) => {
+  const { choices } = findScene(lifeCatalog, 'savings-18');
+  for (const name of NAMES.slice(0, 3)) {
+    const plain = (choice: Choice) => !choice.claim && !choice.yields;
+    const picked = choices.find(isWanted[name] ?? plain) ?? assert.fail();
+    perform(world, name, { kind: 'choose', choiceId: picked.id });
+  }
+};
+/** その人の画面に出る結果を、順に集める。 */
+const resultsSeenBy = (world: RoomWorld, name: string) => {
+  const view = viewOf(world, name);
+  const results: (readonly LifeRecord[])[] = [];
+  let progress: Progress = { ...nothingSeen, age: 18 };
+  for (;;) {
+    const beat = nextBeat(view, progress, lifeCatalog);
+    if (beat.kind === 'now' || beat.kind === 'years') return results;
+    if (beat.kind === 'result') {
+      results.push(beat.records.flatMap((i) => view.records[i] ?? []));
+    }
+    progress = finishBeat(progress, beat, view);
+  }
+};
+const ownersOf = (
+  world: RoomWorld,
+  results: readonly (readonly LifeRecord[])[],
+) =>
+  results.map(
+    ([record]) =>
+      Object.keys(world.ids).find(
+        (name) => world.ids[name] === record?.sibling,
+      ) ?? '',
+  );
+
+When('3 人が家族の場面を選び終える', function (this: RoomWorld) {
+  openSavings(this);
+  chooseSavings(this, {});
+});
+/** 賭けるかを決める間も、結果は順に見える。 */
+const acceptEveryone = (world: RoomWorld) =>
+  playUntil(world, () => stateOf(world).phase.kind !== 'gambling');
+Then('3 人の結果が、1 人ずつ大きく見える', function (this: RoomWorld) {
+  acceptEveryone(this);
+  const owners = ownersOf(this, resultsSeenBy(this, 'あき'));
+  assert.deepEqual([...owners].sort(), NAMES.slice(0, 3).sort());
+});
+Then('どの人の画面でも順番は同じである', function (this: RoomWorld) {
+  const [first, ...rest] = NAMES.slice(0, 3).map((name) =>
+    ownersOf(this, resultsSeenBy(this, name)),
+  );
+  for (const order of rest) assert.deepEqual(order, first);
+});
+
+Given('{string} の結果が見えている', function (this: RoomWorld, name: string) {
+  openSavings(this);
+  chooseSavings(this, {});
+  acceptEveryone(this);
+  assert.ok(ownersOf(this, resultsSeenBy(this, name)).includes(name));
+});
+When(
+  '{int} 秒たつ前に、全員が「次へ」を押す',
+  function (this: RoomWorld, seconds: number) {
+    const view = viewOf(this, 'あき');
+    const result: Beat = { kind: 'result', records: [0] };
+    assert.deepEqual(pacingOf(result, view, Object.values(this.ids)), {
+      lead: 'everyone',
+      after: seconds * SECOND,
+    });
+    const talk = '18:result:0';
+    for (const name of NAMES.slice(0, 3)) {
+      send(this, name, { type: 'pace', pace: { talk, line: 0 } });
+    }
+  },
+);
+Then('すぐに次の人の結果が見える', function (this: RoomWorld) {
+  // 全員が押したことが、全員に伝わる。
+  assert.equal(
+    this.sent.filter(({ message }) => message.type === 'pace').length,
+    3,
+  );
+});
+
+Given(
+  '{string} がゆずり、{string} が貯金を使って進学した',
+  function (this: RoomWorld, giver: string, receiver: string) {
+    openSavings(this);
+    chooseSavings(this, {
+      [giver]: ({ yields }) => yields === true,
+      [receiver]: ({ claim }) => claim !== undefined,
+    });
+  },
+);
+When('18 歳のみんなの結果が始まる', function (this: RoomWorld) {
+  acceptEveryone(this);
+});
+Then(
+  '{string} の結果の次に {string} の結果が見える',
+  function (this: RoomWorld, giver: string, receiver: string) {
+    for (const name of NAMES.slice(0, 3)) {
+      const owners = ownersOf(this, resultsSeenBy(this, name));
+      assert.equal(owners.indexOf(receiver), owners.indexOf(giver) + 1);
+    }
+  },
+);
+Then(
+  '{string} の結果には、{string} にゆずったことが見える',
+  function (this: RoomWorld, giver: string, receiver: string) {
+    const seen = resultsSeenBy(this, receiver)
+      .flat()
+      .filter(({ sibling }) => sibling === this.ids[giver]);
+    const yielded = seen.find(({ type }) => type === 'yielded');
+    assert.ok(yielded?.type === 'yielded');
+    assert.deepEqual(yielded.to, [idOf(this, receiver)]);
+  },
+);
+
+// ---- 009 決着を見ている人 ----
+
+Given(
+  '{string} は決着に参加していない',
+  function (this: RoomWorld, watcher: string) {
+    openSavings(this);
+    const claims = ({ claim }: Choice) => claim !== undefined;
+    const rivals = NAMES.slice(0, 3).filter((name) => name !== watcher);
+    chooseSavings(
+      this,
+      Object.fromEntries(rivals.map((name) => [name, claims])),
+    );
+    for (const name of rivals) {
+      perform(this, name, { kind: 'reconsider', answer: 'compete' });
+    }
+    assert.equal(stateOf(this).phase.kind, 'showdown');
+    assert.equal(viewOf(this, watcher).task.kind, 'wait');
+    this.before = JSON.stringify(stateOf(this));
+  },
+);
+When(
+  '{string} が決着の間に拍手を送る',
+  function (this: RoomWorld, watcher: string) {
+    send(this, watcher, { type: 'react', reaction: '拍手' });
+  },
+);
+Then('拍手が、ほかの全員に見える', function (this: RoomWorld) {
+  const reactions = this.sent.filter(
+    ({ message }) => message.type === 'reacted',
+  );
+  assert.equal(reactions.length, 3);
+});
+Then('順位は変わらない', function (this: RoomWorld) {
+  assert.equal(JSON.stringify(stateOf(this)), this.before);
+});

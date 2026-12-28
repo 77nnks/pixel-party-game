@@ -37,7 +37,6 @@ import {
 } from '../../domain/avatar/index.ts';
 import { lifeCatalog } from '../../domain/life-catalog/catalog.ts';
 import {
-  type Choice,
   LIFE_PILLARS,
   type LifeLength,
   type LifePillar,
