@@ -1,0 +1,134 @@
+import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
+import { askableSiblings, owes } from './help.ts';
+import { helpsLeft } from './match.ts';
+import {
+  type LifeRecord,
+  type MatchState,
+  type Phase,
+  RuleViolation,
+  type Sibling,
+} from './match-state.ts';
+
+/** 今、その人がすること。 */
+export type Task =
+  | { readonly kind: 'chooseGoal' }
+  | { readonly kind: 'chooseScene'; readonly sceneId: string }
+  | { readonly kind: 'reconsider' }
+  | { readonly kind: 'showdown' }
+  | {
+      readonly kind: 'askForHelp';
+      readonly trouble: string;
+      readonly candidates: readonly {
+        readonly id: SiblingId;
+        readonly owesMe: boolean;
+      }[];
+    }
+  | {
+      readonly kind: 'answerRequests';
+      readonly requests: readonly {
+        readonly from: SiblingId;
+        readonly trouble: string;
+        readonly iOwe: boolean;
+        readonly canHelp: boolean;
+      }[];
+    }
+  | { readonly kind: 'wait' }
+  | { readonly kind: 'finished' };
+
+export interface OtherSibling {
+  readonly id: SiblingId;
+  readonly name: string;
+  /** 今することを終えたか。何を選んだかは含めない。 */
+  readonly decided: boolean;
+  /** 対戦が終わってからだけ入る。 */
+  readonly goalId?: string;
+}
+
+/** 1人の遊ぶ人に渡してよいことだけを集めたもの。画面もコンピューターもこれを使う。 */
+export interface MatchView {
+  readonly familyId: string;
+  readonly age: Milestone;
+  readonly support: number;
+  readonly me: Sibling & { readonly decided: boolean };
+  readonly others: readonly OtherSibling[];
+  readonly records: readonly LifeRecord[];
+  readonly task: Task;
+}
+
+const pendingTask = (state: MatchState, me: Sibling): Task => {
+  const { phase } = state;
+  const wait: Task = { kind: 'wait' };
+  switch (phase.kind) {
+    case 'choosingGoals':
+      return me.goalId ? wait : { kind: 'chooseGoal' };
+    case 'choosing':
+      return me.id in phase.choices
+        ? wait
+        : { kind: 'chooseScene', sceneId: phase.scenes[me.id] ?? '' };
+    case 'reconsidering':
+      return phase.claimants.includes(me.id) && !(me.id in phase.answers)
+        ? { kind: 'reconsider' }
+        : wait;
+    case 'showdown':
+      return phase.contenders.includes(me.id) ? { kind: 'showdown' } : wait;
+    case 'askingHelp': {
+      const trouble = phase.troubles[me.id];
+      if (!trouble || me.id in phase.asked) return wait;
+      const candidates = askableSiblings(
+        me.id,
+        state.siblings,
+        Object.keys(phase.troubles),
+        state.gratitudes,
+      ).map((id) => ({ id, owesMe: owes(state.gratitudes, id, me.id) }));
+      return { kind: 'askForHelp', trouble: trouble.text, candidates };
+    }
+    case 'answeringHelp': {
+      const requests = requestsTo(phase, me.id).map(({ from }) => ({
+        from,
+        trouble: phase.troubles[from]?.text ?? '',
+        iOwe: owes(state.gratitudes, me.id, from),
+        canHelp: helpsLeft(state, me.id) > 0,
+      }));
+      return requests.length > 0 ? { kind: 'answerRequests', requests } : wait;
+    }
+    case 'finished':
+      return { kind: 'finished' };
+  }
+};
+
+const requestsTo = (
+  phase: Extract<Phase, { kind: 'answeringHelp' }>,
+  id: SiblingId,
+) => phase.requests.filter(({ to, answer }) => to === id && !answer);
+
+/** 断るしかなかったことは、断った本人の記録だけに残す。 */
+const hideReason = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
+  if (record.type !== 'refused' || record.sibling === viewer) return record;
+  const { milestone, sibling, type, to, owed } = record;
+  return { milestone, sibling, type, to, owed };
+};
+
+export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
+  const me = state.siblings.find(({ id }) => id === viewer);
+  if (!me) throw new RuleViolation(`きょうだいがいません: ${viewer}`);
+  const finished = state.phase.kind === 'finished';
+  const decided = (sibling: Sibling) =>
+    pendingTask(state, sibling).kind === 'wait';
+
+  return {
+    familyId: state.familyId,
+    age: MILESTONES[state.milestoneIndex] ?? 65,
+    support: state.support,
+    me: { ...me, decided: decided(me) },
+    others: state.siblings
+      .filter((sibling) => sibling !== me)
+      .map((sibling) => ({
+        id: sibling.id,
+        name: sibling.name,
+        decided: decided(sibling),
+        ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
+      })),
+    records: state.records.map((record) => hideReason(record, viewer)),
+    task: pendingTask(state, me),
+  };
+}

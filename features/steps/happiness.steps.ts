@@ -82,7 +82,7 @@ Given(
   },
 );
 
-When('結果発表に進む', function (this: HappinessWorld) {
+When('目標の点を計算する', function (this: HappinessWorld) {
   this.points = scoreLife(NO_PILLARS, this.progress).goal;
 });
 
