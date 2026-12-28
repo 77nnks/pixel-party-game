@@ -139,6 +139,7 @@ export function mountAvatarMaker(
     update();
   });
   button(footer, 'この分身で生まれる', () => {
+    options.save(editor.current);
     pose = '喜ぶ';
     markPose();
     preview.show(editor.current, age, pose);

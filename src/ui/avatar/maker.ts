@@ -12,8 +12,12 @@ export function choices<K extends Part>(
   key: K,
   taken: TakenColors,
 ) {
+  const base =
+    key === 'eye' || key === 'face'
+      ? { ...current, item: 'なし' as const }
+      : current;
   return parts[key].map((value) => {
-    const avatar: Avatar = { ...current, [key]: value };
+    const avatar: Avatar = { ...base, [key]: value };
     const owner = key === 'own' ? taken[avatar.own] : undefined;
     return {
       value: value as Avatar[K],
