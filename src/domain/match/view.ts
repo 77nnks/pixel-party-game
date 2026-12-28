@@ -219,11 +219,19 @@ const requestsTo = (
   id: SiblingId,
 ) => phase.requests.filter(({ to, answer }) => to === id && !answer);
 
-/** 断るしかなかったことは、断った本人の記録だけに残す。 */
-const hideReason = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
-  if (record.type !== 'refused' || record.sibling === viewer) return record;
-  const { milestone, sibling, type, to, owed } = record;
-  return { milestone, sibling, type, to, owed };
+/** 断るしかなかったことと、柱や得意の変化は、本人の記録だけに残す。 */
+const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
+  if (record.sibling === viewer) return record;
+  if (record.type === 'refused') {
+    const { milestone, sibling, type, to, owed } = record;
+    return { milestone, sibling, type, to, owed };
+  }
+  if (record.type === 'chose') {
+    const shown = { ...record };
+    delete shown.changes;
+    return shown;
+  }
+  return record;
 };
 
 export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
@@ -248,7 +256,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
         ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
       })),
     order: state.siblings.map(({ id }) => id),
-    records: state.records.map((record) => hideReason(record, viewer)),
+    records: state.records.map((record) => hidePrivate(record, viewer)),
     revealed: revealedChoices(state),
     turn: turnOf(state),
     gambler:

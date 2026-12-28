@@ -1,10 +1,8 @@
 import {
   LIFE_PILLARS,
-  type LifeCatalog,
   type LifePillar,
   type Skill,
 } from '../domain/life-catalog/types.ts';
-import { findScene } from '../domain/match/scenes.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
 import { SKILL_NAMES } from './choice-note.ts';
@@ -38,26 +36,14 @@ export const describeChanges = (
       },
     ];
   }),
-  ...[...new Set(grows)].map((skill): LifeChange => ({
+  ...grows.map((skill): LifeChange => ({
     text: `${SKILL_NAMES[skill]}が育った`,
     direction: 'up',
   })),
 ];
 
 /** 自分の結果で変わったこと。ほかの人の分は、結果発表まで見せない。仕様021、007。 */
-export function changesOf(
-  record: LifeRecord,
-  me: SiblingId,
-  catalog: LifeCatalog,
-): LifeChange[] {
-  if (record.type !== 'chose' || record.sibling !== me) return [];
-  const choice = findScene(catalog, record.sceneId).choices.find(
-    ({ id }) => id === record.choiceId,
-  );
-  const path =
-    record.support === 'missed' ? (choice?.claim?.otherwise ?? choice) : choice;
-  const aftermath = path?.aftermaths.find(({ text }) => text === record.text);
-  return path && aftermath
-    ? describeChanges(aftermath.pillars, path.grows)
+export const changesOf = (record: LifeRecord, me: SiblingId): LifeChange[] =>
+  record.type === 'chose' && record.sibling === me && record.changes
+    ? describeChanges(record.changes.pillars, record.changes.skills)
     : [];
-}

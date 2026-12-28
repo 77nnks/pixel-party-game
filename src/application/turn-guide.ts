@@ -14,6 +14,8 @@ export interface TurnGuide {
   readonly isMyMove: boolean;
   /** 1人の番であること。始まりを大きく見せる。 */
   readonly isTurn: boolean;
+  /** 番の場面。同じ人の番が続いても、別の番だとわかる。 */
+  readonly sceneId: string | null;
 }
 
 export function turnGuideOf(
@@ -33,19 +35,25 @@ export function turnGuideOf(
     action,
     isMyMove: false,
     isTurn: false,
+    sceneId: null,
   });
-  const turnOf = (who: SiblingId, action = ''): TurnGuide => ({
+  const turnOf = (
+    who: SiblingId,
+    action = '',
+    sceneId: string | null = null,
+  ): TurnGuide => ({
     who,
     title: `${nameOf(who)}の番`,
     action,
     isMyMove: false,
     isTurn: true,
+    sceneId,
   });
   /** 1人ずつの場面では番、家族の場面では1人分の結果。 */
   const partOf = (who: SiblingId, sceneId: string): TurnGuide =>
     findScene(catalog, sceneId).family
       ? { ...turnOf(who), title: `${nameOf(who)}の結果`, isTurn: false }
-      : turnOf(who, '結果');
+      : turnOf(who, '結果', sceneId);
 
   switch (beat.kind) {
     case 'years':
@@ -56,6 +64,7 @@ export function turnGuideOf(
         : turnOf(
             beat.owner,
             beat.owner === me.id ? 'あなたの出来事です' : '見守っています',
+            beat.sceneId,
           );
     case 'reveal':
       return everyone('みんなの答え');
@@ -97,6 +106,7 @@ export function turnGuideOf(
     action,
     isMyMove: true,
     isTurn: false,
+    sceneId: null,
   });
 
   if (contest) {
@@ -117,7 +127,7 @@ export function turnGuideOf(
     case 'chooseScene':
       return turn
         ? {
-            ...turnOf(me.id, 'どうするか選んでください'),
+            ...turnOf(me.id, 'どうするか選んでください', turn.sceneId),
             isMyMove: true,
           }
         : {
@@ -161,7 +171,7 @@ export function turnGuideOf(
         };
       }
       return turn
-        ? turnOf(turn.sibling, '考えています')
+        ? turnOf(turn.sibling, '考えています', turn.sceneId)
         : everyone('みんなで選ぶ', waitFor(waiting));
     case 'playMinigame':
     case 'finished':

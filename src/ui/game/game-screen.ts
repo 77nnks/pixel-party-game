@@ -694,7 +694,7 @@ export function mountGame(root: HTMLElement): void {
     view: MatchView,
     now: TurnGuide,
   ) => {
-    const { who, title, action, isMyMove, isTurn } = now;
+    const { who, title, action, isMyMove, isTurn, sceneId } = now;
     const own = who ? ownColors[avatarOf(who).own] : '';
     const goal = lifeCatalog.goals.find(({ id }) => id === view.me.goalId);
     guide.className = isMyMove ? 'guide-bar mine' : 'guide-bar';
@@ -707,7 +707,7 @@ export function mountGame(root: HTMLElement): void {
         : []),
     );
     stage.point(who, own);
-    const key = isTurn && who ? `${progress.age}:${who}` : '';
+    const key = isTurn && who ? `${progress.age}:${who}:${sceneId ?? ''}` : '';
     if (!key || key === turnKey) return;
     turnKey = key;
     // 前の番の合図が残っていても、始めから見せ直す。
@@ -1604,7 +1604,7 @@ export function mountGame(root: HTMLElement): void {
 
   /** 自分の結果で、何が変わったか。 */
   const changeList = (view: MatchView, record: LifeRecord | undefined) => {
-    const changes = record ? changesOf(record, view.me.id, lifeCatalog) : [];
+    const changes = record ? changesOf(record, view.me.id) : [];
     return (
       changes.length > 0 &&
       el(

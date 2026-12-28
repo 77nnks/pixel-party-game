@@ -193,6 +193,12 @@ describe('家の力', () => {
     const gained = (id: string) =>
       find(state, id).pillars.siblings - find(before, id).pillars.siblings;
     expect(['あき', 'はる', 'なつ'].map(gained)).toEqual([1, 1, 0]);
+    const recorded = state.records.flatMap((record) =>
+      record.type === 'chose' && record.milestone === 18
+        ? [record.changes?.pillars.siblings ?? 0]
+        : [],
+    );
+    expect(recorded).toEqual([1, 1, 0]);
   });
 
   it('残っていなければ望めない', () => {

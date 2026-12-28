@@ -14,29 +14,34 @@ import {
   type TurnGuide,
   turnGuideOf,
 } from '../../src/application/turn-guide.ts';
-import type { LifeCatalog } from '../../src/domain/life-catalog/types.ts';
+import type {
+  Choice,
+  LifePillars,
+} from '../../src/domain/life-catalog/types.ts';
 import { choose } from '../../src/domain/match/match.ts';
 import type {
-  LifeRecord,
   MatchContext,
   MatchState,
 } from '../../src/domain/match/match-state.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
 import {
+  acceptAll,
   advanceTo,
   begin,
   catalogOf,
   choice,
   contextOf,
   familyScene,
+  fullScenes,
+  withPillars,
 } from '../../tests/match-fixture.ts';
 
 interface GuideWorld extends World {
   match: MatchState;
   setup: MatchContext;
   guide: TurnGuide;
-  record: LifeRecord;
-  catalog: LifeCatalog;
+  owner: string;
+  turns: TurnGuide[];
   results: LifeResult[];
   steps: CeremonyRow[][];
 }
@@ -124,8 +129,52 @@ Then('ほかの人の帯には、番の人の名前が見える', function (this
   }
 });
 
+Given(
+  '2人の「ふつう」の対戦で、同じ人の番が続けて来る',
+  function (this: GuideWorld) {
+    this.setup = contextOf();
+    this.match = advanceTo(begin(2, this.setup, 'normal'), 15, this.setup);
+    this.turns = [];
+    for (let i = 0; i < 3; i += 1) {
+      const { turn } = viewFor(this.match, 'あき');
+      assert.ok(turn);
+      this.turns.push(guideFor(this, 'あき'));
+      this.match = acceptAll(
+        choose(this.match, turn.sibling, 'はい', this.setup),
+        this.setup,
+      );
+    }
+    assert.equal(this.turns[1]?.who, this.turns[2]?.who);
+  },
+);
+Then('2つ目の番も、新しい番だとわかる', function (this: GuideWorld) {
+  const [, first, second] = this.turns;
+  assert.ok(first?.sceneId && second?.sceneId);
+  assert.notEqual(first.sceneId, second.sceneId);
+});
+
 // ---- 自分に起きたこと ----
 
+/** 5歳の家族の場面で、全員が同じ道を選んで結果が出た対戦。 */
+const afterResult = (
+  id: string,
+  pillars: Partial<LifePillars>,
+  more: Partial<Choice> = {},
+  before: Partial<LifePillars> = {},
+) => {
+  const option = choice('働く', {
+    aftermaths: [{ tone: 'good', text: '店が大きくなった', pillars }],
+    ...more,
+  });
+  const context = contextOf(
+    catalogOf([familyScene(5, [option]), ...fullScenes]),
+  );
+  let match = withPillars(advanceTo(begin(3, context), 5, context), id, before);
+  for (const sibling of match.siblings) {
+    match = choose(match, sibling.id, option.id, context);
+  }
+  return match;
+};
 Given(
   '{string} が、仕事が {int} 上がり、お金が {int} 下がり、{string} が育つ結果になった',
   function (
@@ -136,31 +185,35 @@ Given(
     skill: string,
   ) {
     assert.equal(skill, '学び');
-    const text = '店が大きくなった';
-    const option = choice('働く', {
-      grows: ['study'],
-      aftermaths: [
-        { tone: 'soso', text: '変わらない', pillars: {} },
-        { tone: 'good', text, pillars: { work, money: -money } },
-      ],
-    });
-    const scene = familyScene(18, [option]);
-    this.catalog = catalogOf([scene]);
-    this.record = {
-      type: 'chose',
-      sibling: id,
-      milestone: 18,
-      sceneId: scene.id,
-      choiceId: option.id,
-      path: option.label,
-      tone: 'good',
-      text,
-      support: 'none',
-    };
+    this.owner = id;
+    this.match = afterResult(id, { work, money: -money }, { grows: ['study'] });
   },
 );
-const seenBy = ({ record, catalog }: GuideWorld, id: string): LifeChange[] =>
-  changesOf(record, id, catalog);
+Given(
+  '{string} が、仕事が {int} のときに、仕事が {int} 上がる結果になった',
+  function (this: GuideWorld, id: string, before: number, work: number) {
+    this.owner = id;
+    this.match = afterResult(id, { work }, {}, { work: before });
+  },
+);
+/** `id` の端末に届く記録から、`owner` の結果の変化を読む。 */
+const seenBy = ({ match, owner }: GuideWorld, id: string): LifeChange[] => {
+  const record = viewFor(match, id).records.find(
+    ({ type, sibling }) => type === 'chose' && sibling === owner,
+  );
+  assert.ok(record?.type === 'chose');
+  assert.equal(record.changes !== undefined, id === owner);
+  return changesOf(record, id);
+};
+Then(
+  '{string} には {string} だけが見える',
+  function (this: GuideWorld, id: string, change: string) {
+    assert.deepEqual(
+      seenBy(this, id).map(({ text }) => text),
+      [change],
+    );
+  },
+);
 Then(
   '{string} には {string} と {string} と {string} が見える',
   function (this: GuideWorld, id: string, a: string, b: string, c: string) {
