@@ -150,6 +150,8 @@ const SUSPENSE_TIME = 1600;
 const RECORD_TIME = 1500;
 /** 友達が待っているときに、ミニゲームを自動で始めるまでの時間（仮）。 */
 const START_TIME = 20_000;
+/** 動きを減らす設定の人が、年月の移り変わりを読む時間。 */
+const CALM_TIME = 4000;
 const REACTION_TIME = 2600;
 const REACTION_WORDS: Readonly<Record<Reaction, string>> = {
   笑う: 'あははっ',
@@ -1286,6 +1288,7 @@ export function mountGame(root: HTMLElement): void {
     go.focus();
     if (calm) {
       paint(beat.to, 'spring');
+      if (game?.friends) later(done, CALM_TIME);
       return;
     }
     paint(beat.from, 'spring');
