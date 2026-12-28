@@ -44,3 +44,17 @@ it('描画が遅れても終了時刻以降の回答は数えない', () => {
   expect(game.update(19100, 0).score).toBe(1);
   expect(play(18).update(20000).score).toBe(0);
 });
+
+it('結婚式は目標時刻を中心に3人の笑顔が重なる', () => {
+  const game = play(30);
+  game.update(100, 'start');
+  expect(game.update(5100).smiles).toEqual([true, true, true]);
+  expect(game.update(5300).smiles).toEqual([true, false, true]);
+});
+
+it('健康診断は目標の75を中心に表示を丸める', () => {
+  const game = play(45);
+  game.update(100, 'start');
+  expect(game.update(7560).reading).toBe(75);
+  expect(game.update(7640).reading).toBe(75);
+});

@@ -64,9 +64,25 @@ export function round(topic: Topic, random: Random, now: number) {
               : 'answer';
     const remaining =
       (phase === 'intro' ? 0 : phase === 'study' ? study : limit) - elapsed;
-    return { phase, elapsed, remaining, index: answers.length, score } as const;
+    const smiles =
+      age === 30 && phase === 'stop'
+        ? [2300, 120, 1400].map((width) => Math.abs(elapsed - target) < width)
+        : [];
+    const reading = Math.round(elapsed / 100);
+    return {
+      phase,
+      elapsed,
+      remaining,
+      index: answers.length,
+      score,
+      smiles,
+      reading,
+    } as const;
   }
-  return { choices, question, target, update };
+  // 顔は提示順と出題順を変え、絵と名前には同じ並びを使う。
+  const displayOrder =
+    faces && random() < 0.5 ? [1, 2, 0] : faces ? [2, 0, 1] : [0, 1, 2];
+  return { choices, question, target, displayOrder, update };
 }
 export type Round = ReturnType<typeof round>;
 export type Frame = ReturnType<Round['update']>;
