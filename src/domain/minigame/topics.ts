@@ -4,7 +4,7 @@ export interface Topic {
   readonly milestone: Milestone;
   readonly name: string;
   readonly description: string;
-  readonly kind: 'stop' | 'memory';
+  readonly kind: 'stop' | 'memory' | 'find';
 }
 
 export const TOPICS: readonly Topic[] = [
@@ -15,10 +15,22 @@ export const TOPICS: readonly Topic[] = [
     kind: 'memory',
   },
   {
+    milestone: 5,
+    name: 'かくれんぼ',
+    description: '隠れているきょうだいを見つける',
+    kind: 'find',
+  },
+  {
     milestone: 10,
     name: '運動会',
     description: 'ゴールの瞬間に写真を撮る',
     kind: 'stop',
+  },
+  {
+    milestone: 10,
+    name: '虫とり',
+    description: '草むらから目当ての虫を見つける',
+    kind: 'find',
   },
   {
     milestone: 15,
@@ -27,10 +39,22 @@ export const TOPICS: readonly Topic[] = [
     kind: 'stop',
   },
   {
+    milestone: 15,
+    name: '一夜漬け',
+    description: 'ノートを覚えて答える',
+    kind: 'memory',
+  },
+  {
     milestone: 18,
     name: '受験',
     description: '並んだ記号を覚えて答える',
     kind: 'memory',
+  },
+  {
+    milestone: 18,
+    name: '文化祭',
+    description: '焼きそばをちょうどよく焼く',
+    kind: 'stop',
   },
   {
     milestone: 22,
@@ -39,10 +63,22 @@ export const TOPICS: readonly Topic[] = [
     kind: 'memory',
   },
   {
+    milestone: 22,
+    name: '満員電車',
+    description: '降りる駅でぴったりドアの前に立つ',
+    kind: 'stop',
+  },
+  {
     milestone: 30,
     name: '結婚式',
     description: '全員が笑った瞬間に写真を撮る',
     kind: 'stop',
+  },
+  {
+    milestone: 30,
+    name: '引っ越し',
+    description: '箱の山から探し物を見つける',
+    kind: 'find',
   },
   {
     milestone: 45,
@@ -51,10 +87,22 @@ export const TOPICS: readonly Topic[] = [
     kind: 'stop',
   },
   {
+    milestone: 45,
+    name: '大掃除',
+    description: '散らかった部屋から大事な物を見つける',
+    kind: 'find',
+  },
+  {
     milestone: 65,
     name: '同窓会',
     description: '昔の写真を見て、だれだったかを思い出す',
     kind: 'memory',
+  },
+  {
+    milestone: 65,
+    name: '孫と花火',
+    description: '一番きれいに開く瞬間に押す',
+    kind: 'stop',
   },
 ];
 
