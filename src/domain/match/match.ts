@@ -1,4 +1,6 @@
 import {
+  type Character,
+  type LifeCatalog,
   type LifeGoal,
   type LifeLength,
   type LifePillars,
@@ -20,6 +22,17 @@ import {
   type Ranking,
   type SiblingId,
 } from '../shared/types.ts';
+import {
+  answerConfessions,
+  type Bond,
+  compatibility,
+  encounter,
+  LOVE_REWARDS,
+  type LoveChoice,
+  loveOptions,
+  prospectOf,
+  ROMANCE,
+} from '../romance/bond.ts';
 import { centralPillar, GAMBLES, TURN, turn } from './gamble.ts';
 import { changePillar } from './happiness.ts';
 import { askableSiblings, recoverByOutsider, settleRequest } from './help.ts';
@@ -27,6 +40,7 @@ import {
   type Answer,
   type GambleChance,
   type Gratitude,
+  type LifeRecord,
   type MatchContext,
   type MatchState,
   type Occasion,
@@ -50,7 +64,7 @@ import {
 const SCENES_PER_MILESTONE = { short: 1, normal: 2, long: 4 } as const;
 /** 家族の行事がある節目（仮）。回数は仕様009。 */
 const FAMILY_EVENTS: Readonly<Record<LifeLength, readonly Milestone[]>> = {
-  short: [10, 30],
+  short: [10, 65],
   normal: [10, 30, 65],
   long: [5, 10, 30, 65],
 };
@@ -127,6 +141,8 @@ export function startMatch(
       pillars: STARTING_PILLARS,
       memories: [],
       gamblesLeft: GAMBLES,
+      bond: null,
+      pastLoves: [],
     })),
     milestoneIndex: 0,
     round: 0,
@@ -244,10 +260,272 @@ function proceed(state: MatchState, context: MatchContext): MatchState {
   const round = state.round + 1;
   return round < SCENES_PER_MILESTONE[state.lifeLength]
     ? deal({ ...state, round }, context)
-    : FAMILY_EVENTS[state.lifeLength].includes(milestoneOf(state))
-      ? holdFamilyEvent(state, context)
-      : enterMilestone(state, state.milestoneIndex + 1, context);
+    : ROMANCE.includes(milestoneOf(state))
+      ? startRomance(state, context)
+      : endMilestone(state, context);
 }
+
+const endMilestone = (state: MatchState, context: MatchContext): MatchState =>
+  FAMILY_EVENTS[state.lifeLength].includes(milestoneOf(state))
+    ? holdFamilyEvent(state, context)
+    : enterMilestone(state, state.milestoneIndex + 1, context);
+
+/** 縁のない人に、だれかの恋人ではない人との出会いを届ける。 */
+const meet = (state: MatchState, context: MatchContext): MatchState =>
+  state.siblings.reduce((next, { id }) => {
+    const sibling = siblingOf(next, id);
+    if (sibling.bond) return next;
+    const taken = next.siblings.flatMap(({ bond }) =>
+      bond && bond.stage !== 'met' ? [bond.character] : [],
+    );
+    const last = next.records.findLast(
+      (each) => each.type === 'chose' && each.sibling === id,
+    );
+    const latest =
+      last?.type === 'chose'
+        ? findChoice(findScene(context.catalog, last.sceneId), last.choiceId)
+            .grows
+        : [];
+    const bond = encounter(
+      context.catalog,
+      sibling,
+      latest,
+      taken,
+      context.random,
+    );
+    return changeSibling(next, id, (lived) => ({ ...lived, bond }));
+  }, state);
+
+const startRomance = (state: MatchState, context: MatchContext): MatchState => {
+  const next = meet(state, context);
+  // 出会える人が残っていない人は、選ぶことがない。
+  return next.siblings.every(({ bond }) => !bond)
+    ? endMilestone(next, context)
+    : { ...next, phase: { kind: 'romance', choices: {} } };
+};
+
+const lovers = ({ siblings }: MatchState) =>
+  siblings.filter(({ bond }) => bond).map(({ id }) => id);
+
+/** 応援できる、告白する人。 */
+export const confessorsFor = (
+  choices: Readonly<Record<SiblingId, LoveChoice>>,
+  id: SiblingId,
+): SiblingId[] =>
+  Object.keys(choices).filter(
+    (other) => other !== id && choices[other] === 'confess',
+  );
+
+/** 恋の場面で、することを選ぶ。全員が選ぶまで、だれにも見せない。 */
+export function love(
+  state: MatchState,
+  id: SiblingId,
+  choice: LoveChoice,
+  context: MatchContext,
+): MatchState {
+  const phase = phaseOf(state, 'romance');
+  const { bond } = siblingOf(state, id);
+  once(phase.choices, id);
+  if (!bond || !loveOptions(bond, milestoneOf(state)).includes(choice)) {
+    throw new RuleViolation('今は選べません');
+  }
+  const choices = { ...phase.choices, [id]: choice };
+  if (lovers(state).some((other) => !Object.hasOwn(choices, other))) {
+    return { ...state, phase: { ...phase, choices } };
+  }
+  return Object.values(choices).includes('confess')
+    ? { ...state, phase: { kind: 'cheeringLove', choices, cheers: {} } }
+    : resolveLove(state, choices, {}, context);
+}
+
+/** 告白する人を応援するか、見守る（null）かを決める。 */
+export function cheerLove(
+  state: MatchState,
+  id: SiblingId,
+  target: SiblingId | null,
+  context: MatchContext,
+): MatchState {
+  const phase = phaseOf(state, 'cheeringLove');
+  siblingOf(state, id);
+  once(phase.cheers, id);
+  const canCheer = (other: SiblingId) => confessorsFor(phase.choices, other);
+  if (target !== null && !canCheer(id).includes(target)) {
+    throw new RuleViolation('応援する相手がいません');
+  }
+  const cheers = { ...phase.cheers, [id]: target };
+  const waiting = state.siblings.some(
+    (other) =>
+      canCheer(other.id).length > 0 && !Object.hasOwn(cheers, other.id),
+  );
+  return waiting
+    ? { ...state, phase: { ...phase, cheers } }
+    : resolveLove(state, phase.choices, cheers, context);
+}
+
+/** 告白の見込み。応援が付くと上がる。 */
+export const loveProspect = (
+  { id, bond }: Pick<Sibling, 'id' | 'bond'>,
+  records: readonly LifeRecord[],
+  { characters }: Pick<LifeCatalog, 'characters'>,
+  cheers = 0,
+): number => {
+  const character = characters.find((each) => each.id === bond?.character);
+  if (!bond || !character) return 0;
+  const choices = records.flatMap((each) =>
+    each.type === 'chose' && each.sibling === id ? [each] : [],
+  );
+  return prospectOf(compatibility(character, choices), bond.closeness, cheers);
+};
+
+function resolveLove(
+  state: MatchState,
+  choices: Readonly<Record<SiblingId, LoveChoice>>,
+  cheers: Readonly<Record<SiblingId, SiblingId | null>>,
+  context: MatchContext,
+): MatchState {
+  const cheeredBy = (id: SiblingId) =>
+    Object.keys(cheers).filter((other) => cheers[other] === id);
+  const characterOf = (id: SiblingId) =>
+    context.catalog.characters.find(
+      (each) => each.id === siblingOf(state, id).bond?.character,
+    );
+  const confessors = Object.keys(choices).filter(
+    (id) => choices[id] === 'confess',
+  );
+  const chosenOnes = [
+    ...new Set(confessors.map((id) => characterOf(id)?.id)),
+  ].map((character) =>
+    answerConfessions(
+      confessors
+        .filter((id) => characterOf(id)?.id === character)
+        .map((id) => ({
+          sibling: id,
+          prospect: loveProspect(
+            siblingOf(state, id),
+            state.records,
+            context.catalog,
+            cheeredBy(id).length,
+          ),
+        })),
+      context.random,
+    ),
+  );
+
+  let next = state;
+  for (const { id, bond } of state.siblings) {
+    const choice = choices[id];
+    const character = characterOf(id);
+    if (!choice || !bond || !character) continue;
+    const refused = choice === 'confess' && !chosenOnes.includes(id);
+    const supporters = cheeredBy(id);
+    next = changeSibling(next, id, (sibling) => ({
+      ...sibling,
+      bond: refused ? null : changeBond(bond, choice),
+      pastLoves:
+        refused || choice === 'friends'
+          ? [...sibling.pastLoves, bond.character]
+          : sibling.pastLoves,
+      memories: refused
+        ? [...new Set([...sibling.memories, HEARTBREAK])]
+        : sibling.memories,
+      pillars: addPillars(sibling.pillars, refused ? {} : LOVE_REWARDS[choice]),
+    }));
+    // 応援した人とされた人の、きょうだい仲が深まる。
+    for (const helper of supporters) {
+      for (const each of [id, helper]) {
+        next = changeSibling(next, each, (sibling) => ({
+          ...sibling,
+          pillars: addPillars(sibling.pillars, { siblings: 1 }),
+        }));
+      }
+    }
+    next = {
+      ...next,
+      records: [
+        ...next.records,
+        {
+          milestone: milestoneOf(state),
+          sibling: id,
+          type: 'loved',
+          character: character.id,
+          choice,
+          ...(refused ? { refused } : {}),
+          cheeredBy: supporters,
+          text: loveText(character, choice, refused),
+        },
+      ],
+    };
+  }
+  // 好きだった人に恋人ができたら、別の出会いを届ける。
+  const taken = next.siblings.flatMap(({ bond }) =>
+    bond && bond.stage !== 'met' ? [bond.character] : [],
+  );
+  const freed: MatchState = {
+    ...next,
+    siblings: next.siblings.map((sibling) =>
+      sibling.bond?.stage === 'met' && taken.includes(sibling.bond.character)
+        ? {
+            ...sibling,
+            bond: null,
+            pastLoves: [...sibling.pastLoves, sibling.bond.character],
+          }
+        : sibling,
+    ),
+  };
+  return endMilestone(meet(freed, context), context);
+}
+
+/** かなわなかった恋の思い出。後の場面につながる。 */
+export const HEARTBREAK = 'かなわなかった恋';
+
+const changeBond = (bond: Bond, choice: LoveChoice): Bond | null => {
+  switch (choice) {
+    case 'deepen':
+      return { ...bond, closeness: bond.closeness + 1 };
+    case 'confess':
+      return { ...bond, stage: 'lover' };
+    case 'marry':
+      return { ...bond, stage: 'married' };
+    case 'friends':
+      return null;
+    default:
+      return bond;
+  }
+};
+
+const loveText = (
+  character: Character,
+  choice: LoveChoice,
+  refused: boolean,
+): string => {
+  const { name } = character;
+  switch (choice) {
+    case 'deepen':
+      return character.deepen;
+    case 'confess':
+      return refused ? character.no : character.yes;
+    case 'marry':
+      return character.marry;
+    case 'friends':
+      return `${name}とは、なんでも話せる友達になった。`;
+    case 'together':
+      return `${name}と、なんでもない一日をゆっくり過ごした。`;
+    case 'gather':
+      return `${name}と一緒に、きょうだいを食事に呼んだ。`;
+    case 'own':
+      return `${name}は「いってらっしゃい」と、送り出してくれた。`;
+  }
+};
+
+const addPillars = (
+  pillars: LifePillars,
+  changes: Partial<LifePillars>,
+): LifePillars =>
+  Object.entries(changes).reduce(
+    (all, [pillar, amount]) =>
+      changePillar(all, pillar as keyof LifePillars, amount),
+    pillars,
+  );
 
 /** 年齢に合う題材から、まだ出ていないものを先に選ぶ。 */
 const contestOf = (
@@ -398,26 +676,26 @@ export function submitScore(
       );
 }
 
-/** 1位はきょうだい仲と自分の時間、間の人はきょうだい仲が伸びる（仮）。最下位も失わない。 */
+/** 1位はきょうだい仲と自分の時間、間の人は自分の時間が伸びる（仮）。最下位も失わない。 */
 export const eventReward = (
   place: number,
   players: number,
-): Partial<LifePillars> =>
-  place === 0
-    ? { siblings: 1, freeTime: 1 }
-    : place < players - 1
-      ? { siblings: 1 }
-      : {};
+  age: Milestone,
+): Partial<LifePillars> => {
+  // 最後の行事は、逆転の機会になるように大きくする。
+  const step = age === 65 ? 2 : 1;
+  if (place === 0) return { siblings: step, freeTime: step };
+  return place < players - 1 ? { freeTime: step } : {};
+};
 
 const rewardFamilyEvent = (state: MatchState, ranking: Ranking): MatchState =>
   ranking.reduce(
     (next, id, place) =>
       changeSibling(next, id, (sibling) => ({
         ...sibling,
-        pillars: Object.entries(eventReward(place, ranking.length)).reduce(
-          (pillars, [pillar, amount]) =>
-            changePillar(pillars, pillar as keyof LifePillars, amount),
+        pillars: addPillars(
           sibling.pillars,
+          eventReward(place, ranking.length, milestoneOf(state)),
         ),
       })),
     state,

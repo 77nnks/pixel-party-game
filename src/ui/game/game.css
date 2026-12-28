@@ -438,3 +438,9 @@ aside {
   align-items: center;
   gap: 14px;
 }
+
+.revealed .love {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}

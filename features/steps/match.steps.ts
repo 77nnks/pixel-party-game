@@ -28,6 +28,7 @@ import {
   contextOf,
   familyScene,
   find,
+  finishEvent,
   fullScenes,
   troubleChoice,
   withPillars,
@@ -94,8 +95,8 @@ const compare = (world: MatchWorld, answers: Record<string, Reconsideration>) =>
   });
 
 const everyoneChooses = (world: MatchWorld, picks: Record<string, string>) => {
-  world.before = world.state;
-  world.state = chooseAll(world.state, picks, world.context);
+  world.before = finishEvent(world.state, world.context);
+  world.state = chooseAll(world.before, picks, world.context);
 };
 
 const usedSupport = (world: MatchWorld) =>

@@ -231,7 +231,10 @@ describe('困ったとき', () => {
   it('助けると、余裕が減り、仲が深まり、恩が終わる', () => {
     const before = troubled();
     let state = askForHelp(before, 'なつ', 'はる', context);
-    state = answerRequest(state, 'はる', 'なつ', 'help', context);
+    state = finishEvent(
+      answerRequest(state, 'はる', 'なつ', 'help', context),
+      context,
+    );
 
     expect(pillars(state, 'はる')).toMatchObject({ money: 1, siblings: 3 });
     expect(pillars(state, 'なつ')).toMatchObject({ work: 4, siblings: 3 });

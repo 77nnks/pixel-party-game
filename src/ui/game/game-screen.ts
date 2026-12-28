@@ -40,7 +40,15 @@ import {
 } from '../../domain/life-catalog/script.ts';
 import { scripts } from '../../domain/life-catalog/scripts.ts';
 import type { Outlook } from '../../domain/match/gamble.ts';
-import { eventReward } from '../../domain/match/match.ts';
+import type { AxisMark } from '../../domain/life-review/axes.ts';
+import {
+  knownValue,
+  type LoveChoice,
+  type LoveOutlook,
+  loveOutlookOf,
+} from '../../domain/romance/bond.ts';
+import { characterAvatar } from './guests.ts';
+import { eventReward, loveProspect } from '../../domain/match/match.ts';
 import type { GoalProgress } from '../../domain/match/happiness.ts';
 import type { LifeRecord } from '../../domain/match/match-state.ts';
 import { findScene, isAvailable } from '../../domain/match/scenes.ts';
@@ -60,7 +68,7 @@ import { TOPICS } from '../../domain/minigame/topics.ts';
 import { mountMinigame } from '../minigame/index.ts';
 import { type Cast, lineUp, settingAt, speakerOf } from './casting.ts';
 import { drawFace, drawSeated, FACE } from './character.ts';
-import { createStage, type Setting, type Stage } from './stage.ts';
+import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
 const PAST_KEY = 'past-matches';
@@ -84,6 +92,42 @@ const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
   almost: 'あと一歩だった',
   halfway: '半分まで進んだ',
   little: 'ほとんど進まなかった',
+};
+const VALUE_NAMES: Readonly<Record<AxisMark, string>> = {
+  飛び込む: '思いきって飛び込むこと',
+  見きわめる: 'じっくり見きわめること',
+  自分の夢: '自分の夢を追うこと',
+  まわりの人: 'まわりの人を思うこと',
+  気持ち: '気持ちにすなおなこと',
+  理屈: 'すじ道を立てて考えること',
+};
+const LOVE_CHOICES: Readonly<
+  Record<LoveChoice, { readonly label: string; readonly hint: string }>
+> = {
+  deepen: {
+    label: '仲を深める',
+    hint: '大事にしているものがわかり、後の告白がうまくいきやすくなる',
+  },
+  confess: { label: '告白する', hint: '' },
+  friends: {
+    label: '友達でいる',
+    hint: '自分の時間がとれそう・別の出会いがある',
+  },
+  marry: {
+    label: '結婚を申し込む',
+    hint: '恋愛と家族が充実しそう・ふたりでお金をためられそう',
+  },
+  together: { label: 'ふたりで過ごす', hint: '恋愛と家族が充実しそう' },
+  gather: {
+    label: 'きょうだいを食事に呼ぶ',
+    hint: 'きょうだい仲が深まりそう',
+  },
+  own: { label: '自分の時間を大事にする', hint: '自分の時間がとれそう' },
+};
+const LOVE_OUTLOOKS: Readonly<Record<LoveOutlook, string>> = {
+  faint: 'まだ、相手の気持ちは遠そう',
+  fair: 'もしかしたら、届くかもしれない',
+  bright: '目が合う回数が、ふえている。届きそう',
 };
 const OUTLOOKS: Readonly<Record<Outlook, string>> = {
   faint: '好転の見込みは、まだ小さい。応援があれば、変わるかも',
@@ -652,6 +696,52 @@ export function mountGame(root: HTMLElement): void {
           ),
         ];
       }
+      case 'love': {
+        const outlook = loveOutlookOf(
+          loveProspect(view.me, view.records, lifeCatalog),
+        );
+        return [
+          ...loveStory(view, task.rivals),
+          el(
+            'div',
+            { className: 'choices' },
+            ...task.options.map((choice) =>
+              confirmable(
+                choice,
+                LOVE_CHOICES[choice].label,
+                choice === 'confess'
+                  ? LOVE_OUTLOOKS[outlook]
+                  : LOVE_CHOICES[choice].hint,
+                () => current.act({ kind: 'love', choice }),
+              ),
+            ),
+          ),
+        ];
+      }
+      case 'cheerLove':
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            'きょうだいが、告白しようとしている！',
+          ),
+          el(
+            'div',
+            { className: 'choices' },
+            ...task.confessors.map((id) => {
+              const bond = view.others.find((other) => other.id === id)?.bond;
+              const name = bond ? characterOf(bond.character).name : '';
+              return card(
+                `${nameOf(view, id)}を応援する`,
+                `${name}への告白がうまくいきやすくなり、きょうだい仲も深まる`,
+                () => current.act({ kind: 'cheerLove', for: id }),
+              );
+            }),
+            card('見守る', '何もしない', () =>
+              current.act({ kind: 'cheerLove', for: null }),
+            ),
+          ),
+        ];
       case 'cheer':
         return [
           el(
@@ -1015,6 +1105,155 @@ export function mountGame(root: HTMLElement): void {
     })),
   });
 
+  const characterOf = (id: string) => {
+    const character = lifeCatalog.characters.find((each) => each.id === id);
+    if (!character) throw new Error(`恋の相手がいません: ${id}`);
+    return character;
+  };
+
+  /** きょうだいのひとりと、恋の相手が並ぶ。 */
+  const couple = (
+    view: MatchView,
+    id: SiblingId,
+    character: string,
+    mood: 'good' | 'soso' | 'bad' = 'soso',
+  ): Setting => {
+    const { place, name } = characterOf(character);
+    const looks = view.order.map(avatarOf);
+    const pose: Actor['pose'] = mood === 'good' ? '喜ぶ' : '立つ';
+    const bubbles = { good: '♪', soso: '', bad: '…' } as const;
+    const actors = lineUp(castOf(view, null), [id], 1).map((actor) => ({
+      ...actor,
+      pose,
+      bubble: bubbles[mood],
+    }));
+    return {
+      // 15歳は、まだ会社にいない。
+      place: ageNow() === 15 && place === 'office' ? 'shopping-street' : place,
+      season: 'spring',
+      night: false,
+      prop: null,
+      actors: [
+        ...actors.map((actor) => ({
+          ...actor,
+          x: 78,
+          front: true as const,
+        })),
+        {
+          key: character,
+          avatar: characterAvatar(character, name, looks),
+          age: ageNow(),
+          pose,
+          x: 118,
+          front: true,
+          bubble: mood === 'good' ? '♪' : '',
+          dim: false,
+        },
+      ],
+    };
+  };
+
+  const showLove = (
+    parts: Shell,
+    view: MatchView,
+    record: Extract<LifeRecord, { type: 'loved' }>,
+    next: () => void,
+  ) => {
+    const { sibling, character, choice, refused } = record;
+    const isBig = choice === 'confess' || choice === 'marry';
+    const mood = refused ? 'bad' : isBig ? 'good' : 'soso';
+    const cheers = record.cheeredBy.map((id) => nameOf(view, id)).join('と');
+    const { name } = characterOf(character);
+    const title =
+      choice === 'marry'
+        ? `${nameOf(view, sibling)}と${name}が、結婚した！`
+        : choice === 'confess'
+          ? refused
+            ? `${nameOf(view, sibling)}の告白は、届かなかった……`
+            : `${nameOf(view, sibling)}と${name}が、恋人になった！`
+          : '';
+    parts.place.textContent = `${ageNow()}歳 恋のゆくえ`;
+    parts.stage.show(couple(view, sibling, character, mood), title || name);
+    parts.stage.hop(sibling, ...(mood === 'good' ? [character] : []));
+    tellLine(
+      parts,
+      avatarOf(sibling),
+      record.text,
+      next,
+      title !== '' &&
+        el('p', { className: `turned ${refused ? 'worse' : 'better'}` }, title),
+      cheers !== '' &&
+        el(
+          'p',
+          { className: 'thanks' },
+          `${cheers}が応援した。きょうだい仲が深まった。`,
+        ),
+    );
+  };
+
+  const showLoves = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'loves' }>,
+  ) => {
+    const records = beat.records.flatMap((i) => {
+      const record = view.records[i];
+      return record?.type === 'loved' ? [record] : [];
+    });
+    const ids = records.map(({ sibling }) => sibling);
+    const go = button('次へ', () => finish(beat, view), 'primary');
+    parts.place.textContent = `${ageNow()}歳 きょうだいの恋`;
+    parts.stage.show(gathering(view, ids), 'きょうだいの恋');
+    parts.stage.hop(...ids);
+    parts.talk.replaceChildren(
+      el(
+        'ul',
+        { className: 'revealed' },
+        ...records.map((record) =>
+          el(
+            'li',
+            { className: 'love' },
+            nameTag(avatarOf(record.sibling)),
+            el('span', {}, record.text),
+          ),
+        ),
+      ),
+      el('div', { className: 'row' }, go),
+    );
+    go.focus();
+  };
+
+  /** 恋の場面で、選ぶ前に伝えること。 */
+  const loveStory = (view: MatchView, rivals: readonly SiblingId[]) => {
+    const { bond } = view.me;
+    if (!bond) return [];
+    const { name, meet } = characterOf(bond.character);
+    const value = knownValue(bond, lifeCatalog);
+    const line =
+      bond.stage === 'married'
+        ? `${name}との暮らしが続いている。今は、何を大事にする？`
+        : bond.stage === 'lover'
+          ? `${name}と恋人になって、しばらくたった。これから、どうする？`
+          : bond.closeness === 0
+            ? meet
+            : `${name}と過ごす時間が、ふえている。どうする？`;
+    return [
+      el('p', { className: 'line' }, line),
+      ...(value
+        ? [el('p', {}, `${name}が大事にしているもの: ${VALUE_NAMES[value]}`)]
+        : []),
+      ...(rivals.length > 0 && bond.stage === 'met'
+        ? [
+            el(
+              'p',
+              { className: 'support' },
+              `${rivals.map((id) => nameOf(view, id)).join('と')}も、${name}のことが気になっている。`,
+            ),
+          ]
+        : []),
+    ];
+  };
+
   const showRanking = (
     parts: Shell,
     view: MatchView,
@@ -1037,7 +1276,11 @@ export function mountGame(root: HTMLElement): void {
         'ol',
         { className: 'revealed ranking' },
         ...ranking.map(({ id, score }, place) => {
-          const { siblings, freeTime } = eventReward(place, ranking.length);
+          const { siblings, freeTime } = eventReward(
+            place,
+            ranking.length,
+            record.milestone,
+          );
           const rewards = [
             siblings && `${PILLAR_NAMES.siblings}が上がった`,
             freeTime && `${PILLAR_NAMES.freeTime}が上がった`,
@@ -1129,6 +1372,10 @@ export function mountGame(root: HTMLElement): void {
     if (!record) return;
     const who = avatarOf(record.sibling);
     const next = () => finish(beat, view);
+    if (record.type === 'loved') {
+      showLove(parts, view, record, next);
+      return;
+    }
     if (record.type === 'contested') {
       showRanking(parts, view, record, next);
       return;
@@ -1210,7 +1457,15 @@ export function mountGame(root: HTMLElement): void {
     const sceneId =
       task.kind === 'chooseScene' ? task.sceneId : (view.turn?.sceneId ?? null);
     const script = sceneId ? scripts[sceneId] : undefined;
-    if (progress.age === 0) {
+    if (task.kind === 'love' && view.me.bond) {
+      const { character } = view.me.bond;
+      parts.place.textContent = `${ageNow()}歳 ${characterOf(character).name}とのこと`;
+      parts.stage.show(couple(view, ME, character), '恋の場面');
+    } else if (task.kind === 'cheerLove') {
+      parts.place.textContent = `${ageNow()}歳 恋のゆくえ`;
+      parts.stage.show(gathering(view, task.confessors), '告白の前');
+      parts.stage.hop(...task.confessors);
+    } else if (progress.age === 0) {
       parts.place.textContent = '誕生';
       parts.stage.show(
         {
@@ -1240,7 +1495,7 @@ export function mountGame(root: HTMLElement): void {
         script.when,
       );
     }
-    const isMine = task.kind !== 'wait' && task.kind !== 'cheer';
+    const isMine = !['wait', 'cheer', 'love', 'cheerLove'].includes(task.kind);
     const speaker = isMine ? ME : (view.turn?.sibling ?? view.gambler);
     parts.talk.replaceChildren(
       ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
@@ -1300,6 +1555,9 @@ export function mountGame(root: HTMLElement): void {
         break;
       case 'event':
         showEvent(parts, view, beat);
+        break;
+      case 'loves':
+        showLoves(parts, view, beat);
         break;
       case 'now':
         showNow(parts, view);

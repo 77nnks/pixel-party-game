@@ -134,7 +134,8 @@ describe('最後まで見たとき', () => {
         const watched = watch(state, 'あき', progress);
         progress = watched.progress;
         for (const beat of watched.beats) {
-          if (beat.kind === 'result') seen.push(...beat.records);
+          if (beat.kind === 'result' || beat.kind === 'loves')
+            seen.push(...beat.records);
           if (beat.kind === 'event') seen.push(beat.record);
         }
       }

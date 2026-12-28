@@ -109,6 +109,7 @@ const episodes: Readonly<Record<string, string>> = {
   'town-45': '商店街の灯',
   'attic-45': '宝箱の番人',
   'cake-gave-45': 'いちご農家',
+  'love-letter-45': '手紙の名人',
   'cake-ate-45': '朝の散歩王',
   'cake-drew-45': '絵の先生',
   'cake-gave-order-45': '予約の魔法',
@@ -158,7 +159,8 @@ export function reviewLives(
         r.sibling === sibling &&
         r.type !== 'gambled' &&
         r.type !== 'recovered' &&
-        r.type !== 'contested',
+        r.type !== 'contested' &&
+        r.type !== 'loved',
     );
     const choices = own.filter((r) => r.type === 'chose');
     return {

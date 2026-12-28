@@ -425,6 +425,22 @@ export const scripts: Readonly<Record<string, Script>> = {
     better: 'その箱を集める人が現れて、店の棚に「作者のサイン」が並んだ。',
     worse: '印刷の色がずれて、いちごが全部、青くなった。',
   },
+  'love-letter-45': {
+    place: 'one-room',
+    season: 'winter',
+    night: true,
+    when: '冬の夜、机の前',
+    lines: [
+      tell('郵便受けに、見覚えのある字の封筒があった。', 'item'),
+      say('me', '「この字……まさか」', 'surprise'),
+      tell('昔、告白を断った人からだった。'),
+      tell('「あのときの言葉に、ずっと助けられていました」'),
+      say('me', '「……泣くところじゃ、ないんだけどな」', 'worry'),
+    ],
+    ask: '窓の外は、あの日と同じ雪。どうする？',
+    better: '返ってきた封筒に、昔の自分の写真が入っていた。いい顔をしていた。',
+    worse: '読み返しているうちに朝になり、大事な会議で3回あくびをした。',
+  },
   'reunion-65': {
     place: 'living-room',
     season: 'autumn',

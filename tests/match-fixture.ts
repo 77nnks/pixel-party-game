@@ -1,3 +1,4 @@
+import { lifeCatalog } from '../src/domain/life-catalog/catalog.ts';
 import type {
   Choice,
   Family,
@@ -13,6 +14,7 @@ import {
   choose,
   chooseGoal,
   decideGamble,
+  love,
   startMatch,
   submitScore,
 } from '../src/domain/match/match.ts';
@@ -115,6 +117,7 @@ export const catalogOf = (
     goal('世界で活躍する', 'work'),
   ],
   scenes,
+  characters: lifeCatalog.characters,
 });
 
 /** どの節目にも、4人が「じっくり」遊べるだけの場面を置く。 */
@@ -176,12 +179,17 @@ export const advanceTo = (
   return next;
 };
 
-/** 家族の行事を、並び順のとおりの順位で終える。 */
+/** 恋の場面では全員が仲を深め、家族の行事は並び順のとおりの順位で終える。 */
 export const finishEvent = (
   state: MatchState,
   context = contextOf(),
 ): MatchState => {
   let next = state;
+  while (next.phase.kind === 'romance') {
+    const { choices } = next.phase;
+    const id = next.siblings.find((each) => !(each.id in choices))?.id ?? '';
+    next = love(next, id, 'deepen', context);
+  }
   while (next.phase.kind === 'familyEvent') {
     const [id = ''] = awaited(next.phase.contest);
     const place = state.siblings.findIndex((sibling) => sibling.id === id);

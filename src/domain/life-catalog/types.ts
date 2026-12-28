@@ -1,4 +1,6 @@
+import type { AxisMark } from '../life-review/axes.ts';
 import type { Milestone } from '../shared/types.ts';
+import type { Place } from './script.ts';
 
 export const SKILLS = [
   'study',
@@ -83,8 +85,25 @@ export interface LifeGoal {
   readonly skillLevel: Readonly<Record<LifeLength, number>>;
 }
 
+/** 恋の相手。 */
+export interface Character {
+  readonly id: string;
+  readonly name: string;
+  /** この得意が育っていると、出会いやすい。 */
+  readonly skill: Skill;
+  /** 大事にしているもの。仲を深めるまで見えない。 */
+  readonly value: AxisMark;
+  readonly place: Place;
+  readonly meet: string;
+  readonly deepen: string;
+  readonly yes: string;
+  readonly no: string;
+  readonly marry: string;
+}
+
 export interface LifeCatalog {
   readonly families: readonly Family[];
   readonly goals: readonly LifeGoal[];
   readonly scenes: readonly Scene[];
+  readonly characters: readonly Character[];
 }

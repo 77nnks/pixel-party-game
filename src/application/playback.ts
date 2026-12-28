@@ -1,5 +1,6 @@
 import type { LifeCatalog } from '../domain/life-catalog/types.ts';
 import { findScene } from '../domain/match/scenes.ts';
+import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { MatchView } from '../domain/match/view.ts';
 import type { Milestone, SiblingId } from '../domain/shared/types.ts';
 
@@ -22,6 +23,8 @@ export type Beat =
   | { readonly kind: 'answer'; readonly record: number }
   /** 1人の結果。ゆずったことがあれば、一緒に見せる。 */
   | { readonly kind: 'result'; readonly records: readonly number[] }
+  /** ほかの人の恋の、小さな進みぐあい。まとめて見せる。 */
+  | { readonly kind: 'loves'; readonly records: readonly number[] }
   /** 賭けの結果、助けたこと、立ち直ったことなど。 */
   | { readonly kind: 'event'; readonly record: number }
   /** 見せることは終わり、本人がすることか、待つことがある。 */
@@ -50,6 +53,7 @@ const keysOf = (beat: Beat, age: number): string[] => {
     case 'answer':
       return [`answer:${beat.record}`];
     case 'result':
+    case 'loves':
       return beat.records.map((i) => `record:${i}`);
     case 'event':
       return [`record:${beat.record}`];
@@ -73,6 +77,13 @@ export function finishBeat(
         : (view.records[last]?.sibling ?? null),
   };
 }
+
+/** 自分のことか、恋の大きな節目なら、1人ずつ見せる。 */
+const isBigLove = (record: LifeRecord, me: SiblingId): boolean =>
+  record.type !== 'loved' ||
+  record.sibling === me ||
+  record.choice === 'confess' ||
+  record.choice === 'marry';
 
 /** 結果を見た人が賭けていたら、ほかの人の結果より先に、その続きを見せる。 */
 const followUp = (
@@ -141,7 +152,18 @@ export function nextBeat(
   const isResult =
     (record.type === 'chose' || record.type === 'yielded') &&
     result?.type === 'chose';
-  if (!isResult) return { kind: 'event', record: first };
+  if (!isResult) {
+    if (isBigLove(record, view.me.id)) return { kind: 'event', record: first };
+    const loves = pending.filter((i) => {
+      const other = records[i];
+      return (
+        other?.type === 'loved' &&
+        other.milestone === record.milestone &&
+        !isBigLove(other, view.me.id)
+      );
+    });
+    return { kind: 'loves', records: loves };
+  }
 
   const { sceneId, sibling } = result;
   if (findScene(catalog, sceneId).family) {

@@ -358,7 +358,7 @@ export const familyScenes: readonly Scene[] = [
           '若い人に、仕事を伝える',
           ['仕事の実りがありそう'],
           { grows: 'social', helpful: 'craft' },
-          good('教え子が、自分の名前を店につけた。', { work: 4, love: 3 }),
+          good('教え子が、自分の名前を店につけた。', { work: 3, money: 3 }),
           soso('「話が長い」と笑われた。', { work: 1 }),
         ),
       ),
@@ -369,9 +369,8 @@ export const familyScenes: readonly Scene[] = [
           ['自分の時間を楽しめそう', 'お金を使いそう'],
           { grows: 'expression', helpful: 'body' },
           good('旅先からの絵はがきが、孫の宝物になった。', {
-            freeTime: 5,
-            love: 3,
-            money: -1,
+            freeTime: 4,
+            love: 4,
           }),
           soso('道に迷って、いちばんの景色に出会った。', {
             freeTime: 1,

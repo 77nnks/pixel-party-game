@@ -35,13 +35,13 @@ export const PERSONALITIES: readonly Personality[] = [
   {
     id: 'caring',
     name: '家族思い',
-    likes: { work: 0.8, money: 0.8, love: 1.3, siblings: 1.8, freeTime: 0.8 },
-    claim: -0.6,
-    yield: 1.2,
+    likes: { work: 1, money: 1.1, love: 1.3, siblings: 1.4, freeTime: 1 },
+    claim: -0.2,
+    yield: 0.7,
     compete: 0.25,
     help: 0.95,
     ask: 0.95,
-    gamble: 0.25,
+    gamble: 0.4,
     cheer: 0.95,
   },
   {
@@ -59,7 +59,7 @@ export const PERSONALITIES: readonly Personality[] = [
   {
     id: 'easygoing',
     name: 'マイペース',
-    likes: { work: 0.8, money: 0.8, love: 1.1, siblings: 0.9, freeTime: 1.8 },
+    likes: { work: 0.9, money: 1.1, love: 1.1, siblings: 0.9, freeTime: 1.5 },
     claim: -0.2,
     yield: 0.1,
     compete: 0.4,

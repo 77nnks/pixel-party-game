@@ -80,9 +80,13 @@ export function dealScenes(
   for (const sibling of siblings) {
     const open = fresh.filter((scene) => !used.has(scene.id) && !scene.family);
     const memories = waitingMemories(catalog, sibling, records);
+    // 古い思い出から先に返す。後からできた思い出が、幼いころの続きを追い越さない。
+    const oldest = memories.find((memory) =>
+      open.some(({ followsMemory }) => followsMemory === memory),
+    );
     const sequels = open.filter(
       ({ followsMemory }) =>
-        followsMemory !== undefined && memories.includes(followsMemory),
+        followsMemory !== undefined && followsMemory === oldest,
     );
     const others = open.filter((scene) => scene.followsMemory === undefined);
     const scene =

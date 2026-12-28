@@ -31,7 +31,7 @@ const THINK_TO = 5000;
 /** 賭けるか、応援するかは、流れを止めないように短く決める（仮）。 */
 const QUICK_FROM = 800;
 const QUICK_TO = 1800;
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 export interface Computer {
   readonly id: SiblingId;
@@ -122,7 +122,7 @@ function run(
       const { task } = viewFor(state, id);
       const busy = task.kind === 'wait' || task.kind === 'finished';
       if (busy || thinking.has(id)) continue;
-      const isQuick = task.kind === 'gamble' || task.kind === 'cheer';
+      const isQuick = ['gamble', 'cheer', 'cheerLove'].includes(task.kind);
       const [from, to] = isQuick
         ? [QUICK_FROM, QUICK_TO]
         : [THINK_FROM, THINK_TO];

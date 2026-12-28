@@ -25,6 +25,10 @@ export function describeRecord(
         ? `賭けて、好転した。${script?.better ?? ''}${record.settled ? '困りごとも、なくなった。' : ''}`
         : `賭けて、悪化した。${script?.worse ?? ''}`;
     }
+    case 'loved': {
+      const cheers = record.cheeredBy.map(nameOf).join('と');
+      return `${record.text}${cheers && `${cheers}が、応援してくれた。`}`;
+    }
     case 'contested':
       return record.occasion === 'showdown'
         ? `「${record.topic}」の勝負に勝った。`

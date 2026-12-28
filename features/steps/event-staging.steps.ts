@@ -75,6 +75,7 @@ const step = (state: MatchState): MatchState => {
     }
     case 'showdown':
       return settleShowdown(state, phase.contenders, context);
+    case 'romance':
     case 'familyEvent':
       return finishEvent(state, context);
     default:

@@ -6,9 +6,11 @@ import {
   type Path,
 } from '../life-catalog/types.ts';
 import type { Action } from '../match/action.ts';
+import { loveProspect } from '../match/match.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
 import type { MatchView } from '../match/view.ts';
 import { TOPICS } from '../minigame/topics.ts';
+import { LOVE_REWARDS, type LoveChoice } from '../romance/bond.ts';
 import { MILESTONES, type Random } from '../shared/types.ts';
 import type { Personality } from './personality.ts';
 
@@ -67,6 +69,24 @@ const attraction = (
   return total / way.aftermaths.length + skill;
 };
 
+/** 恋の場面で、その選び方にどれだけ気持ちが向くか。 */
+const loveAppeal = (
+  option: LoveChoice,
+  { me, records, age }: MatchView,
+  catalog: LifeCatalog,
+  { likes }: Personality,
+): number => {
+  // 仲を深めるのは、後で告白するため。遅い年齢ほど、待つ意味がない。
+  if (option === 'deepen') return age < 45 ? 1.4 * likes.love : 0;
+  const hope =
+    option === 'confess' ? loveProspect(me, records, catalog) / 10 : 1;
+  return LIFE_PILLARS.reduce(
+    (sum, pillar) =>
+      sum + (LOVE_REWARDS[option][pillar] ?? 0) * likes[pillar] * hope,
+    0,
+  );
+};
+
 /** 本人に見えることだけを使って、次にすることを決める。待つときは null。 */
 export function decide(
   view: MatchView,
@@ -115,6 +135,22 @@ export function decide(
     }
     case 'cheer':
       return { kind: 'cheer', cheers: random() < personality.cheer };
+    case 'love':
+      return {
+        kind: 'love',
+        choice: weightedPick(
+          task.options,
+          (option) => loveAppeal(option, view, catalog, personality),
+          random,
+        ),
+      };
+    case 'cheerLove': {
+      const [target = null] = task.confessors;
+      return {
+        kind: 'cheerLove',
+        for: random() < personality.cheer ? target : null,
+      };
+    }
     case 'playMinigame':
       return {
         kind: 'play',

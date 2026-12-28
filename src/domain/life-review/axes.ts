@@ -4,6 +4,8 @@ export type Axes = readonly [
   decision: '気持ち' | '理屈',
 ];
 
+export type AxisMark = Axes[number];
+
 type Nullable<T> = { [K in keyof T]: T[K] | null };
 type Marks = Nullable<Axes>;
 
@@ -133,6 +135,10 @@ export const choiceAxes: Readonly<
   'cake-gave-order-45': {
     find: ['見きわめる', null, '理屈'],
     pass: [null, 'まわりの人', '気持ち'],
+  },
+  'love-letter-45': {
+    reply: ['見きわめる', 'まわりの人', '気持ち'],
+    song: ['飛び込む', '自分の夢', '気持ち'],
   },
   'cake-drew-wall-22': {
     paint: ['飛び込む', '自分の夢', '気持ち'],

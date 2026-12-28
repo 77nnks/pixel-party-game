@@ -7,6 +7,7 @@ import type {
   Skills,
 } from '../life-catalog/types.ts';
 import type { Contest } from '../minigame/contest.ts';
+import type { Bond, LoveChoice } from '../romance/bond.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
 import type { Turned } from './gamble.ts';
 
@@ -25,6 +26,10 @@ export interface Sibling {
   readonly memories: readonly string[];
   /** 賭けられる残りの回数。 */
   readonly gamblesLeft: number;
+  /** 今の縁。ひとりなら、出会う前だけnull。 */
+  readonly bond: Bond | null;
+  /** 友達に戻ったか、告白がうまくいかなかった人。 */
+  readonly pastLoves: readonly string[];
 }
 
 export interface Gratitude {
@@ -78,6 +83,16 @@ export type LifeRecord = {
       readonly cheeredBy: readonly SiblingId[];
       /** 好転して、困りごとがなくなった。 */
       readonly settled?: true;
+    }
+  /** 恋の場面で起きたこと。 */
+  | {
+      readonly type: 'loved';
+      readonly character: string;
+      readonly choice: LoveChoice;
+      /** 告白がうまくいかなかった。 */
+      readonly refused?: true;
+      readonly cheeredBy: readonly SiblingId[];
+      readonly text: string;
     }
   /** ミニゲームの順位。siblingは1位の人。 */
   | {
@@ -141,6 +156,14 @@ export type Phase =
       readonly contenders: readonly SiblingId[];
       readonly contest: Contest;
     } & SceneRound)
+  /** 恋の場面。全員が同時に選ぶ。 */
+  | { readonly kind: 'romance'; readonly choices: BySibling<LoveChoice> }
+  /** 告白する人を、1人だけ応援できる。 */
+  | {
+      readonly kind: 'cheeringLove';
+      readonly choices: BySibling<LoveChoice>;
+      readonly cheers: BySibling<SiblingId | null>;
+    }
   /** 家族の行事。全員で参加する。 */
   | { readonly kind: 'familyEvent'; readonly contest: Contest }
   | {

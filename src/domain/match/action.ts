@@ -1,11 +1,14 @@
+import type { LoveChoice } from '../romance/bond.ts';
 import type { SiblingId } from '../shared/types.ts';
 import {
   answerRequest,
   askForHelp,
   choose,
+  cheerLove,
   chooseGoal,
   decideCheer,
   decideGamble,
+  love,
   reconsider,
   submitScore,
 } from './match.ts';
@@ -23,6 +26,8 @@ export type Action =
   | { readonly kind: 'reconsider'; readonly answer: Reconsideration }
   | { readonly kind: 'gamble'; readonly gambles: boolean }
   | { readonly kind: 'cheer'; readonly cheers: boolean }
+  | { readonly kind: 'love'; readonly choice: LoveChoice }
+  | { readonly kind: 'cheerLove'; readonly for: SiblingId | null }
   /** ミニゲームの記録。大きいほど上位。 */
   | { readonly kind: 'play'; readonly score: number }
   | { readonly kind: 'askForHelp'; readonly to: SiblingId | null }
@@ -49,6 +54,10 @@ export function act(
       return decideGamble(state, id, action.gambles, context);
     case 'cheer':
       return decideCheer(state, id, action.cheers, context);
+    case 'love':
+      return love(state, id, action.choice, context);
+    case 'cheerLove':
+      return cheerLove(state, id, action.for, context);
     case 'play':
       return submitScore(state, id, action.score, context);
     case 'askForHelp':

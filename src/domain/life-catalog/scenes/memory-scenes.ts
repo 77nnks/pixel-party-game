@@ -428,4 +428,42 @@ export const memoryScenes: readonly Scene[] = [
       ),
     ],
   ),
+  sequel(
+    'love-letter-45',
+    45,
+    'かなわなかった恋',
+    '返事の続き',
+    '昔、告白を断った人から、手紙が届いた。「あのときの言葉に、ずっと助けられていました」。',
+    [
+      option(
+        'reply',
+        path(
+          '今度は、友達として返事を書く',
+          ['人とのつながりが増えそう'],
+          { grows: 'expression' },
+          good('手紙のやりとりは、それから20年続いた。', {
+            love: 2,
+            freeTime: 1,
+          }),
+          soso('書き直しすぎて、切手を3枚もはりかえた。', { love: 1 }),
+        ),
+      ),
+      option(
+        'song',
+        path(
+          'あのころの気持ちを、歌にする',
+          ['好きなことに夢中になれそう', '仕事になるかも'],
+          { grows: 'expression' },
+          good('ラジオで流れて、知らない人が泣いた。', {
+            work: 1,
+            freeTime: 2,
+          }),
+          soso('きょうだいの前で歌ったら、全員が下を向いて笑っていた。', {
+            siblings: 1,
+            freeTime: 1,
+          }),
+        ),
+      ),
+    ],
+  ),
 ];

@@ -22,6 +22,8 @@ export interface Actor {
   readonly bubble: Bubble;
   /** 話している人のほかは、少し暗くする。 */
   readonly dim: boolean;
+  /** 台の前に立つ。 */
+  readonly front?: true;
 }
 
 export interface Setting {
@@ -348,7 +350,7 @@ export function createStage(calm: boolean) {
     const sprite = spriteOf(actor);
     // 喜ぶ人は、台の前に出てくる。
     const floor =
-      actor.pose === '喜ぶ'
+      actor.pose === '喜ぶ' || actor.front
         ? HEIGHT - 4
         : actor.pose === '座る' && seat !== null
           ? seat

@@ -1,8 +1,9 @@
 import { awaited, type Contest } from '../minigame/contest.ts';
+import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { type Outlook, outlookOf } from './gamble.ts';
 import { askableSiblings, owes } from './help.ts';
-import { helpsLeft } from './match.ts';
+import { confessorsFor, helpsLeft } from './match.ts';
 import {
   type LifeRecord,
   type MatchState,
@@ -36,6 +37,16 @@ export type Task =
         readonly canHelp: boolean;
       }[];
     }
+  | {
+      readonly kind: 'love';
+      readonly options: readonly LoveChoice[];
+      /** 同じ人を好きなきょうだい。 */
+      readonly rivals: readonly SiblingId[];
+    }
+  | {
+      readonly kind: 'cheerLove';
+      readonly confessors: readonly SiblingId[];
+    }
   | { readonly kind: 'gamble'; readonly outlook: Outlook }
   | { readonly kind: 'cheer'; readonly gambler: SiblingId }
   | { readonly kind: 'wait' }
@@ -46,6 +57,7 @@ export interface OtherSibling {
   readonly name: string;
   /** 今することを終えたか。何を選んだかは含めない。 */
   readonly decided: boolean;
+  readonly bond: Bond | null;
   /** 対戦が終わってからだけ入る。 */
   readonly goalId?: string;
 }
@@ -148,6 +160,25 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
         ? wait
         : { kind: 'cheer', gambler: sibling };
     }
+    case 'romance': {
+      const { bond } = me;
+      if (!bond || Object.hasOwn(phase.choices, me.id)) return wait;
+      return {
+        kind: 'love',
+        options: loveOptions(bond, MILESTONES[state.milestoneIndex] ?? 65),
+        rivals: state.siblings
+          .filter(
+            (other) => other !== me && other.bond?.character === bond.character,
+          )
+          .map(({ id }) => id),
+      };
+    }
+    case 'cheeringLove': {
+      const confessors = confessorsFor(phase.choices, me.id);
+      return confessors.length === 0 || Object.hasOwn(phase.cheers, me.id)
+        ? wait
+        : { kind: 'cheerLove', confessors };
+    }
     case 'askingHelp': {
       const trouble = phase.troubles[me.id];
       if (!Object.hasOwn(phase.troubles, me.id) || !trouble) return wait;
@@ -212,6 +243,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
       .map((sibling) => ({
         id: sibling.id,
         name: sibling.name,
+        bond: sibling.bond,
         decided: decided(sibling),
         ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
       })),

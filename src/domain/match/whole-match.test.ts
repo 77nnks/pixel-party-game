@@ -75,8 +75,9 @@ describe.each([2, 3, 4])(
               record.type === 'chose' &&
               record.sibling === id &&
               record.milestone >= 22 &&
-              lifeCatalog.scenes.find((s) => s.id === record.sceneId)
-                ?.followsMemory,
+              lifeCatalog.scenes
+                .find((s) => s.id === record.sceneId)
+                ?.followsMemory?.startsWith('cake'),
           );
           expect(sequels).toHaveLength(1);
         }
