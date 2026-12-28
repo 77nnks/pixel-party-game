@@ -1,3 +1,5 @@
+import { NO_RECORD, record, startContest } from './contest.ts';
+import { findScore } from './scores.ts';
 import { expect, it } from 'vitest';
 import { stopScore, memoryScore, createQuestion } from './scores.ts';
 
@@ -23,4 +25,18 @@ it('覚えるでは各問の候補から偶然で正解を選び、対応する�
   expect(memoryScore(question, ['△'])).toBe(1);
   expect(memoryScore(question, [])).toBe(0);
   expect(() => createQuestion([[]], () => 0)).toThrow();
+});
+
+it('押し間違いを加算した成功記録は保存後も時間切れより上位', () => {
+  expect(findScore(14999, 2)).toBe(-16999);
+  const first = record(
+    startContest('虫とり', ['a', 'b']),
+    'a',
+    findScore(null, 0),
+    () => 0,
+  );
+  expect(first.contest.scores.a).toBe(NO_RECORD);
+  expect(
+    record(first.contest, 'b', findScore(14999, 1000), () => 0).ranking,
+  ).toEqual(['b', 'a']);
 });

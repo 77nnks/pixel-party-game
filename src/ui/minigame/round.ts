@@ -1,5 +1,7 @@
 import {
   createQuestion,
+  createSearch,
+  findScore,
   memoryScore,
   stopScore,
 } from '../../domain/minigame/scores.ts';
@@ -10,9 +12,13 @@ import type { Random } from '../../domain/shared/types.ts';
 const intro = 4000,
   study = 4000,
   limit = 15000;
+export const columns = 4,
+  cells = columns * 3;
 export type Action = 'start' | 'stop' | number;
 
 export function round(topic: Topic, random: Random, now: number) {
+  const search =
+    topic.kind === 'find' ? createSearch(cells, random) : undefined;
   const age = topic.milestone;
   const target = age === 15 ? 10000 : age === 45 ? 7500 : 5000;
   const choices =
@@ -40,7 +46,11 @@ export function round(topic: Topic, random: Random, now: number) {
     const elapsed = time - start;
     const expired = elapsed >= limit;
     if (score === undefined) {
-      if (topic.kind === 'stop') {
+      if (search) {
+        if (expired) score = findScore(null, search.mistakes);
+        else if (elapsed >= 0 && typeof action === 'number')
+          score = search.select(action, elapsed);
+      } else if (topic.kind === 'stop') {
         if (expired || (elapsed >= 0 && action === 'stop'))
           score = stopScore(target, expired ? null : Math.round(elapsed));
       } else {
@@ -57,8 +67,8 @@ export function round(topic: Topic, random: Random, now: number) {
         ? 'done'
         : elapsed < 0
           ? 'intro'
-          : topic.kind === 'stop'
-            ? 'stop'
+          : topic.kind !== 'memory'
+            ? topic.kind
             : elapsed < study
               ? 'study'
               : 'answer';
@@ -73,6 +83,7 @@ export function round(topic: Topic, random: Random, now: number) {
       phase,
       elapsed,
       remaining,
+      mistakes: search?.mistakes ?? 0,
       index: answers.length,
       score,
       smiles,
@@ -82,7 +93,14 @@ export function round(topic: Topic, random: Random, now: number) {
   // 顔は提示順と出題順を変え、絵と名前には同じ並びを使う。
   const displayOrder =
     faces && random() < 0.5 ? [1, 2, 0] : faces ? [2, 0, 1] : [0, 1, 2];
-  return { choices, question, target, displayOrder, update };
+  return {
+    answer: search?.answer,
+    choices,
+    question,
+    target,
+    displayOrder,
+    update,
+  };
 }
 export type Round = ReturnType<typeof round>;
 export type Frame = ReturnType<Round['update']>;
