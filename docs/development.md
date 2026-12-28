@@ -29,4 +29,13 @@
 
 ## CD
 
-`main` で検査に通ったビルドを、GitHub Actionsの成果物として30日間保存する。公開先は未定で、自動公開はまだ行わない。
+`main` で検査に通ったビルドを、そのままCloudflare Workersに公開し、ページが開けることを確かめる。設定は `wrangler.jsonc` に置く。プルリクエストでは公開しない。
+
+公開には、GitHubのリポジトリのSecretsに次の2つが必要。値はコードや文書に書かない。
+
+| 名前                    | 値                                                   |
+| ----------------------- | ---------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | 「Edit Cloudflare Workers」の権限で作ったAPIトークン |
+| `CLOUDFLARE_ACCOUNT_ID` | 公開先のCloudflareアカウントのID                     |
+
+部屋の同期は、同じWorkerにDurable Objectsを追加して実装する予定。今は画面だけを配信する。
