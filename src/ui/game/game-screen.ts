@@ -338,10 +338,16 @@ export function mountGame(root: HTMLElement): void {
   const later = (work: () => void, milliseconds: number) => {
     timers.push(setTimeout(work, milliseconds));
   };
+  /** 出ている途中の文字を、全部出す。出し終えていれば何もしない。 */
+  let skipText: (() => void) | null = null;
+  /** 今の問いかけを、どこまで出したか。描き直しても、続きから出す。 */
+  let asked = { key: '', count: 0, isDone: false };
+
   const clearTimers = () => {
     for (const timer of timers) clearTimeout(timer);
     timers = [];
     followPace = () => undefined;
+    skipText = null;
   };
 
   const show = (...children: readonly HTMLElement[]) => {
@@ -628,6 +634,15 @@ export function mountGame(root: HTMLElement): void {
       guide,
       cutIn,
     };
+    // ボタンの処理より先に見る。押して出た次の文字まで、飛ばさないため。
+    main.addEventListener(
+      'click',
+      ({ target }) => {
+        if (target instanceof Element && !target.closest('button'))
+          skipText?.();
+      },
+      { capture: true },
+    );
     ticking = setInterval(paintClock, 250);
     show(main);
   };
@@ -926,6 +941,62 @@ export function mountGame(root: HTMLElement): void {
     return tag;
   };
 
+  /** 文を順に、1文字ずつ出す。残りの文字は、場所だけ先に取っておく。仕様022。 */
+  const typeOut = (
+    lines: readonly HTMLElement[],
+    done: () => void,
+    from = 0,
+    onCount: (count: number) => void = () => undefined,
+  ) => {
+    const texts = lines.map((line) => {
+      const text = line.textContent ?? '';
+      const letters = el('span', {}, '');
+      const rest = el('span', { className: 'untold' }, text);
+      letters.setAttribute('aria-hidden', 'true');
+      rest.setAttribute('aria-hidden', 'true');
+      line.classList.add('told');
+      // 読み上げでは、全文を1回だけ読めるようにする。
+      line.replaceChildren(
+        el('span', { className: 'spoken' }, text),
+        letters,
+        rest,
+      );
+      return { text, letters, rest };
+    });
+    const total = texts.reduce((sum, { text }) => sum + text.length, 0);
+    const time = display.letterTime();
+    const begun = performance.now() - from * time;
+    const paint = (count: number) => {
+      let left = count;
+      for (const { text, letters, rest } of texts) {
+        letters.textContent = text.slice(0, Math.max(0, left));
+        rest.textContent = text.slice(Math.max(0, left));
+        left -= text.length;
+      }
+      onCount(count);
+    };
+    let isDone = false;
+    const finish = () => {
+      if (isDone) return false;
+      isDone = true;
+      paint(total);
+      done();
+      return true;
+    };
+    const step = () => {
+      if (isDone) return;
+      const count =
+        time === 0 ? total : Math.floor((performance.now() - begun) / time);
+      if (count >= total) {
+        finish();
+        return;
+      }
+      paint(count);
+      later(step, time);
+    };
+    return { start: step, finish };
+  };
+
   /** 1文字ずつ出す。途中で「次へ」を押すと、全部出る。 */
   const tellLine = (
     { talk }: Shell,
@@ -934,46 +1005,83 @@ export function mountGame(root: HTMLElement): void {
     page: Page,
     ...extra: readonly (HTMLElement | false)[]
   ) => {
-    const line = el('p', { className: 'line' });
-    // 読み上げでは、全文を1回だけ読めるようにする。
-    const spoken = el('span', { className: 'spoken' }, text);
-    const letters = el('span', {}, '');
-    letters.setAttribute('aria-hidden', 'true');
-    line.append(spoken, letters);
-    let count =
-      display.isCalm() || display.letterTime() === 0 ? text.length : 0;
-    const type = () => {
-      letters.textContent = text.slice(0, count);
-      if (count >= text.length) {
-        start();
-        return;
-      }
-      count += 1;
-      later(type, display.letterTime());
-    };
-    let isStarted = false;
-    const start = () => {
-      if (isStarted) return;
-      isStarted = true;
+    const line = el('p', { className: 'line' }, text);
+    const more = extra.filter((item) => item !== false);
+    const typing = typeOut([line], () => {
+      talk.classList.remove('telling');
       controls.start();
-    };
-    const controls = page(() => {
-      if (count >= text.length) return false;
-      count = text.length;
-      letters.textContent = text;
-      return true;
     });
+    const controls = page(typing.finish);
+    // 「結果まで飛ばす」は、読んでいる途中でも押せる。
+    for (const item of more) {
+      if (!item.matches('button')) item.classList.add('afterword');
+    }
+    talk.classList.add('telling');
     talk.replaceChildren(
       ...[
         who && nameTag(who),
         line,
-        ...extra.filter((item) => item !== false),
+        ...more,
         el('div', { className: 'row' }, controls.control),
       ].filter((item) => item !== null),
     );
     controls.listen();
-    type();
+    typing.start();
     controls.focus();
+  };
+
+  /** 選ぶ時間を、選択肢が見えてから数え始める。AC-018-9。 */
+  const arrive = () => {
+    if (isChoosing && asked.isDone) game?.friends?.arrive();
+  };
+
+  /** 文字を出し終えてから、選択肢や一覧、ボタンを出す。仕様022。 */
+  const ask = (
+    { talk }: Shell,
+    key: string,
+    nodes: readonly HTMLElement[],
+    ready: () => void = () => undefined,
+  ) => {
+    if (asked.key !== key) asked = { key, count: 0, isDone: false };
+    const isAgain = asked.isDone;
+    talk.replaceChildren(...nodes);
+    const lines: readonly HTMLElement[] = nodes.filter((node) =>
+      node.matches('p'),
+    );
+    for (const node of nodes) {
+      if (!lines.includes(node) && !node.matches('.speaker, h2')) {
+        node.classList.add('afterword');
+      }
+    }
+    // 自分に起きた変化は、結果の文章のすぐ後に出し、それから問いかける。
+    const changes = nodes.find((node) => node.matches('.changes'));
+    const before = nodes
+      .slice(0, changes ? nodes.indexOf(changes) : 0)
+      .filter((node) => lines.includes(node))
+      .reduce((sum, { textContent }) => sum + textContent.length, 0);
+    const typing = typeOut(
+      lines,
+      () => {
+        asked.isDone = true;
+        skipText = null;
+        talk.classList.remove('telling');
+        talk.classList.toggle('popping', !isAgain);
+        arrive();
+        ready();
+      },
+      asked.count,
+      (count) => {
+        asked.count = count;
+        changes?.classList.toggle('afterword', count < before);
+      },
+    );
+    if (isAgain) {
+      typing.finish();
+      return;
+    }
+    talk.classList.add('telling');
+    skipText = typing.finish;
+    typing.start();
   };
 
   /** きょうだいの今の暮らしを、言葉だけで見せる。 */
@@ -1856,7 +1964,7 @@ export function mountGame(root: HTMLElement): void {
     sound.play('win');
     parts.stage.hop(ids[0] ?? '');
     const controls = page();
-    parts.talk.replaceChildren(
+    const nodes = [
       el(
         'p',
         { className: 'line' },
@@ -1888,10 +1996,12 @@ export function mountGame(root: HTMLElement): void {
         }),
       ),
       el('div', { className: 'row' }, controls.control),
-    );
+    ];
     controls.listen();
-    controls.start();
-    controls.focus();
+    ask(parts, `ranking:${view.records.indexOf(record)}`, nodes, () => {
+      controls.start();
+      controls.focus();
+    });
   };
 
   const playContest = (
@@ -1930,10 +2040,10 @@ export function mountGame(root: HTMLElement): void {
     parts.stage.show(gathering(view, contest.players), contest.topic);
     parts.stage.hop(...contest.players);
     if (!isMine) {
-      parts.talk.replaceChildren(
+      ask(parts, `watch:${ageNow()}:${contest.topic}`, [
         el('p', { className: 'line' }, `「${contest.topic}」の最中……`),
         el('p', {}, reason),
-      );
+      ]);
       return;
     }
     const play = () => {
@@ -1942,7 +2052,7 @@ export function mountGame(root: HTMLElement): void {
       playContest(parts, contest, task.replay);
     };
     const start = button(task.replay ? 'もう1回' : '始める', play, 'primary');
-    parts.talk.replaceChildren(
+    const nodes = [
       el(
         'p',
         { className: 'line' },
@@ -1953,10 +2063,12 @@ export function mountGame(root: HTMLElement): void {
       el('p', {}, instructionOf(topicOf(contest.topic))),
       el('p', { className: 'note' }, reason),
       el('div', { className: 'row' }, start),
-    );
-    start.focus();
-    // 友達を待たせすぎないよう、押さなくても始まる。
-    if (game?.friends) later(play, START_TIME);
+    ];
+    ask(parts, `contest:${ageNow()}:${task.replay}`, nodes, () => {
+      start.focus();
+      // 友達を待たせすぎないよう、押さなくても始まる。
+      if (game?.friends) later(play, START_TIME);
+    });
   };
 
   const showEvent = (
@@ -2096,9 +2208,13 @@ export function mountGame(root: HTMLElement): void {
     }
     const isMine = !['wait', 'cheer', 'love', 'cheerLove'].includes(task.kind);
     const speaker = isMine ? view.me.id : (view.turn?.sibling ?? view.gambler);
-    parts.talk.replaceChildren(
-      ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
-      ...taskBody(view, task),
+    ask(
+      parts,
+      JSON.stringify([ageNow(), task, view.turn, view.gambler, hasCheered]),
+      [
+        ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
+        ...taskBody(view, task),
+      ],
     );
     if (selected) {
       parts.stage.hop(view.me.id);
@@ -2130,7 +2246,7 @@ export function mountGame(root: HTMLElement): void {
         sound.play('reveal');
         parts.stage.hop(...view.order);
         const controls = pager(view, beat, 1, () => finish(beat, view));
-        parts.talk.replaceChildren(
+        const nodes = [
           el('p', { className: 'line' }, 'みんなの答えが、出そろった。'),
           el(
             'ul',
@@ -2145,10 +2261,12 @@ export function mountGame(root: HTMLElement): void {
             ),
           ),
           el('div', { className: 'row' }, controls.control),
-        );
+        ];
         controls.listen();
-        controls.start();
-        controls.focus();
+        ask(parts, `reveal:${beat.records.join()}`, nodes, () => {
+          controls.start();
+          controls.focus();
+        });
         break;
       }
       case 'answer': {
@@ -2400,7 +2518,6 @@ export function mountGame(root: HTMLElement): void {
     paintNotice(shell, view);
     paintReactions(shell, view, beat);
     isChoosing = beat.kind === 'now' && view.task.kind !== 'wait';
-    if (isChoosing) game.friends?.arrive();
     paintClock();
     shell.main.querySelector('.sheet')?.remove();
     if (opened) shell.main.append(lifeSheet(view, opened));
@@ -2419,17 +2536,31 @@ export function mountGame(root: HTMLElement): void {
         view.contest?.topic,
       ],
     ]);
-    if (key === shownKey) return;
+    if (key === shownKey) {
+      // つなぎ直した後にも、伝わるようにする。
+      arrive();
+      return;
+    }
     shownKey = key;
     paintShelves(shell, view);
     clearTimers();
     closeContest();
     shell.year.hidden = true;
+    shell.talk.classList.remove('telling', 'popping');
+    if (beat.kind !== 'now') asked = { key: '', count: 0, isDone: false };
     showBeat(shell, view, beat);
     paintSize(shell);
     sound.music(tuneOf(shell.place.textContent, shell.stage.place()));
     shell.shelves.hidden = shell.stage.place() !== 'living-room';
   };
+
+  document.addEventListener('keydown', (event) => {
+    const isFree = document.activeElement === document.body;
+    if (!skipText || !isFree || event.repeat) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    skipText();
+  });
 
   // 招待のリンクで開いたか、対戦の途中で画面を閉じたときは、部屋へ進む。
   const invited = readCode(

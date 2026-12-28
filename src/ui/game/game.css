@@ -339,6 +339,33 @@ html:not(.calm) .cut-in {
   font-weight: 700;
   line-height: 1.5;
 }
+/* 文字の場所を先に取り、出ている途中で行が動かないようにする。 */
+.told {
+  position: relative;
+}
+.untold,
+.telling .afterword {
+  visibility: hidden;
+}
+html:not(.calm) .popping :is(.choices, .revealed) > *,
+html:not(.calm) .popping .row {
+  animation: pop-in 180ms steps(4) var(--wait, 0ms) backwards;
+}
+.popping :is(.choices, .revealed) > :nth-child(2) {
+  --wait: 90ms;
+}
+.popping :is(.choices, .revealed) > :nth-child(3) {
+  --wait: 180ms;
+}
+.popping :is(.choices, .revealed) > :nth-child(n + 4) {
+  --wait: 270ms;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
 .spoken {
   position: absolute;
   width: 1px;

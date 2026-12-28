@@ -159,9 +159,17 @@ export const savings = () =>
       choices: {},
     },
   }));
-const openSavings = async (world: ScreenWorld): Promise<void> => {
+/** 問いかけの文字が出始めたところで止める。 */
+export const askSavings = async (world: ScreenWorld): Promise<void> => {
   const game = savings();
   await open(world, game, seenAll(game.state, 18, ['talk:18:savings-18:']));
+};
+/** 絵を押して、残りの文字を全部出す。 */
+export const skipText = ({ page }: Pick<ScreenWorld, 'page'>) =>
+  page.locator('.stage canvas').click();
+const openSavings = async (world: ScreenWorld): Promise<void> => {
+  await askSavings(world);
+  await skipText(world);
   await world.page.locator('.choice').first().waitFor();
 };
 const boxOf = async (locator: Locator) =>
@@ -239,7 +247,9 @@ Then(
   '選択が決まり、ほかの人を待っていることが見える',
   async function (this: ScreenWorld) {
     assert.equal(await this.page.locator('.choice').count(), 0);
-    await this.page.getByText('ほかの人を待っています').waitFor();
+    await this.page
+      .locator('.line .spoken', { hasText: 'ほかの人を待っています' })
+      .waitFor();
   },
 );
 
