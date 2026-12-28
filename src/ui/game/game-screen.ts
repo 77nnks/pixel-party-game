@@ -34,6 +34,7 @@ import { lifeCatalog } from '../../domain/life-catalog/catalog.ts';
 import {
   type Choice,
   LIFE_PILLARS,
+  type LifeLength,
   type LifePillar,
   type Skill,
 } from '../../domain/life-catalog/types.ts';
@@ -43,6 +44,11 @@ import {
   SEASONS,
 } from '../../domain/life-catalog/script.ts';
 import { scripts } from '../../domain/life-catalog/scripts.ts';
+import {
+  type Corner,
+  livingRoomAt,
+  type Memento,
+} from '../../domain/living-room/living-room.ts';
 import type { Outlook } from '../../domain/match/gamble.ts';
 import type { AxisMark } from '../../domain/life-review/axes.ts';
 import {
@@ -54,7 +60,7 @@ import {
 import { characterAvatar } from './guests.ts';
 import { eventReward, loveProspect } from '../../domain/match/match.ts';
 import type { GoalProgress } from '../../domain/match/happiness.ts';
-import type { LifeRecord } from '../../domain/match/match-state.ts';
+import type { LastMatch, LifeRecord } from '../../domain/match/match-state.ts';
 import { findScene, isAvailable } from '../../domain/match/scenes.ts';
 import type { ContestView, MatchView, Task } from '../../domain/match/view.ts';
 import {
@@ -75,12 +81,20 @@ import { mountRooms } from '../room/rooms.ts';
 import type { OpenLink } from '../room/link.ts';
 import { type Cast, lineUp, settingAt, speakerOf } from './casting.ts';
 import { drawSeated } from './character.ts';
-import { button, face, picture } from '../parts.ts';
+import {
+  drawShelves,
+  type Shelf,
+  keepsakeIcon,
+  SHELF_WIDTH,
+  SHELVES,
+} from './mementos.ts';
+import { button, face, LENGTHS, picture } from '../parts.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
 const ROOM_KEY = 'online-room';
 const PAST_KEY = 'past-matches';
+const LAST_KEY = 'last-match';
 
 const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
   work: '仕事',
@@ -197,6 +211,16 @@ const storage = {
 
 const pastMatches = () => readMatches(storage.get(PAST_KEY));
 
+/** 直前にひとりで遊んだ対戦。 */
+const lastMatch = (): LastMatch | undefined => {
+  try {
+    const last = JSON.parse(storage.get(LAST_KEY) ?? 'null') as LastMatch;
+    return Array.isArray(last?.scenes) ? last : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** 部屋に戻るための保存。 */
 interface SavedSeat {
   readonly code: string;
@@ -243,14 +267,23 @@ const savedGame = () => {
   }
 };
 
+/** 棚は、きょうだいの並び順に付ける。 */
+const shelvesOf = (corners: readonly Corner[], avatars: readonly Avatar[]) =>
+  corners.map(({ shelf }, i) => ({
+    color: ownColors[avatars[i]?.own ?? initialAvatar.own],
+    pictures: shelf.map(({ picture }) => picture),
+  }));
+
 const roomPicture = (
   avatars: readonly Avatar[],
   age: Milestone,
   label: string,
+  shelves: readonly Shelf[] = [],
 ) => {
   const { canvas, context } = picture(192, 72, label);
   const paint = () => {
     context.drawImage(room, 0, 0);
+    drawShelves(context, shelves);
     drawSeated(context, avatars, age);
   };
   if (room.complete) paint();
@@ -271,6 +304,7 @@ interface Shell {
   readonly clock: HTMLElement;
   readonly notice: HTMLElement;
   readonly reactions: HTMLElement;
+  readonly shelves: HTMLElement;
   readonly stage: Stage;
   readonly place: HTMLElement;
   readonly year: HTMLElement;
@@ -361,9 +395,10 @@ export function mountGame(root: HTMLElement): void {
   };
 
   const beginSolo = (next: ReturnType<typeof startSoloGame>, seen: Progress) =>
-    begin(next, seen, () =>
-      storage.set(SAVE_KEY, JSON.stringify({ game: next.save(), progress })),
-    );
+    begin(next, seen, () => {
+      storage.set(SAVE_KEY, JSON.stringify({ game: next.save(), progress }));
+      storage.set(LAST_KEY, JSON.stringify(next.last()));
+    });
 
   /** 部屋で始まった対戦に入る。前に見た所があれば、その続きから。 */
   const beginOnline = (open: OpenLink) => {
@@ -493,9 +528,37 @@ export function mountGame(root: HTMLElement): void {
         const avatar = { ...made, name: made.name.trim() || 'あき' };
         save(avatar);
         close();
-        beginSolo(startSoloGame({ avatar, random: Math.random }), nothingSeen);
+        chooseLength(avatar);
       },
     });
+  };
+
+  /** ひとりで遊ぶ前に、1回の長さを選ぶ。 */
+  const chooseLength = (avatar: Avatar) => {
+    const choices = (Object.keys(LENGTHS) as LifeLength[]).map((lifeLength) =>
+      card(...LENGTHS[lifeLength], () => {
+        const previous = lastMatch();
+        beginSolo(
+          startSoloGame({ avatar, random: Math.random, lifeLength, previous }),
+          nothingSeen,
+        );
+      }),
+    );
+    show(
+      el(
+        'main',
+        { className: 'title' },
+        el(
+          'section',
+          { className: 'panel' },
+          el('h1', {}, '人生の長さを選ぶ'),
+          el('p', {}, '途中で閉じても、続きから遊べます。'),
+          el('div', { className: 'lengths' }, ...choices),
+          el('div', { className: 'row' }, button('戻る', title)),
+        ),
+      ),
+    );
+    choices[0]?.focus();
   };
 
   const computerNote = (id: SiblingId) => {
@@ -520,6 +583,7 @@ export function mountGame(root: HTMLElement): void {
     clock.setAttribute('role', 'timer');
     const notice = el('div', { className: 'notice', role: 'status' });
     const reacting = el('div', { className: 'reactions' });
+    const shelves = el('div', { className: 'shelves' });
     const main = el(
       'main',
       { className: 'game' },
@@ -527,6 +591,7 @@ export function mountGame(root: HTMLElement): void {
         'section',
         { className: 'stage' },
         stage.canvas,
+        shelves,
         year,
         road,
         place,
@@ -548,6 +613,7 @@ export function mountGame(root: HTMLElement): void {
       clock,
       notice,
       reactions: reacting,
+      shelves,
     };
     ticking = setInterval(paintClock, 250);
     show(main);
@@ -844,6 +910,79 @@ export function mountGame(root: HTMLElement): void {
   };
 
   /** きょうだいの今の暮らしを、言葉だけで見せる。 */
+  const cornersAt = (view: MatchView, age: number) =>
+    livingRoomAt(view.order, view.records, age, lifeCatalog);
+
+  /** 居間の棚を今の年齢にそろえ、押すと持ち主の品が見えるようにする。 */
+  const paintShelves = ({ stage, shelves }: Shell, view: MatchView) => {
+    const corners = cornersAt(view, ageNow());
+    stage.furnish(shelvesOf(corners, view.order.map(avatarOf)));
+    shelves.replaceChildren(
+      ...corners.flatMap(({ owner, shelf }, i) => {
+        const place = SHELVES[i];
+        if (!place || shelf.length === 0) return [];
+        const open = button('', () => {
+          opened = owner;
+          render();
+        });
+        open.ariaLabel = `${nameOf(view, owner)}の思い出の品`;
+        // 絵は真ん中を基準に切り取られるので、真ん中からの距離で置く。
+        const middle = place.left + SHELF_WIDTH / 2 - 96;
+        open.style.setProperty('--x', String(middle));
+        open.style.setProperty('--y', String(place.top - 3));
+        return [open];
+      }),
+    );
+  };
+
+  /** 押すと、何歳のどんな思い出かが見える。 */
+  const keepsakeItem = ({
+    name,
+    picture: kind,
+    milestone,
+    path,
+    text,
+  }: Memento) => {
+    const story = el(
+      'p',
+      { hidden: true },
+      `${milestone}歳『${path}』。${text}`,
+    );
+    const open = el(
+      'button',
+      {
+        type: 'button',
+        className: 'keepsake',
+        onclick: () => {
+          story.hidden = !story.hidden;
+          open.setAttribute('aria-expanded', String(!story.hidden));
+        },
+      },
+      keepsakeIcon(kind),
+      name,
+    );
+    open.setAttribute('aria-expanded', 'false');
+    return el('li', {}, open, story);
+  };
+
+  const keepsakesOf = (view: MatchView, id: SiblingId): HTMLElement[] => {
+    const corner = cornersAt(view, ageNow()).find(({ owner }) => owner === id);
+    if (!corner || corner.shelf.length === 0) return [];
+    const old = el(
+      'ul',
+      { className: 'keepsakes', hidden: true },
+      ...corner.box.map(keepsakeItem),
+    );
+    const box = button(`思い出の箱（${corner.box.length}）`, () => {
+      old.hidden = !old.hidden;
+    });
+    return [
+      el('h3', {}, '居間にある品'),
+      el('ul', { className: 'keepsakes' }, ...corner.shelf.map(keepsakeItem)),
+      ...(corner.box.length > 0 ? [box, old] : []),
+    ];
+  };
+
   const lifeSheet = (view: MatchView, id: SiblingId) => {
     const close = () => {
       opened = null;
@@ -870,9 +1009,14 @@ export function mountGame(root: HTMLElement): void {
       lived.length > 0
         ? el('ul', {}, ...lived)
         : el('p', {}, 'まだ、人生は始まったばかり。'),
-      button('閉じる', close, 'primary'),
+      ...keepsakesOf(view, id),
+      button('閉じる', close, 'primary close'),
     );
-    queueMicrotask(() => sheet.querySelector('button')?.focus());
+    queueMicrotask(() =>
+      sheet
+        .querySelector<HTMLElement>('.close')
+        ?.focus({ preventScroll: true }),
+    );
     return sheet;
   };
 
@@ -984,7 +1128,7 @@ export function mountGame(root: HTMLElement): void {
         const scene = findScene(lifeCatalog, task.sceneId);
         const shared = scene.choices.some(({ claim }) => claim);
         return [
-          el('p', { className: 'line' }, scripts[scene.id]?.ask ?? scene.text),
+          el('p', { className: 'line' }, scripts[scene.id]?.ask ?? scene.title),
           ...(shared
             ? [
                 el(
@@ -2012,6 +2156,12 @@ export function mountGame(root: HTMLElement): void {
         'main',
         { className: 'finale' },
         el('h1', {}, BIRTHS[results.length]?.[1] ?? ''),
+        roomPicture(
+          [],
+          65,
+          '全員の思い出の品がそろった居間',
+          shelvesOf(cornersAt(view, Infinity), view.order.map(avatarOf)),
+        ),
         livesOf(match),
         finaleRow,
       ),
@@ -2139,10 +2289,12 @@ export function mountGame(root: HTMLElement): void {
     ]);
     if (key === shownKey) return;
     shownKey = key;
+    paintShelves(shell, view);
     clearTimers();
     closeContest();
     shell.year.hidden = true;
     showBeat(shell, view, beat);
+    shell.shelves.hidden = shell.stage.place() !== 'living-room';
   };
 
   // 招待のリンクで開いたか、対戦の途中で画面を閉じたときは、部屋へ進む。

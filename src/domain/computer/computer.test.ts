@@ -21,7 +21,15 @@ const personality = (id: PersonalityId) => {
   return found;
 };
 
-const real = { catalog: lifeCatalog, random: seededRandom(1) };
+const real = {
+  catalog: {
+    ...lifeCatalog,
+    scenes: lifeCatalog.scenes.filter(
+      ({ id, milestone }) => milestone !== 5 || id === 'cake-5',
+    ),
+  },
+  random: seededRandom(1),
+};
 /** 商店街のケーキの場面（5歳）まで進める。 */
 const atCake = (): MatchState => {
   let state = startMatch(

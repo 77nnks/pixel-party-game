@@ -1,3 +1,5 @@
+import { episodeAxes } from '../life-catalog/episodes/index.ts';
+
 export type Axes = readonly [
   path: '飛び込む' | '見きわめる',
   value: '自分の夢' | 'まわりの人',
@@ -7,12 +9,13 @@ export type Axes = readonly [
 export type AxisMark = Axes[number];
 
 type Nullable<T> = { [K in keyof T]: T[K] | null };
-type Marks = Nullable<Axes>;
+export type Marks = Nullable<Axes>;
 
 // 仮。道の選び方、大事にするもの、決め方の順。null はその軸を数えない。
 export const choiceAxes: Readonly<
   Record<string, Readonly<Record<string, Marks>>>
 > = {
+  ...episodeAxes,
   'cake-5': {
     want: ['飛び込む', '自分の夢', '気持ち'],
     give: ['見きわめる', 'まわりの人', '気持ち'],

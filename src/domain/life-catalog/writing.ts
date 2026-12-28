@@ -1,6 +1,7 @@
 import type {
   Aftermath,
   Choice,
+  Keepsake,
   LifePillar,
   Path,
   PillarChanges,
@@ -36,12 +37,13 @@ interface PathOptions {
   /** 役立つ得意。書かなければ、育つ得意と同じにする。 */
   readonly helpful?: Skill;
   readonly memory?: string;
+  readonly keepsake?: Keepsake;
 }
 
 export const path = (
   label: string,
   hints: readonly string[],
-  { grows, helpful = grows, memory }: PathOptions,
+  { grows, helpful = grows, memory, keepsake }: PathOptions,
   ...aftermaths: readonly Aftermath[]
 ): Path => ({
   label,
@@ -49,6 +51,7 @@ export const path = (
   grows: grows ? [grows] : [],
   ...(helpful ? { helpfulSkill: helpful } : {}),
   ...(memory ? { memory } : {}),
+  ...(keepsake ? { keepsake } : {}),
   aftermaths,
 });
 

@@ -1,7 +1,17 @@
 import type { Avatar } from '../domain/avatar/index.ts';
+import type { LifeLength } from '../domain/life-catalog/types.ts';
 import type { Milestone } from '../domain/shared/types.ts';
 import { el } from './dom.ts';
 import { drawFace, FACE } from './game/character.ts';
+
+/** 人生の長さの、名前と説明。 */
+export const LENGTHS: Readonly<
+  Record<LifeLength, readonly [name: string, note: string]>
+> = {
+  short: ['短め', '節目ごとに、出来事が1つ'],
+  normal: ['ふつう', '節目ごとに、出来事が2つ'],
+  long: ['じっくり', '節目ごとに、出来事が4つ'],
+};
 
 /** どの画面でも使う、小さな部品。 */
 

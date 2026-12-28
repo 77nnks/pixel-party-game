@@ -34,6 +34,33 @@ export interface Aftermath {
   readonly trouble?: { readonly text: string; readonly pillar: LifePillar };
 }
 
+export const KEEPSAKE_PICTURES = [
+  'drawing',
+  'box',
+  'book',
+  'trophy',
+  'guitar',
+  'telescope',
+  'plant',
+  'dog',
+  'photo',
+  'mug',
+  'tool',
+  'ball',
+  'shell',
+  'letter',
+  'cake',
+  'radio',
+  'hat',
+  'bag',
+] as const;
+
+/** 思い出の品。絵は、題材の近いものを使い回す。 */
+export interface Keepsake {
+  readonly name: string;
+  readonly picture: (typeof KEEPSAKE_PICTURES)[number];
+}
+
 /** 選んで進む道。家の力を使えなかったときの別の道も、同じ形で表す。 */
 export interface Path {
   readonly label: string;
@@ -42,6 +69,8 @@ export interface Path {
   readonly grows: readonly Skill[];
   readonly helpfulSkill?: Skill;
   readonly memory?: string;
+  /** 実家の居間に残る品。 */
+  readonly keepsake?: Keepsake;
   readonly aftermaths: readonly Aftermath[];
 }
 
@@ -58,11 +87,16 @@ export interface Scene {
   readonly id: string;
   readonly milestone: Milestone;
   readonly title: string;
-  readonly text: string;
+  /** 台本の前に書いた、場面のあらまし。 */
+  readonly text?: string;
   /** 全員に同時に届く、家族の場面。 */
   readonly family?: true;
+  /** 1人ずつの場面が足りないときだけ届く、家族の場面。 */
+  readonly spare?: true;
   /** この思い出を持つ人にだけ届く。 */
   readonly followsMemory?: string;
+  /** この場面が前に届いた対戦だけで届く、家族の場面。 */
+  readonly followsScene?: string;
   readonly choices: readonly Choice[];
 }
 

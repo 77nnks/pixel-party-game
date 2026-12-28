@@ -40,6 +40,7 @@ import {
   type Answer,
   type GambleChance,
   type Gratitude,
+  type LastMatch,
   type LifeRecord,
   type MatchContext,
   type MatchState,
@@ -80,7 +81,15 @@ export interface MatchSetup {
     readonly id: SiblingId;
     readonly name: string;
   }[];
+  /** 直前の対戦。同じ家族と、同じ場面が続かないようにする。 */
+  readonly previous?: LastMatch | undefined;
 }
+
+/** 次の対戦に伝えること。 */
+export const lastMatchOf = (state: MatchState): LastMatch => ({
+  familyId: state.familyId,
+  scenes: state.dealtScenes,
+});
 
 export const milestoneOf = (state: MatchState): Milestone => {
   const milestone = MILESTONES[state.milestoneIndex];
@@ -124,7 +133,9 @@ export function startMatch(
   if (count < 2 || count > 4) {
     throw new RuleViolation('きょうだいは2人から4人です');
   }
-  const family = pick(catalog.families, random);
+  const { previous } = setup;
+  const others = catalog.families.filter(({ id }) => id !== previous?.familyId);
+  const family = pick(others.length > 0 ? others : catalog.families, random);
   const skills = Object.fromEntries(
     SKILLS.map((skill) => [skill, family.startingSkills[skill] ?? 0]),
   ) as Skills;
@@ -151,6 +162,7 @@ export function startMatch(
     support: 0,
     gratitudes: [],
     dealtScenes: [],
+    seenBefore: previous?.scenes ?? [],
     records: [],
     phase: { kind: 'choosingGoals' },
   };
@@ -212,18 +224,11 @@ function enterMilestone(
   return deal({ ...state, milestoneIndex, round: 0, support }, context);
 }
 
-function deal(
-  state: MatchState,
-  { catalog, random }: MatchContext,
-): MatchState {
-  const scenes = dealScenes(
-    catalog,
-    milestoneOf(state),
-    state.siblings,
-    state.dealtScenes,
-    state.records,
-    random,
-  );
+/** 次の場面を届ける。届ける場面がなくなったら、節目を終える。 */
+function deal(state: MatchState, context: MatchContext): MatchState {
+  const { catalog, random } = context;
+  const scenes = dealScenes(catalog, milestoneOf(state), state, random);
+  if (!scenes) return finishScenes(state, context);
   const dealt = {
     ...state,
     dealtScenes: [...new Set([...state.dealtScenes, ...Object.values(scenes)])],
@@ -260,10 +265,13 @@ function proceed(state: MatchState, context: MatchContext): MatchState {
   const round = state.round + 1;
   return round < SCENES_PER_MILESTONE[state.lifeLength]
     ? deal({ ...state, round }, context)
-    : ROMANCE.includes(milestoneOf(state))
-      ? startRomance(state, context)
-      : endMilestone(state, context);
+    : finishScenes(state, context);
 }
+
+const finishScenes = (state: MatchState, context: MatchContext): MatchState =>
+  ROMANCE.includes(milestoneOf(state))
+    ? startRomance(state, context)
+    : endMilestone(state, context);
 
 const endMilestone = (state: MatchState, context: MatchContext): MatchState =>
   FAMILY_EVENTS[state.lifeLength].includes(milestoneOf(state))

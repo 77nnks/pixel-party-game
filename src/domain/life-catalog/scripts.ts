@@ -1,3 +1,4 @@
+import { episodeScripts } from './episodes/index.ts';
 import type { Cue, Line, Script, Speaker } from './script.ts';
 
 const tell = (text: string, cue?: Cue): Line =>
@@ -7,6 +8,7 @@ const say = (who: Speaker, text: string, cue?: Cue): Line =>
 
 /** 場面の印ごとの台本。家族の場面では、だれの番でもないので、きょうだいは話さない。 */
 export const scripts: Readonly<Record<string, Script>> = {
+  ...episodeScripts,
   'cake-5': {
     place: 'living-room',
     season: 'spring',

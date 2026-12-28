@@ -5,17 +5,10 @@ import { SEATS } from '../../domain/room/room.ts';
 import { mountAvatarMaker } from '../avatar/index.ts';
 import { ownColors } from '../avatar/sprites.ts';
 import { el } from '../dom.ts';
-import { button, face } from '../parts.ts';
+import { button, face, LENGTHS } from '../parts.ts';
 import { type Ending, makeRoom, type OpenLink, openLink } from './link.ts';
 import './rooms.css';
 
-const LENGTHS: Readonly<
-  Record<LifeLength, readonly [name: string, note: string]>
-> = {
-  short: ['短め', '節目ごとに、出来事が1つ'],
-  normal: ['ふつう', '節目ごとに、出来事が2つ'],
-  long: ['じっくり', '節目ごとに、出来事が4つ'],
-};
 const ENDINGS: Readonly<Record<Ending, string>> = {
   unknown: 'その合言葉の部屋は、見つかりません。数字を確かめてください。',
   full: 'その部屋は、もう4人でいっぱいです。',

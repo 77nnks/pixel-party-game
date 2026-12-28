@@ -35,9 +35,9 @@ export const PERSONALITIES: readonly Personality[] = [
   {
     id: 'caring',
     name: '家族思い',
-    likes: { work: 1, money: 1.1, love: 1.3, siblings: 1.4, freeTime: 1 },
+    likes: { work: 1, money: 1.1, love: 1.25, siblings: 1.2, freeTime: 1 },
     claim: -0.2,
-    yield: 0.7,
+    yield: 0.5,
     compete: 0.25,
     help: 0.95,
     ask: 0.95,

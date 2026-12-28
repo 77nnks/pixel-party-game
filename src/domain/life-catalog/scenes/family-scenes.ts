@@ -15,7 +15,11 @@ export const familyScenes: readonly Scene[] = [
         path(
           '「ぼくの、わたしの！」と手をのばす',
           ['ケーキを食べられるかも', 'けんかになるかも'],
-          { grows: 'body', memory: 'cake-ate' },
+          {
+            keepsake: { name: 'ケーキのろうそく', picture: 'cake' },
+            grows: 'body',
+            memory: 'cake-ate',
+          },
           good('いちばん大きないちごを食べた。世界一おいしかった。', {
             freeTime: 2,
           }),
@@ -36,6 +40,7 @@ export const familyScenes: readonly Scene[] = [
                 love: 1,
               }),
               soso('ケーキの絵を、枕の下に入れて寝た。', { freeTime: 1 }),
+              soso('絵のケーキに、名前まで付けた。', { freeTime: 1 }),
             ),
           },
         },
@@ -45,7 +50,11 @@ export const familyScenes: readonly Scene[] = [
         path(
           '泣きそうなきょうだいに、ゆずる',
           ['きょうだいが喜びそう', '自分は食べられない'],
-          { grows: 'social', memory: 'cake-gave' },
+          {
+            keepsake: { name: 'いちごの皿', picture: 'cake' },
+            grows: 'social',
+            memory: 'cake-gave',
+          },
           good('「ありがとう」と、いちごを一切れくれた。', {
             siblings: 2,
             love: 1,
@@ -53,6 +62,9 @@ export const familyScenes: readonly Scene[] = [
           soso('がまんした。夜、母がこっそり頭をなでてくれた。', {
             siblings: 1,
             love: 1,
+          }),
+          soso('ゆずったあとの皿は、ぴかぴかだった。ふしぎだ。', {
+            siblings: 2,
           }),
         ),
         { yields: true },
@@ -62,12 +74,17 @@ export const familyScenes: readonly Scene[] = [
         path(
           'ケーキより、絵をかくほうが楽しい',
           ['好きなことに夢中になれそう'],
-          { grows: 'expression', memory: 'cake-drew' },
+          {
+            keepsake: { name: 'ケーキの絵', picture: 'drawing' },
+            grows: 'expression',
+            memory: 'cake-drew',
+          },
           good('かいたケーキが本物みたいで、みんなが集まってきた。', {
             freeTime: 1,
             siblings: 1,
           }),
           soso('クレヨンが1本、短くなった。', { freeTime: 1 }),
+          soso('くやしがる声を、絵の中にかきこんだ。', { freeTime: 1 }),
         ),
       ),
     ],
@@ -84,7 +101,10 @@ export const familyScenes: readonly Scene[] = [
         path(
           'スイミングに通いたい',
           ['体が丈夫になりそう', '家のお金を使う'],
-          { grows: 'body' },
+          {
+            keepsake: { name: 'スイミングの帽子', picture: 'hat' },
+            grows: 'body',
+          },
           good('はじめて25メートルを泳ぎきった。', { freeTime: 2, work: 1 }),
           soso('水が鼻に入って泣いたけれど、やめなかった。', { freeTime: 1 }),
           soso('帰り道のアイスが、いちばんの楽しみになった。', {
@@ -100,6 +120,7 @@ export const familyScenes: readonly Scene[] = [
               { grows: 'body' },
               good('川の先生と呼ばれるほど、うまくなった。', { freeTime: 1 }),
               soso('サンダルを片方、流された。', { freeTime: 1 }),
+              soso('川の魚に、足をつつかれて笑った。', { freeTime: 1 }),
             ),
           },
         },
@@ -109,7 +130,7 @@ export const familyScenes: readonly Scene[] = [
         path(
           '英語の教室に通いたい',
           ['勉強が得意になりそう', '家のお金を使う'],
-          { grows: 'study' },
+          { keepsake: { name: '英語の絵本', picture: 'book' }, grows: 'study' },
           good('外国のお客さんと話せて、店じゅうが驚いた。', {
             work: 2,
             love: 1,
@@ -125,6 +146,7 @@ export const familyScenes: readonly Scene[] = [
               { grows: 'study' },
               good('司書さんが、特別に本を取り寄せてくれた。', { work: 1 }),
               soso('むずかしい本を枕にして、昼寝をした。', { freeTime: 1 }),
+              soso('「しずかに」と、3回言われた。', { work: 1 }),
             ),
           },
         },
@@ -140,6 +162,7 @@ export const familyScenes: readonly Scene[] = [
             love: 1,
           }),
           soso('少しだけ、うらやましかった。', { siblings: 1, freeTime: 1 }),
+          soso('おさがりの水着だけ、もらった。', { siblings: 1, love: 1 }),
         ),
         { yields: true },
       ),
@@ -148,12 +171,16 @@ export const familyScenes: readonly Scene[] = [
         path(
           '家の仕事を手伝う',
           ['ものづくりが得意になりそう', 'おこづかいがもらえそう'],
-          { grows: 'craft' },
+          {
+            keepsake: { name: '小さな前かけ', picture: 'bag' },
+            grows: 'craft',
+          },
           good('「筋がいい」と、父がはじめてほめてくれた。', {
             work: 1,
             money: 1,
           }),
           soso('粉まみれ、水まみれ。でも楽しかった。', { money: 1 }),
+          soso('つまみ食いを、父に見られていた。', { love: 1, money: 1 }),
         ),
       ),
     ],
@@ -170,7 +197,11 @@ export const familyScenes: readonly Scene[] = [
         path(
           '遠くの大学に行きたい',
           ['仕事の道が広がりそう', '家の貯金を使う'],
-          { grows: 'study', memory: 'went-far' },
+          {
+            keepsake: { name: '大学の古い教科書', picture: 'book' },
+            grows: 'study',
+            memory: 'went-far',
+          },
           good('夢中で学び、先生に「残らないか」と誘われた。', {
             work: 3,
             love: 1,
@@ -196,6 +227,10 @@ export const familyScenes: readonly Scene[] = [
                 work: 1,
                 money: 1,
               }),
+              soso('夜の教室の友達と、始発まで語り合った。', {
+                work: 1,
+                love: 1,
+              }),
             ),
           },
         },
@@ -205,7 +240,11 @@ export const familyScenes: readonly Scene[] = [
         path(
           '専門学校で、好きなことを学びたい',
           ['好きなことを仕事にできそう', '家の貯金を使う'],
-          { grows: 'expression', memory: 'went-far' },
+          {
+            keepsake: { name: '卒業制作の下絵', picture: 'drawing' },
+            grows: 'expression',
+            memory: 'went-far',
+          },
           good('卒業制作が、街の広場にかざられた。', { work: 2, freeTime: 2 }),
           soso('変わった友達が、たくさんできた。', { work: 1, freeTime: 2 }),
           bad('まわりの才能に、打ちのめされた。', { work: 1, freeTime: 1 }),
@@ -224,6 +263,7 @@ export const familyScenes: readonly Scene[] = [
                 work: 1,
                 money: 1,
               }),
+              soso('はじめて作った物は、親方の漬物石になった。', { work: 2 }),
             ),
           },
         },
@@ -236,6 +276,10 @@ export const familyScenes: readonly Scene[] = [
           { grows: 'social', memory: 'worked-young' },
           good('駅のホームで、固い約束をした。', { siblings: 2, work: 2 }),
           soso('見送ったあと、少しだけ泣いた。', { siblings: 2, money: 1 }),
+          soso('空いた部屋が、少しだけ広く見えた。', {
+            siblings: 2,
+            freeTime: 1,
+          }),
         ),
         { yields: true },
       ),
@@ -244,7 +288,11 @@ export const familyScenes: readonly Scene[] = [
         path(
           '地元で働き始める',
           ['すぐにお金をかせげそう'],
-          { grows: 'body', memory: 'worked-young' },
+          {
+            keepsake: { name: '初任給の封筒', picture: 'letter' },
+            grows: 'body',
+            memory: 'worked-young',
+          },
           good('はじめての給料で、家族にすしをおごった。', {
             money: 2,
             love: 1,
@@ -267,7 +315,11 @@ export const familyScenes: readonly Scene[] = [
         path(
           '継いで、新しくする',
           ['仕事が充実しそう', '家のお金を使う'],
-          { grows: 'craft', memory: 'inherited' },
+          {
+            keepsake: { name: '新しい店ののれん', picture: 'bag' },
+            grows: 'craft',
+            memory: 'inherited',
+          },
           good('新しい看板メニューに、行列ができた。', { work: 3, money: 1 }),
           soso('常連さんが、変わらず来てくれる。', { work: 2, love: 1 }),
           crisis(
@@ -287,6 +339,7 @@ export const familyScenes: readonly Scene[] = [
                 work: 1,
                 freeTime: 1,
               }),
+              soso('結局、家の味に似てきた。', { work: 1, love: 1 }),
             ),
           },
         },
@@ -304,6 +357,10 @@ export const familyScenes: readonly Scene[] = [
           soso('手伝いのお礼は、いつも売れ残りだった。', {
             siblings: 2,
             freeTime: 1,
+          }),
+          soso('手伝いのほうが、本業より忙しい日もある。', {
+            siblings: 2,
+            money: 1,
           }),
         ),
         { yields: true },
@@ -327,7 +384,7 @@ export const familyScenes: readonly Scene[] = [
         path(
           '大切な人と、静かに暮らす',
           ['家庭が温かくなりそう', '自分の時間がとれそう'],
-          { grows: 'social' },
+          { keepsake: { name: '庭の花', picture: 'plant' }, grows: 'social' },
           good('小さな庭に、毎年ちがう花が咲いた。', { love: 2, freeTime: 1 }),
           soso('けんかもしたが、夕飯はいつも一緒だった。', { love: 2 }),
           crisis('住む家が、大雨で傷んだ。', 'money', '家の修理代が足りない'),
@@ -339,6 +396,7 @@ export const familyScenes: readonly Scene[] = [
     id: 'reunion-65',
     milestone: 65,
     family: true,
+    followsScene: 'cake-5',
     title: '久しぶりの、全員集合',
     text: '実家の居間に、全員がそろった。昔のアルバムを開くと、知らない写真が1枚はさまっていた。',
     choices: [
@@ -347,9 +405,10 @@ export const familyScenes: readonly Scene[] = [
         path(
           'みんなの好物を作る',
           ['きょうだい仲が深まりそう'],
-          { grows: 'craft' },
+          { keepsake: { name: 'みんなの鍋', picture: 'mug' }, grows: 'craft' },
           good('全員が、だまっておかわりをした。', { siblings: 4, love: 3 }),
           soso('味つけで、昔と同じけんかをした。', { siblings: 1 }),
+          soso('母の味に、あと一歩だった。', { love: 2 }),
         ),
       ),
       option(
@@ -357,9 +416,14 @@ export const familyScenes: readonly Scene[] = [
         path(
           '若い人に、仕事を伝える',
           ['仕事の実りがありそう'],
-          { grows: 'social', helpful: 'craft' },
+          {
+            keepsake: { name: '教え子の寄せ書き', picture: 'letter' },
+            grows: 'social',
+            helpful: 'craft',
+          },
           good('教え子が、自分の名前を店につけた。', { work: 3, money: 3 }),
           soso('「話が長い」と笑われた。', { work: 1 }),
+          soso('教えるつもりが、教わって帰ってきた。', { work: 1, love: 1 }),
         ),
       ),
       option(
@@ -367,7 +431,11 @@ export const familyScenes: readonly Scene[] = [
         path(
           '行けなかった旅に出る',
           ['自分の時間を楽しめそう', 'お金を使いそう'],
-          { grows: 'expression', helpful: 'body' },
+          {
+            keepsake: { name: '旅先の貝がら', picture: 'shell' },
+            grows: 'expression',
+            helpful: 'body',
+          },
           good('旅先からの絵はがきが、孫の宝物になった。', {
             freeTime: 4,
             love: 4,
@@ -376,6 +444,7 @@ export const familyScenes: readonly Scene[] = [
             freeTime: 1,
             money: -1,
           }),
+          soso('行き先で、同い年の仲間ができた。', { freeTime: 2 }),
         ),
       ),
       option(
@@ -383,12 +452,17 @@ export const familyScenes: readonly Scene[] = [
         path(
           'アルバムを、一冊の本にまとめる',
           ['家族のつながりが残りそう'],
-          { grows: 'expression', helpful: 'study' },
+          {
+            keepsake: { name: '家族のアルバム', picture: 'photo' },
+            grows: 'expression',
+            helpful: 'study',
+          },
           good('本を開くたび、だれかが思い出し笑いをした。', {
             love: 4,
             siblings: 3,
           }),
           soso('字が小さすぎて、だれも読めなかった。', { love: 1 }),
+          soso('写真の並べ方で、日が暮れた。', { siblings: 1, love: 1 }),
         ),
       ),
     ],

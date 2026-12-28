@@ -9,9 +9,10 @@ import {
   type Personality,
 } from '../domain/computer/personality.ts';
 import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
+import type { LifeLength } from '../domain/life-catalog/types.ts';
 import { act } from '../domain/match/action.ts';
-import { startMatch } from '../domain/match/match.ts';
-import type { MatchState } from '../domain/match/match-state.ts';
+import { lastMatchOf, startMatch } from '../domain/match/match.ts';
+import type { LastMatch, MatchState } from '../domain/match/match-state.ts';
 import { viewFor } from '../domain/match/view.ts';
 import type { Random, SiblingId } from '../domain/shared/types.ts';
 import type { Game } from './game.ts';
@@ -26,7 +27,7 @@ const THINK_TO = 5000;
 /** 賭けるか、応援するかは、流れを止めないように短く決める（仮）。 */
 const QUICK_FROM = 800;
 const QUICK_TO = 1800;
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 6;
 
 export interface Computer {
   readonly id: SiblingId;
@@ -52,6 +53,8 @@ export interface SoloGame extends Game {
   readonly avatar: Avatar;
   readonly computers: readonly Computer[];
   readonly save: () => SavedSoloGame;
+  /** 次の対戦で、同じ家族や場面が続かないようにするための控え。 */
+  readonly last: () => LastMatch;
 }
 
 const shuffled = <T>(items: readonly T[], random: Random): T[] =>
@@ -115,6 +118,7 @@ function run(
     act: (action) => update(act(state, ME, action, context)),
     results: () => resultsOf(state),
     onChange: (listener) => listeners.push(listener),
+    last: () => lastMatchOf(state),
     save: () => ({
       version: SAVE_VERSION,
       state,
@@ -150,9 +154,13 @@ function randomAvatar(
 export function startSoloGame({
   avatar,
   random,
+  lifeLength = 'short',
+  previous,
 }: {
   readonly avatar: Avatar;
   readonly random: Random;
+  readonly lifeLength?: LifeLength;
+  readonly previous?: LastMatch | undefined;
 }): SoloGame {
   const name = avatar.name;
   const names = COMPUTER_NAMES.filter((other) => other !== name);
@@ -173,7 +181,7 @@ export function startSoloGame({
     name: sibling.name,
   }));
   const state = startMatch(
-    { lifeLength: 'short', siblings },
+    { lifeLength, siblings, previous },
     { catalog: lifeCatalog, random },
   );
   return run(state, avatar, computers, random);

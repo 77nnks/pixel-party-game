@@ -36,6 +36,12 @@ const playAll = (seed: number, count = 3): MatchState[] => {
   return states;
 };
 
+/** 5歳でできる思い出。 */
+const childhood = lifeCatalog.scenes
+  .filter(({ milestone }) => milestone === 5)
+  .flatMap(({ choices }) => choices)
+  .flatMap(({ memory, claim }) => [memory, claim?.otherwise.memory]);
+
 describe.each([2, 3, 4])(
   '%i人の対戦を最後まで進めても守られること',
   (count) => {
@@ -75,9 +81,10 @@ describe.each([2, 3, 4])(
               record.type === 'chose' &&
               record.sibling === id &&
               record.milestone >= 22 &&
-              lifeCatalog.scenes
-                .find((s) => s.id === record.sceneId)
-                ?.followsMemory?.startsWith('cake'),
+              childhood.includes(
+                lifeCatalog.scenes.find((s) => s.id === record.sceneId)
+                  ?.followsMemory ?? 'なし',
+              ),
           );
           expect(sequels).toHaveLength(1);
         }

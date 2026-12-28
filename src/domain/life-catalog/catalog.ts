@@ -1,4 +1,5 @@
 import { characters } from './characters.ts';
+import { episodes } from './episodes/index.ts';
 import { families } from './families.ts';
 import { goals } from './goals.ts';
 import { familyScenes } from './scenes/family-scenes.ts';
@@ -10,6 +11,11 @@ import type { LifeCatalog } from './types.ts';
 export const lifeCatalog: LifeCatalog = {
   families,
   goals,
-  scenes: [...familyScenes, ...ownScenes, ...memoryScenes],
+  scenes: [
+    ...familyScenes,
+    ...ownScenes,
+    ...memoryScenes,
+    ...episodes.map(({ scene }) => scene),
+  ],
   characters,
 };

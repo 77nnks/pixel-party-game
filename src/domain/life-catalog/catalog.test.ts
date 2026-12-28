@@ -60,7 +60,7 @@ describe('場面の決まりごと', () => {
 describe('一生のつながり', () => {
   it('家の力は持ち越せるので、場面の文章で人数を決めつけない', () => {
     for (const scene of scenes.filter((s) => s.family && s.milestone > 5)) {
-      expect(scene.title + scene.text, scene.id).not.toMatch(
+      expect(scene.title + (scene.text ?? ''), scene.id).not.toMatch(
         /(ひとり|1人)(分|だけ)/,
       );
     }
@@ -104,8 +104,8 @@ describe('一生のつながり', () => {
 });
 
 describe('家族と目標', () => {
-  it('家族は2種類、目標は6つある', () => {
-    expect(families).toHaveLength(2);
+  it('家族は6種類、目標は6つある', () => {
+    expect(families).toHaveLength(6);
     expect(goals).toHaveLength(6);
   });
 

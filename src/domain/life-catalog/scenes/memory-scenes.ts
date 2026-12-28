@@ -28,6 +28,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'social' },
           good('昔の話が、朝まで止まらなかった。', { siblings: 2 }),
           soso('いちごの取り合いになった。', { siblings: 1, freeTime: 1 }),
+          soso('切り方で、もめた。でも、笑っていた。', { siblings: 2 }),
         ),
       ),
       option(
@@ -38,6 +39,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'craft' },
           good('文化祭で、いちばんに売り切れた。', { work: 2 }),
           soso('ふくらまなかったが、味はよかった。', { work: 1, freeTime: 1 }),
+          soso('台所が、雪の日みたいになった。', { freeTime: 2 }),
         ),
       ),
     ],
@@ -60,6 +62,7 @@ export const memoryScenes: readonly Scene[] = [
             money: 1,
           }),
           soso('面接官も、三人きょうだいだった。', { work: 1, love: 1 }),
+          soso('面接が、ケーキの話だけで終わった。', { work: 1, freeTime: 1 }),
         ),
       ),
       option(
@@ -70,6 +73,10 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'expression' },
           good('はじめて、自分だけの夢を口にした。', { freeTime: 2, work: 1 }),
           soso('わがままの言い方を、少し覚えた。', { freeTime: 2 }),
+          soso('選んだあと、しばらくどきどきしていた。', {
+            work: 1,
+            freeTime: 1,
+          }),
         ),
       ),
     ],
@@ -89,6 +96,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'body' },
           good('毎年5月は、いちごの日になった。', { siblings: 2, love: 1 }),
           soso('半分は、鳥が食べた。', { siblings: 1, freeTime: 1 }),
+          soso('つるが伸びて、となりの庭でも実った。', { love: 2 }),
         ),
       ),
       option(
@@ -99,6 +107,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'craft' },
           good('「きょうだい苺」が、名物になった。', { money: 2, work: 1 }),
           soso('ご近所だけの、秘密の味になった。', { money: 1, love: 1 }),
+          soso('味見係のきょうだいが、半分食べた。', { money: 1, siblings: 1 }),
         ),
       ),
     ],
@@ -121,6 +130,10 @@ export const memoryScenes: readonly Scene[] = [
             money: -1,
           }),
           soso('いちばん高いのを頼まれた。', { siblings: 2, money: -1 }),
+          soso('ごちそうの最中に、また取り合いになった。', {
+            siblings: 1,
+            freeTime: 1,
+          }),
         ),
       ),
       option(
@@ -134,6 +147,7 @@ export const memoryScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('負けた。でも、いい汗をかいた。', { siblings: 1, freeTime: 1 }),
+          soso('ふたりとも、同じ石でころんだ。', { siblings: 1, love: 1 }),
         ),
       ),
     ],
@@ -153,6 +167,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'expression' },
           good('連載の依頼が、本当に来た。', { work: 2, freeTime: 1 }),
           soso('読者は少ないが、熱心だ。', { freeTime: 2 }),
+          soso('食べ歩きのくつが、2足だめになった。', { freeTime: 1, work: 1 }),
         ),
       ),
       option(
@@ -163,6 +178,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'study' },
           good('食品会社の研究室に、招かれた。', { work: 2, money: 1 }),
           soso('台所が、実験室になった。', { work: 1, freeTime: 1 }),
+          soso('ひみつは、「おなかがすいていること」だった。', { freeTime: 2 }),
         ),
       ),
     ],
@@ -182,6 +198,10 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'body' },
           good('歩く仲間ができ、体も軽くなった。', { freeTime: 2, love: 1 }),
           soso('ケーキ屋の前だけ、早足になる。', { freeTime: 2 }),
+          soso('万歩計のために、家の中でも足ぶみしている。', {
+            freeTime: 1,
+            work: 1,
+          }),
         ),
       ),
       option(
@@ -196,6 +216,7 @@ export const memoryScenes: readonly Scene[] = [
             'freeTime',
             '入院が必要になった',
           ),
+          soso('検査の紙を、引き出しの奥にしまった。', { money: 1 }),
         ),
       ),
     ],
@@ -219,6 +240,10 @@ export const memoryScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('落ちた。でも、描くのは楽しい。', { freeTime: 2 }),
+          soso('題名を書き忘れて、「無題」になった。', {
+            freeTime: 1,
+            love: 1,
+          }),
         ),
       ),
       option(
@@ -229,6 +254,10 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'craft' },
           good('看板を見て、お客さんが増えた。', { money: 2, love: 1 }),
           soso('字が少し、右にかたむいている。', { love: 2 }),
+          soso('看板の中のケーキを、買いに来る人がいる。', {
+            money: 1,
+            love: 1,
+          }),
         ),
       ),
     ],
@@ -251,6 +280,7 @@ export const memoryScenes: readonly Scene[] = [
             work: 1,
           }),
           soso('机のまわりだけ、色であふれている。', { freeTime: 2 }),
+          soso('絵の具代で、夕飯が一品へった。', { freeTime: 2 }),
         ),
       ),
       option(
@@ -261,6 +291,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'study', helpful: 'expression' },
           good('自分の絵が、駅の広告になった。', { work: 2, money: 1 }),
           soso('直しの依頼が、17回来た。', { work: 1, money: 1 }),
+          soso('社長の似顔絵を、たのまれるようになった。', { work: 2 }),
         ),
       ),
     ],
@@ -280,6 +311,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'social', helpful: 'expression' },
           good('壁じゅうが、ケーキの絵でうまった。', { love: 2, work: 1 }),
           soso('月謝は、ほとんどお菓子だった。', { love: 2 }),
+          soso('先生のほうが、いちばん服をよごす。', { love: 1, freeTime: 1 }),
         ),
       ),
       option(
@@ -293,6 +325,10 @@ export const memoryScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('だれの絵がいちばんかで、もめた。', { siblings: 2 }),
+          soso('できあがりは、だれにも見せられない。', {
+            siblings: 1,
+            freeTime: 1,
+          }),
         ),
       ),
     ],
@@ -315,6 +351,10 @@ export const memoryScenes: readonly Scene[] = [
             siblings: 1,
           }),
           soso('額のほうが、手紙より高くついた。', { love: 2 }),
+          soso('かざる向きを、しばらくまちがえていた。', {
+            love: 1,
+            freeTime: 1,
+          }),
         ),
       ),
       option(
@@ -328,6 +368,7 @@ export const memoryScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('「時効だよ」と笑われた。', { siblings: 1, freeTime: 1 }),
+          soso('電話が長くて、用件を忘れた。', { siblings: 2 }),
         ),
       ),
     ],
@@ -350,6 +391,10 @@ export const memoryScenes: readonly Scene[] = [
             love: 1,
           }),
           soso('見つからないが、ケーキはおいしい。', { freeTime: 2 }),
+          soso('店主は、知っているのに教えてくれない。', {
+            love: 1,
+            freeTime: 1,
+          }),
         ),
       ),
       option(
@@ -360,6 +405,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'social' },
           good('町じゅうに、予約の輪が広がった。', { love: 3, money: -1 }),
           soso('翌年、お礼の絵がとどいた。', { love: 2 }),
+          soso('名前を書くところに、少し迷った。', { love: 2 }),
         ),
       ),
     ],
@@ -382,6 +428,7 @@ export const memoryScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('ケーキのつもりが、帽子に見える。', { freeTime: 2 }),
+          soso('となりの部屋まで、はみ出した。', { freeTime: 1, love: 1 }),
         ),
       ),
       option(
@@ -392,6 +439,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'social' },
           good('その中のひとりと、恋が始まった。', { love: 3 }),
           soso('知らない人の名前も、まじっていた。', { love: 1, freeTime: 1 }),
+          soso('いちばん大きく書いたのは、大家さんだった。', { love: 2 }),
         ),
       ),
     ],
@@ -411,6 +459,7 @@ export const memoryScenes: readonly Scene[] = [
           { grows: 'craft', helpful: 'expression' },
           good('箱ほしさに、お客さんが並んだ。', { work: 2, money: 1 }),
           soso('店主は、昔の絵のほうを気に入っていた。', { work: 1, money: 1 }),
+          soso('老眼で、いちごの数がふえた。', { work: 1, freeTime: 1 }),
         ),
       ),
       option(
@@ -424,6 +473,7 @@ export const memoryScenes: readonly Scene[] = [
             love: 1,
           }),
           soso('母が、箱を30個も買いしめた。', { love: 2 }),
+          soso('5歳の自分に、著作権料を払いたい。', { love: 1, money: 1 }),
         ),
       ),
     ],
@@ -446,6 +496,7 @@ export const memoryScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('書き直しすぎて、切手を3枚もはりかえた。', { love: 1 }),
+          soso('返事より、近況の写真のほうが長かった。', { love: 2 }),
         ),
       ),
       option(
@@ -462,6 +513,7 @@ export const memoryScenes: readonly Scene[] = [
             siblings: 1,
             freeTime: 1,
           }),
+          soso('さびだけは、とてもよくできた。', { freeTime: 2 }),
         ),
       ),
     ],

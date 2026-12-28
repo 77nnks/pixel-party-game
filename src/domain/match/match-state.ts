@@ -142,6 +142,12 @@ interface SceneRound {
   readonly choices: BySibling<string>;
 }
 
+/** 直前の対戦のうち、次の対戦で重ならないようにするもの。 */
+export interface LastMatch {
+  readonly familyId: string;
+  readonly scenes: readonly string[];
+}
+
 export type Phase =
   | { readonly kind: 'choosingGoals' }
   | ({ readonly kind: 'choosing' } & SceneRound)
@@ -206,6 +212,8 @@ export interface MatchState {
   readonly gratitudes: readonly Gratitude[];
   /** この対戦で届いた場面。 */
   readonly dealtScenes: readonly string[];
+  /** 直前の対戦で届いた場面。ほかにあれば、後回しにする。 */
+  readonly seenBefore: readonly string[];
   readonly records: readonly LifeRecord[];
   readonly phase: Phase;
 }

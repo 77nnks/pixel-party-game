@@ -7,6 +7,7 @@ import office from '../assets/office.png';
 import oneRoom from '../assets/one-room.png';
 import shop from '../assets/shop.png';
 import shoppingStreet from '../assets/shopping-street.png';
+import { drawShelves, type Shelf } from './mementos.ts';
 import { type Pose, pixels } from '../avatar/render.ts';
 
 export type Bubble = '' | '!' | '…' | '♪';
@@ -276,6 +277,8 @@ export function createStage(calm: boolean) {
     prop: null,
   };
   let propAt = 0;
+  /** 実家の居間に置いた、思い出の品。 */
+  let shelves: readonly Shelf[] = [];
 
   const backdropOf = ({ place, season, night }: Setting) => {
     const image = images.get(place);
@@ -381,6 +384,11 @@ export function createStage(calm: boolean) {
     }
     context.setTransform(1, 0, 0, 1, -Math.round((WIDTH - width) / 2), 0);
     context.drawImage(backdrop.canvas, 0, 0);
+    if (setting.place === 'living-room') {
+      context.globalAlpha = setting.night ? 0.75 : 1;
+      drawShelves(context, shelves);
+      context.globalAlpha = 1;
+    }
     drawFalling(setting.season, backdrop, now);
     for (const actor of setting.actors) drawActor(actor, now);
     if (setting.prop) {
@@ -409,6 +417,10 @@ export function createStage(calm: boolean) {
       setting = next;
       canvas.setAttribute('aria-label', label);
     },
+    furnish(next: readonly Shelf[]) {
+      shelves = next;
+    },
+    place: () => setting.place,
     /** 画面の右の外から歩いてくる。 */
     enter(key: string) {
       motions.set(key, { x: WIDTH + 24, hop: 0 });

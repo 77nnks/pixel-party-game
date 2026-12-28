@@ -2,7 +2,7 @@ import type { Avatar } from '../avatar/index.ts';
 import { entrust } from '../computer/autopilot.ts';
 import type { LifeLength } from '../life-catalog/types.ts';
 import { act, type Action } from '../match/action.ts';
-import { startMatch } from '../match/match.ts';
+import { lastMatchOf, startMatch } from '../match/match.ts';
 import {
   type MatchContext,
   type MatchState,
@@ -203,7 +203,14 @@ const startPlay = (room: Room, context: RoomContext): Room => {
     avatar ? [{ id, name: avatar.name, avatar }] : [],
   );
   const number = room.plays + 1;
-  const state = startMatch({ lifeLength: room.lifeLength, siblings }, context);
+  const state = startMatch(
+    {
+      lifeLength: room.lifeLength,
+      siblings,
+      previous: room.play ? lastMatchOf(room.play.state) : undefined,
+    },
+    context,
+  );
   return settle(
     {
       ...room,

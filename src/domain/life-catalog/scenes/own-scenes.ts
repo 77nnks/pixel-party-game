@@ -23,9 +23,16 @@ export const ownScenes: readonly Scene[] = [
         path(
           '運動部に入る',
           ['体が丈夫になりそう', '仲間ができそう'],
-          { grows: 'body' },
+          {
+            keepsake: { name: '運動部のボール', picture: 'ball' },
+            grows: 'body',
+          },
           good('最後の大会で、決勝の点を決めた。', { freeTime: 2, love: 1 }),
           soso('3年間、応援の声がいちばん大きかった。', { freeTime: 2 }),
+          soso('補欠だったが、用具には一番くわしくなった。', {
+            freeTime: 1,
+            work: 1,
+          }),
         ),
       ),
       option(
@@ -33,7 +40,10 @@ export const ownScenes: readonly Scene[] = [
         path(
           '軽音部で、バンドを組む',
           ['自分の時間を楽しめそう'],
-          { grows: 'expression' },
+          {
+            keepsake: { name: '弦の切れたギター', picture: 'guitar' },
+            grows: 'expression',
+          },
           good('文化祭で、アンコールが3回かかった。', { freeTime: 3 }),
           soso('ギターの弦を、本番で切った。', { freeTime: 2 }),
           bad('解散した理由は、おやつのことだった。', { freeTime: 1 }),
@@ -44,9 +54,13 @@ export const ownScenes: readonly Scene[] = [
         path(
           '理科部で、星を観察する',
           ['学びが深まりそう'],
-          { grows: 'study' },
+          {
+            keepsake: { name: '理科部の望遠鏡', picture: 'telescope' },
+            grows: 'study',
+          },
           good('小さな発見が、新聞にのった。', { work: 3 }),
           soso('冬の屋上で、カップめんを食べた。', { work: 1, freeTime: 1 }),
+          soso('実験のにおいが、制服から取れない。', { work: 2 }),
         ),
       ),
     ],
@@ -62,12 +76,16 @@ export const ownScenes: readonly Scene[] = [
         path(
           '立候補する',
           ['人をまとめる力がつきそう', '忙しくなりそう'],
-          { grows: 'social' },
+          {
+            keepsake: { name: '立候補のたすき', picture: 'trophy' },
+            grows: 'social',
+          },
           good('公約の「昼休み5分延長」を、本当に実現した。', {
             work: 2,
             love: 1,
           }),
           soso('3票差で負けたが、友達が増えた。', { love: 2 }),
+          soso('当選したが、書類の山にうもれた。', { work: 2 }),
         ),
       ),
       option(
@@ -75,9 +93,15 @@ export const ownScenes: readonly Scene[] = [
         path(
           '応援ポスターを作る',
           ['表現が得意になりそう'],
-          { grows: 'expression' },
+          {
+            keepsake: { name: '応援ポスター', picture: 'drawing' },
+            grows: 'expression',
+          },
           good('ポスターのほうが、有名になった。', { work: 1, freeTime: 1 }),
           soso('似顔絵を怒られ、かきなおした。', { freeTime: 1, love: 1 }),
+          soso('のりの付けすぎで、ポスターがはがれなくなった。', {
+            freeTime: 2,
+          }),
         ),
       ),
       option(
@@ -88,6 +112,7 @@ export const ownScenes: readonly Scene[] = [
           { grows: 'body' },
           good('店長に、店の鍵を任された。', { money: 2, work: 1 }),
           soso('まかないで、背が3センチのびた。', { money: 2 }),
+          soso('レジの打ち方だけは、だれよりも早い。', { money: 1, work: 1 }),
         ),
       ),
     ],
@@ -103,9 +128,13 @@ export const ownScenes: readonly Scene[] = [
         path(
           '自分の手で直す',
           ['ものづくりが得意になりそう'],
-          { grows: 'craft' },
+          {
+            keepsake: { name: '祖父の機械の部品', picture: 'tool' },
+            grows: 'craft',
+          },
           good('動いた瞬間、祖母が泣いた。', { work: 1, love: 2 }),
           soso('部品が3つ、余った。でも動く。', { work: 1, freeTime: 1 }),
+          soso('音は鳴った。何の機械かは、わからない。', { work: 2 }),
         ),
       ),
       option(
@@ -116,6 +145,10 @@ export const ownScenes: readonly Scene[] = [
           { grows: 'social', helpful: 'study' },
           good('探していた人が、高く買ってくれた。', { money: 3 }),
           soso('昼ごはん代になった。', { money: 1, freeTime: 1 }),
+          soso('売るのがおしくなって、持って帰ってきた。', {
+            money: 1,
+            love: 1,
+          }),
         ),
       ),
       option(
@@ -129,6 +162,10 @@ export const ownScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('全員、油で真っ黒になって怒られた。', { siblings: 2 }),
+          soso('直すより、しゃべる時間のほうが長かった。', {
+            siblings: 1,
+            freeTime: 1,
+          }),
         ),
       ),
     ],
@@ -144,7 +181,10 @@ export const ownScenes: readonly Scene[] = [
         path(
           '徹夜で、ひとりでやりとげる',
           ['認められそう', 'つかれそう'],
-          { grows: 'study' },
+          {
+            keepsake: { name: 'はじめての名刺', picture: 'letter' },
+            grows: 'study',
+          },
           good('「次も頼む」と、肩をたたかれた。', { work: 3, freeTime: -1 }),
           soso('朝焼けが、きれいだった。', { work: 2, freeTime: -1 }),
           crisis(
@@ -166,6 +206,7 @@ export const ownScenes: readonly Scene[] = [
             love: 1,
             money: -1,
           }),
+          soso('頭を下げすぎて、床の模様を覚えた。', { work: 1, love: 1 }),
         ),
       ),
       option(
@@ -173,9 +214,13 @@ export const ownScenes: readonly Scene[] = [
         path(
           '楽にできる道具を作る',
           ['ものづくりが役立ちそう'],
-          { grows: 'craft' },
+          {
+            keepsake: { name: '手作りの道具', picture: 'tool' },
+            grows: 'craft',
+          },
           good('その道具が、会社じゅうに広まった。', { work: 2, money: 1 }),
           soso('作るのに、仕事より時間がかかった。', { work: 1, freeTime: 1 }),
+          soso('道具の名前が、自分のあだ名になった。', { work: 2 }),
         ),
         { requires: { skill: 'craft', level: 2 } },
       ),
@@ -192,9 +237,13 @@ export const ownScenes: readonly Scene[] = [
         path(
           'とにかく、お金をためる',
           ['お金がたまりそう', 'がまんが続きそう'],
-          { grows: 'study' },
+          {
+            keepsake: { name: '重たい貯金箱', picture: 'box' },
+            grows: 'study',
+          },
           good('はじめた投資が、うまくいった。', { money: 3 }),
           soso('もやし料理が、30種類になった。', { money: 2 }),
+          soso('貯金の目標額を、壁に書きすぎて眠れない。', { money: 2 }),
         ),
       ),
       option(
@@ -205,6 +254,7 @@ export const ownScenes: readonly Scene[] = [
           { grows: 'social' },
           good('六畳に12人。床が、少したわんだ。', { love: 3 }),
           soso('カレーばかりだと、文句を言われた。', { love: 2 }),
+          soso('皿洗いは、いつも自分の番だった。', { love: 2 }),
         ),
       ),
       option(
@@ -212,12 +262,16 @@ export const ownScenes: readonly Scene[] = [
         path(
           '夜の小さな舞台に立つ',
           ['自分の時間が充実しそう'],
-          { grows: 'expression' },
+          {
+            keepsake: { name: '舞台の帽子', picture: 'hat' },
+            grows: 'expression',
+          },
           good('客席は10人。全員が立ち上がった。', { freeTime: 3 }),
           soso('客席に、きょうだいしかいなかった。', {
             freeTime: 1,
             siblings: 1,
           }),
+          soso('せりふより先に、大家さんが来た。', { freeTime: 2 }),
         ),
       ),
     ],
@@ -233,7 +287,7 @@ export const ownScenes: readonly Scene[] = [
         path(
           '荷物ひとつで、行ってみる',
           ['体が丈夫になりそう', '何が起きるかわからない'],
-          { grows: 'body' },
+          { keepsake: { name: '旅のかばん', picture: 'bag' }, grows: 'body' },
           good('島の人に、家族のように迎えられた。', { love: 2, freeTime: 1 }),
           soso('牛に、3回けられた。', { freeTime: 2 }),
           crisis('船が欠航し、帰りのお金がつきた。', 'money', '島から帰れない'),
@@ -244,13 +298,17 @@ export const ownScenes: readonly Scene[] = [
         path(
           '旅をしながら、写真をとる',
           ['表現が得意になりそう', 'お金が減りそう'],
-          { grows: 'expression' },
+          {
+            keepsake: { name: '旅の写真', picture: 'photo' },
+            grows: 'expression',
+          },
           good('1枚の写真が、雑誌の表紙になった。', {
             work: 2,
             freeTime: 2,
             money: -1,
           }),
           soso('ピンぼけの写真ほど、なつかしい。', { freeTime: 2 }),
+          soso('写真の半分は、道ばたの猫だった。', { freeTime: 2 }),
         ),
       ),
       option(
@@ -261,6 +319,7 @@ export const ownScenes: readonly Scene[] = [
           { grows: 'craft' },
           good('腕を見こまれ、給料が上がった。', { work: 1, money: 2 }),
           soso('帰り道、いつも海の方角を見る。', { work: 1, money: 1 }),
+          soso('仕事の引き出しに、地図を入れている。', { money: 2 }),
         ),
       ),
     ],
@@ -276,7 +335,11 @@ export const ownScenes: readonly Scene[] = [
         path(
           '貯金をはたいて、参加する',
           ['大きく成功するかも', 'お金を失うかも'],
-          { grows: 'social', helpful: 'study' },
+          {
+            keepsake: { name: '夢の一覧の手帳', picture: 'book' },
+            grows: 'social',
+            helpful: 'study',
+          },
           good('3年目に、大きな会社と並んだ。', { work: 3, money: 2 }),
           soso('もうけは少ないが、毎日が文化祭だ。', { work: 2, freeTime: 1 }),
           crisis(
@@ -297,6 +360,7 @@ export const ownScenes: readonly Scene[] = [
             money: 1,
           }),
           soso('相談の半分は、腰痛の話だった。', { love: 2 }),
+          soso('相談のたびに、昔話で終電になる。', { love: 1, freeTime: 1 }),
         ),
       ),
       option(
@@ -330,7 +394,11 @@ export const ownScenes: readonly Scene[] = [
         path(
           '思いきって、半年休む',
           ['自分の時間がとれそう', '収入が減りそう'],
-          { grows: 'expression', helpful: 'body' },
+          {
+            keepsake: { name: '休みの日の植木', picture: 'plant' },
+            grows: 'expression',
+            helpful: 'body',
+          },
           good('休みの間に書いた物語が、本になった。', {
             freeTime: 3,
             money: -1,
@@ -340,6 +408,7 @@ export const ownScenes: readonly Scene[] = [
             love: 1,
             money: -1,
           }),
+          soso('休み方がわからず、家じゅうをみがいた。', { freeTime: 2 }),
         ),
       ),
       option(
@@ -350,6 +419,7 @@ export const ownScenes: readonly Scene[] = [
           { grows: 'study', helpful: 'body' },
           good('なんとか乗りきり、昇進した。', { work: 2, money: 2 }),
           crisis('ついに、長い入院になった。', 'work', '長く働けなくなった'),
+          soso('薬の名前に、やけにくわしくなった。', { work: 1, money: 1 }),
         ),
       ),
       option(
@@ -363,6 +433,10 @@ export const ownScenes: readonly Scene[] = [
             freeTime: 1,
           }),
           soso('いびきがうるさくて、3日で帰った。', { siblings: 1 }),
+          soso('朝ごはんの味つけで、5歳のころのけんかをした。', {
+            siblings: 1,
+            love: 1,
+          }),
         ),
       ),
     ],
@@ -396,9 +470,10 @@ export const ownScenes: readonly Scene[] = [
         path(
           '空き店舗を、工房に変える',
           ['ものづくりが役立ちそう'],
-          { grows: 'craft' },
+          { keepsake: { name: '工房の看板', picture: 'tool' }, grows: 'craft' },
           good('若い職人が、3人も引っ越してきた。', { work: 3 }),
           soso('看板のねこが、いちばんの人気だ。', { work: 1, freeTime: 1 }),
+          soso('最初の作品は、店のドアの取っ手だった。', { work: 2 }),
         ),
       ),
       option(
@@ -406,9 +481,13 @@ export const ownScenes: readonly Scene[] = [
         path(
           '町の昔の写真を、集めて残す',
           ['自分の時間が充実しそう'],
-          { grows: 'expression' },
+          {
+            keepsake: { name: '町の昔の写真', picture: 'photo' },
+            grows: 'expression',
+          },
           good('写真展が、遠くの街でも開かれた。', { freeTime: 2, work: 1 }),
           soso('若いころの父が、写っていた。', { freeTime: 1, love: 1 }),
+          soso('写真の持ち主さがしで、町を3周した。', { love: 2 }),
         ),
       ),
     ],
@@ -424,9 +503,14 @@ export const ownScenes: readonly Scene[] = [
         path(
           'もう一度、始めてみる',
           ['自分の時間が充実しそう', 'お金を使いそう'],
-          { grows: 'expression', helpful: 'expression' },
+          {
+            keepsake: { name: 'よみがえったギター', picture: 'guitar' },
+            grows: 'expression',
+            helpful: 'expression',
+          },
           good('若い仲間に、師匠と呼ばれ始めた。', { freeTime: 3 }),
           soso('道具をそろえただけで、満足した。', { freeTime: 2, money: -1 }),
+          soso('体が覚えていた。息は、続かなかった。', { freeTime: 2 }),
         ),
       ),
       option(
@@ -437,6 +521,7 @@ export const ownScenes: readonly Scene[] = [
           { grows: 'study', helpful: 'study' },
           good('古い1冊に、驚く値がついた。', { money: 3 }),
           soso('夕飯が、一品ふえた。', { money: 1, love: 1 }),
+          soso('売れたのは、本より本棚のほうだった。', { money: 2 }),
         ),
       ),
       option(
