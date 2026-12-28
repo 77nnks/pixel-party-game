@@ -9,8 +9,8 @@
 | 1. ビジョン         | だれに、どんな体験を届けるか           | [vision.md](vision.md)                                       | 合意済み |
 | 2. 出来事の洗い出し | 1回の対戦で、何がどの順に起きるか      | [event-storming.md](event-storming.md)                       | 合意済み |
 | 3. 言葉と境界       | 使う言葉の意味と、ルールのまとまり     | [glossary.md](glossary.md)、[context-map.md](context-map.md) | 合意済み |
-| 4. モデル           | 一緒に変わるものと、必ず守る決まり     | [domain-model.md](domain-model.md)                           | 確認中   |
-| 5. 機能ごとの仕様   | 目的、受け入れ基準、具体例、対象外     | `specs/`、`features/`                                        | 下書き   |
+| 4. モデル           | 一緒に変わるものと、必ず守る決まり     | [domain-model.md](domain-model.md)                           | 合意済み |
+| 5. 機能ごとの仕様   | 目的、受け入れ基準、具体例、対象外     | [機能の一覧](../specs/README.md)、`features/`                | 確認中   |
 | 6. 実装の計画       | 作る順番と、最初に遊べるようにする範囲 | 未作成                                                       | 未着手   |
 
 - 各段階では、案を示す、疑問を出す、決める、記録する、の順に進める。決めるのはプロジェクトの持ち主。
