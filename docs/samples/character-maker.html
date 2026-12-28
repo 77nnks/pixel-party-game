@@ -469,19 +469,19 @@
         };
         const STYLES = {
           短い: ['aki'],
-          刈り上げ: ['aki', 'fade'],
-          つんつん: ['aki', 'spike'],
-          センター分け: ['aki', 'center'],
-          くせ毛: ['natsu'],
-          ボブ: ['haru', 'n1'],
-          ぱっつん: ['haru', 'n1', 'bangs'],
-          長い: ['haru', 'long'],
-          ウェーブ: ['natsu', 'wave'],
-          一つ結び: ['haru', 'n1', 'pony'],
-          二つ結び: ['haru', 'n1', 'twin'],
-          三つ編み: ['haru', 'n1', 'braid'],
-          おだんご: ['haru', 'n1', 'bun'],
-          ハーフアップ: ['haru', 'long', 'top'],
+          刈り上げ: ['fade'],
+          つんつん: ['spike'],
+          センター分け: ['center'],
+          くせ毛: ['natsu', 'curl'],
+          ボブ: ['haru', 'n1', 'cover'],
+          ぱっつん: ['haru', 'n1', 'bangs', 'cover'],
+          長い: ['haru', 'long', 'cover'],
+          ウェーブ: ['haru', 'wave', 'cover'],
+          一つ結び: ['up', 'pony'],
+          二つ結び: ['up', 'twin'],
+          三つ編み: ['up', 'braid'],
+          おだんご: ['up', 'bun'],
+          ハーフアップ: ['haru', 'long', 'top', 'cover'],
         };
         const EYES = [
           'たて長',
@@ -579,6 +579,98 @@
             '...ohoossssssohhhhhhhdo...',
             '....ooo.oooooohhhohhoo....',
           ],
+          up: [
+            '.........oooooooo.........',
+            '.......oohhhhhhhhoo.......',
+            '......ohhhhhhhhhhhho......',
+            '.....ohhhhhhhhhdhhhho.....',
+            '....ohhhhhhhhhhhdhhhho....',
+            '...ohhhllhhhhdhhhhhhhho...',
+            '...ohhllhhhhhhdhhhdhhho...',
+            '..ohhhlhhhhhhhhhhhhdhhho..',
+            '..ohhhhhhdhhhhhhdhhhhhho..',
+            '..ohhhhhhdhhhhhhhdhhhhdo..',
+            '..ohhshhhhdhshhhhhdhhhdo..',
+            '..ohhsshhhhsshhhhhhhhhdo..',
+            '..ohdsshhhssshhhhhhhhdo...',
+            '..ohdssssssssshhhhhhhdo...',
+            '..ohdsssssssssdhssshhdo...',
+            '..ohdsssssssssdhssshdo....',
+            '..ohdssssssssssdsssdo.....',
+            '..ohdosssssssssssooo......',
+            '...oo.oosssssssoo.........',
+            '........ooooooo...........',
+          ],
+          fade: [
+            '........ooooooooooo.......',
+            '.....ooohhhhhhhhhhhoo.....',
+            '....ohhhhhhhhhhhhhhhho....',
+            '...ohhhllhhhhhdhhhhhhho...',
+            '...ohhllhhhhhhhdhhhhhhho..',
+            '...ohhhhhhhhhhhhhhdhhhho..',
+            '...ohhhhhdhhhhhhhhhdhhho..',
+            '...ohhhhdhhhhhdhhhhhhhdo..',
+            '...ohhhhhhhhhdhhhhhddddo..',
+            '...ohshhhshhhhhdddffffo...',
+            '...osssssssssddffffffffo..',
+            '...ossssssssssffffffffo...',
+            '...ossssssssssffffffffo...',
+            '...osssssssssssfffffffo...',
+            '...osssssssssssfsssfffo...',
+            '...osssssssssssfssssfo....',
+            '...osssssssssssssssffo....',
+            '....osssssssssssossoo.....',
+            '.....oosssssssssoooo......',
+            '.......oooooooooo.........',
+          ],
+          center: [
+            '.........ooooo.oooo.......',
+            '.......oohhhhhohhhhoo.....',
+            '......ohhhhhhhhhhhhhho....',
+            '.....ohhhhhhdhhhhhhhhho...',
+            '....ohhhllhhdhhhhhhhhhho..',
+            '...ohhhllhhdhhhhllhhhhhho.',
+            '...ohhhlhhhdhhhhhllhhdhho.',
+            '..ohhhhhhhdhdhhhhhhhhhdhho',
+            '..ohhhhhhdssdhhhhhhdhhhhho',
+            '..ohhhhhdssssdhhhhhhdhhdo.',
+            '..ohhhhdssssssdhhhhhdhhho.',
+            '..ohhhdssssssssdhhhhhhhhho',
+            '..ohhdsssssssssdhhhhdhhhho',
+            '..oddssssssssssdhhhdhhhdo.',
+            '...osssssssssssdhsssdhho..',
+            '...osssssssssssdhssssddo..',
+            '...osssssssssssohssssooo..',
+            '....osssssssssssosssoo....',
+            '.....oosssssssssoooo......',
+            '.......oooooooooo.........',
+          ],
+          spike: [
+            '.........oo...............',
+            '........oho....ooo........',
+            '...oo..ohho..oohho...oo...',
+            '...ohoohhho.ohhhho.oohho..',
+            '...ohhhhhhhohhhhhoohhho...',
+            '....ohhhhhhhhhhhhhhhhho...',
+            '.oooohhhhhhdhhhhdhhhhhhoo.',
+            '.ohhhhhhhhdhhhhdhhhhhhhhho',
+            '..ohhhhllhhhhhhhhhhdhhhho.',
+            '...ohhllhhhhhhhhhhhhdhho..',
+            '..ohhhlhhhhhdhhhhhhhhhhooo',
+            '.ohhhhhhhhhhhhdhhhhhhhhho.',
+            '..ohhhhhhhhhdhhhhhdhhhhhho',
+            '..ohhhshhhhhdhhhhhhdhhhdo.',
+            '..odhhshhhhshhhhhhhdhhhho.',
+            '...odssshhsshhhhhhhhhhhhho',
+            '...osssshssssshhhhhhdhhhho',
+            '...ossssssssssdhhhhdhhhdo.',
+            '...osssssssssssdhsssdhho..',
+            '...osssssssssssdhssssddo..',
+            '...osssssssssssohssssooo..',
+            '....osssssssssssosssoo....',
+            '.....oosssssssssoooo......',
+            '.......oooooooooo.........',
+          ],
         };
         const SIT = [
             '..........nnnn............',
@@ -635,7 +727,10 @@
           OX = 6,
           OY = 7;
         function avatar(o, age = 18, pose = 'stand', mood = '') {
-          const [base, ...mod] = STYLES[o.hair],
+          const hat = ['ベレー帽', 'ニット帽', 'キャップ'].includes(o.item),
+            [base0, ...mod] = STYLES[o.hair],
+            base = hat && base0 === 'spike' ? 'aki' : base0,
+            slim = base === 'haru' || base === 'up',
             has = (m) => mod.includes(m),
             old = age === 65;
           const hc = old
@@ -672,6 +767,7 @@
               w: '#fff0d8',
               p: age === 22 ? '#3f4663' : '#6d5560',
               b: '#8a4f3d',
+              f: mix(d, s, 0.42),
             };
           const g = new Map(),
             K = (x, y) => x + ',' + y,
@@ -701,61 +797,106 @@
               }),
             );
           // 後ろ髪
-          if (base === 'haru' || has('wave')) {
-            const k = has('n1') ? 1 : ({ 5: 4, 10: 5, 45: 6, 65: 3 }[age] ?? 8),
-              z = has('wave');
+          const sway = (y) =>
+              has('wave') ? [0, 1, 1, 0, -1, -1][(y - hy + 60) % 6] : 0,
+            k = has('n1') ? 1 : ({ 5: 4, 10: 5, 45: 6, 65: 3 }[age] ?? 8);
+          if (base === 'haru') {
             for (let y = 19 + hy; y < 19 + hy + k; y++) {
-              const w = z ? (y % 4 < 2 ? 1 : 0) : 0;
-              for (let x = 3 + w; x <= 25 - w; x++) set(x, y, x < 20 ? d : h);
-              set(3 + w, y, OUT);
-              set(25 - w, y, OUT);
+              const a = 3 - sway(y),
+                b = (has('wave') ? 24 : 25) + sway(y);
+              for (let x = a; x <= b; x++)
+                set(x, y, x === a || x === b ? OUT : x < 20 ? d : h);
             }
-            for (let x = 4; x < 25; x++) set(x, 19 + hy + k, OUT);
+            const y = 19 + hy + k;
+            for (let x = 4; x < 25; x++)
+              set(x, has('wave') && x % 6 < 2 ? y - 1 : y, OUT);
           }
           const tail = (x0, y0, rows, flip) => {
-            const r = rows.map(([a, b]) => (flip ? [8 - b, 8 - a] : [a, b]));
-            span(r, x0, y0, (x) => ((flip ? x < 3 : x > 5) ? d : h));
+            const t = rows.map(([a, b]) => (flip ? [8 - b, 8 - a] : [a, b]));
+            span(t, x0, y0, (x, y) => {
+              const [a, b] = t[y];
+              return flip
+                ? x < a + 3
+                  ? d
+                  : h
+                : x > b - 3
+                  ? d
+                  : x === a + 2 && y > 2 && y < 8
+                    ? l
+                    : h;
+            });
           };
           if (has('pony'))
-            tail(21, hy + 5, [
-              [2, 5],
-              [1, 7],
-              [1, 8],
-              [1, 8],
-              [2, 8],
-              [2, 8],
-              [3, 8],
-              [3, 8],
-              [3, 8],
-              [3, 8],
-              [3, 8],
+            tail(20, hy + 2, [
               [3, 7],
-              [3, 7],
-              [3, 7],
-              [4, 6],
-              [5, 6],
+              [2, 9],
+              [2, 10],
+              [2, 11],
+              [3, 12],
+              [4, 12],
+              [5, 13],
+              [5, 13],
+              [6, 13],
+              [6, 13],
+              [6, 13],
+              [6, 13],
+              [6, 13],
+              [6, 12],
+              [6, 12],
+              [6, 12],
+              [7, 12],
+              [7, 11],
+              [8, 11],
+              [9, 10],
             ]);
           if (has('twin')) {
-            const r = [
-              [1, 4],
-              [0, 6],
-              [1, 7],
-              [2, 7],
+            const t = [
+              [1, 5],
+              [0, 7],
+              [0, 8],
+              [1, 9],
+              [1, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
+              [2, 9],
               [2, 8],
               [2, 8],
-              [2, 8],
-              [2, 8],
-              [2, 8],
-              [2, 8],
-              [2, 7],
+              [3, 8],
               [3, 7],
-              [3, 7],
-              [3, 6],
-              [4, 5],
+              [4, 7],
+              [5, 6],
             ];
-            tail(23, hy + 9, r);
-            tail(-3, hy + 9, r, 1);
+            tail(22, hy + 8, t);
+            tail(-3, hy + 8, t, 1);
           }
+          if (has('bun') && !hat)
+            span(
+              [
+                [3, 6],
+                [1, 8],
+                [0, 9],
+                [0, 9],
+                [0, 9],
+                [0, 9],
+                [1, 8],
+                [1, 8],
+              ],
+              13,
+              hy - 6,
+              (x, y) =>
+                y === 7
+                  ? own
+                  : x > 6
+                    ? d
+                    : y === 2 && x > 1 && x < 4
+                      ? l
+                      : x + y === 8
+                        ? d
+                        : h,
+            );
           // 体
           let B = pose === 'sit' ? (kid ? SITKID : SIT) : STAND;
           if (pose !== 'sit' && kid)
@@ -796,114 +937,113 @@
           for (let y = by + 3; y < H; y++)
             for (let x = 17; x < 24; x++) if (on(x, y)) set(x, y, md);
           // 頭と前髪
-          put(HEAD[base], hy);
-          if (has('center'))
-            [
-              [9, 8],
-              [10, 8],
-              [10, 7],
-              [9, 7],
-              [8, 9],
-              [9, 9],
-              [10, 9],
-              [11, 9],
-              [7, 10],
-              [8, 10],
-              [9, 10],
-              [10, 10],
-              [11, 10],
-              [12, 10],
-              [6, 11],
-              [7, 11],
-              [8, 11],
-              [11, 11],
-              [12, 11],
-              [13, 11],
-            ].forEach(([x, y]) => set(x, y + hy, s));
-          if (has('fade'))
-            for (let y = 11; y < 18; y++)
-              for (let x = 14; x < 27; x++)
-                if ([h, d, l].includes(get(x, y + hy)))
-                  set(x, y + hy, y > 14 ? mix(d, s, 0.45) : d);
-          if (has('spike'))
-            [
-              [7, 2],
-              [12, 3],
-              [17, 3],
-              [22, 1],
-            ].forEach(([x, k], i) => {
-              for (let y = 0; y < k; y++)
-                for (let q = -(k - y); q <= k - y; q++)
-                  set(
-                    x + q,
-                    hy + (i % 3 ? 0 : 2) - y,
-                    Math.abs(q) === k - y ? OUT : h,
-                  );
-              set(x, hy + (i % 3 ? 0 : 2) - k, OUT);
-            });
+          put(HEAD[base], hy - (HEAD[base].length - 20));
           if (has('bangs')) {
             for (let y = 8; y < 12; y++)
-              for (let x = 4; x < 15; x++) set(x, y + hy, y === 11 ? d : h);
+              for (let x = 4; x < 16; x++)
+                set(x, y + hy, y === 11 || (y > 8 && x % 4 === 3) ? d : h);
           }
-          if (has('bun'))
-            for (const x of [2, 18])
-              span(
-                [
-                  [2, 5],
-                  [1, 6],
-                  [0, 7],
-                  [0, 7],
-                  [1, 6],
-                ],
-                x,
-                hy - 3,
-                (a, b) => (a > 5 ? d : b === 1 && a < 4 ? l : h),
-              );
-          if (has('top'))
-            span(
-              [
-                [2, 6],
-                [1, 7],
-                [0, 8],
-                [0, 8],
-                [1, 7],
-              ],
-              9,
-              hy - 4,
-              (a) => (a > 6 ? d : h),
+          // 耳を髪で隠し、頬にかかる毛束にする
+          if (has('cover'))
+            for (let y = 13; y < 20; y++)
+              for (let x = 15; x < 24; x++) {
+                const c = get(x, y + hy);
+                if (c === s || c === d || c === h)
+                  if (x !== 15 || y < 17)
+                    set(
+                      x,
+                      y + hy,
+                      x === 15 || (x === 19 && y > 12) || (x === 22 && y > 15)
+                        ? d
+                        : h,
+                    );
+              }
+          if (has('curl'))
+            for (let y = 12; y < 18; y++)
+              for (let x = 14; x < 24; x++)
+                if (get(x, y + hy) === s)
+                  set(x, y + hy, (x + y) % 5 === 0 ? d : h);
+          if (has('wave'))
+            for (let y = 8; y < 20; y++) {
+              const Y = y + hy,
+                a = 3 - sway(Y),
+                b = 24 + sway(Y);
+              for (let x = b + 1; x < 29; x++) del(x, Y);
+              for (let x = 0; x < a; x++) del(x, Y);
+              for (let x = 20; x < b; x++) set(x, Y, h);
+              for (let x = a + 1; x < 4; x++) set(x, Y, h);
+              set(a, Y, OUT);
+              set(b, Y, OUT);
+              if (y > 10) set(18 + sway(Y), Y, d);
+              if (y > 9) set(22 + sway(Y), Y, d);
+            }
+          if (has('wave'))
+            for (let Y = 20 + hy; Y < 18 + hy + k; Y++) {
+              set(22 + sway(Y), Y, d);
+              if (sway(Y) > 0) set(4, Y, h);
+            }
+          if (has('top')) {
+            // 上半分だけを後ろでまとめる
+            for (const [x, y] of [
+              [14, 10],
+              [15, 10],
+              [16, 9],
+              [17, 9],
+              [18, 8],
+              [19, 8],
+            ])
+              set(x, y + hy, d);
+            [
+              '.oo.oo.',
+              'oaaoaao',
+              'oaaoaao',
+              '.ooaoo.',
+              '.oaoao.',
+              '..o.o..',
+            ].forEach((t, y) =>
+              [...t].forEach((c, x) => {
+                if (c !== '.') set(x + 19, y + hy + 5, c === 'o' ? OUT : own);
+              }),
             );
+            for (let y = 11; y < 19; y++) set(y < 15 ? 21 : 22, y + hy, d);
+          }
           if (has('pony'))
             for (const [x, y] of [
+              [22, 3],
+              [22, 4],
+              [23, 4],
+              [23, 5],
               [23, 6],
-              [23, 7],
-              [23, 8],
               [24, 6],
             ])
               set(x, y + hy, own);
           if (has('twin'))
-            for (const y of [10, 11, 12]) {
+            for (const y of [9, 10, 11, 12]) {
               set(3, y + hy, own);
-              set(25, y + hy, own);
+              set(y < 11 ? 24 : 23, y + hy, own);
             }
           if (has('braid'))
-            for (const X of [1, 21]) {
-              const y0 = hy + 18;
-              span(
-                [[1, 4], ...Array(11).fill([0, 5]), [1, 4], [1, 4]],
-                X,
-                y0,
-                (x, y) =>
-                  y > 11
-                    ? h
-                    : y === 10 || y === 11
-                      ? own
-                      : (x + y) % 4 === 0 || ((x - y + 40) % 4 === 2 && x > 3)
-                        ? d
-                        : h,
-              );
+            for (const X of [2, 19]) {
+              let y = hy + 17;
+              const row = (t) => {
+                [...t].forEach((c, x) => {
+                  if (c !== '.') set(X + x, y, { o: OUT, h, d, l, a: own }[c]);
+                });
+                y++;
+              };
+              row('.ooo.');
+              for (let i = 0; i < (kid ? 2 : 3); i++) {
+                row('ohhho');
+                row('odhdo');
+                row('ohdho');
+                row('.odo.');
+              }
+              row('.oao.');
+              row('ohhho');
+              row('.ooo.');
             }
           // 目
-          const [L, R] = base === 'haru' ? [7, 12] : [6, 12],
+          const [L, R] = slim ? [7, 12] : [6, 12],
             e = 13 + hy,
             eye = mood === 'happy' ? 'にっこり' : o.eye;
           for (const x of [L, R]) {
@@ -1067,7 +1207,7 @@
             );
           if (it === 'ニット帽' || it === 'キャップ') {
             const cap = it === 'キャップ',
-              e0 = base === 'haru' ? [4, 23] : [3, 25];
+              e0 = slim ? [4, 23] : [3, 25];
             span(
               [
                 [6, 13],
@@ -1079,7 +1219,7 @@
                 [0, 21],
                 [0, 21],
               ].map(([a, b]) => [a, Math.min(b, e0[1] - e0[0])]),
-              e0[0] - (base === 'haru' ? 1 : 0),
+              e0[0] - (slim ? 1 : 0),
               hy - 1,
               (x, y) =>
                 !cap && y > 4
