@@ -1,3 +1,4 @@
+import { display } from '../display.ts';
 import type { Topic } from '../../domain/minigame/topics.ts';
 import type { Random } from '../../domain/shared/types.ts';
 import { el } from '../dom.ts';
@@ -26,7 +27,6 @@ export function mountMinigame(
   const { name } = topic;
   const game = round(topic, random, performance.now());
   const { instruction, faces } = game;
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clock = el('span');
   const picture = el('canvas', { width: 160, height: 48, ariaHidden: 'true' });
   const prompt = el('p', { ariaLive: 'polite' });
@@ -151,7 +151,7 @@ export function mountMinigame(
             ? '計測中'
             : '残り ' + seconds + ' 秒';
     if (key !== last || (phase === 'stop' && name !== '定期テスト')) {
-      draw(picture, name, frame, game, reduced.matches);
+      draw(picture, name, frame, game, display.isCalm());
       last = key;
     }
     if (name === '健康診断' && phase === 'stop')

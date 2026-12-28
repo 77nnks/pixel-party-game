@@ -94,13 +94,19 @@ import {
 } from './mementos.ts';
 import type { TuneName } from '../sound/tunes.ts';
 import { button, face, LENGTHS, picture } from '../parts.ts';
-import { sound, soundButton } from '../sound/index.ts';
+import { display } from '../display.ts';
+import { settingsButton } from '../settings/index.ts';
+import { sound } from '../sound/index.ts';
+import { storage } from '../storage.ts';
+import { mountTitle } from '../title/index.ts';
+import { playOpening, showGate, type Trio } from '../title/opening.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
 const ROOM_KEY = 'online-room';
 const PAST_KEY = 'past-matches';
 const LAST_KEY = 'last-match';
+const OPENING_KEY = 'opening-seen';
 
 const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
   work: '仕事',
@@ -158,7 +164,6 @@ const OUTLOOKS: Readonly<Record<Outlook, string>> = {
 };
 /** 1つの季節を見せる時間。速く点滅しないようにする。 */
 const SEASON_TIME = 380;
-const LETTER_TIME = 28;
 const SUSPENSE_TIME = 1600;
 const RECORD_TIME = 1500;
 /** 友達が待っているときに、ミニゲームを自動で始めるまでの時間（仮）。 */
@@ -186,35 +191,9 @@ const tuneOf = (caption: string, place: string): TuneName =>
     : place === 'living-room' || place === 'one-room'
       ? 'home'
       : 'town';
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const room = new Image();
 room.src = livingRoom;
-
-/** 端末への保存は、使えない環境でもゲームを止めない。 */
-const storage = {
-  get(key: string): string | null {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key: string, value: string) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      // 保存できなくても、対戦は続けられる。
-    }
-  },
-  remove(key: string) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // 上と同じ。
-    }
-  },
-};
 
 const pastMatches = () => readMatches(storage.get(PAST_KEY));
 
@@ -465,49 +444,54 @@ export function mountGame(root: HTMLElement): void {
     title();
   };
 
+  let closeTitle = (): void => undefined;
   const title = () => {
     const saved = savedGame();
     saved?.game.stop();
     const seat = savedSeat();
-    sound.music('home');
-    const start = button('友達と遊ぶ', () => gather(null), 'primary');
-    show(
-      el(
-        'main',
-        { className: 'title' },
-        roomPicture(titleAvatars(), 5, '夕方の居間にいる、3人のきょうだい'),
-        el(
-          'section',
-          { className: 'panel' },
-          el('h1', {}, '同じ日に生まれた、ちがう人生'),
-          el(
-            'p',
-            {},
-            'きょうだいのひとりになって、5歳から65歳までを生きます。',
-          ),
-          el(
-            'div',
-            { className: 'row' },
-            saved &&
-              button('ひとりの続きから', () => {
-                const resumed = savedGame();
-                if (resumed) beginSolo(resumed.game, resumed.progress);
-              }),
-            seat && button('さっきの部屋に戻る', () => gather(seat)),
-            pastMatches().length > 0 && button('前回までの記録', () => album()),
-            soundButton(),
-            button('ひとりで遊ぶ', makeAvatar),
-            start,
-          ),
-        ),
-      ),
-    );
-    start.focus();
+    const hasRecords = pastMatches().length > 0;
+    /** タイトルを片付けてから、次の画面へ進む。 */
+    const to = (next: () => void) => () => {
+      closeTitle();
+      next();
+    };
+    closeTitle();
+    closeTitle = mountTitle(root, {
+      avatars: titleAvatars(),
+      now: new Date(),
+      playWithFriends: to(() => gather(null)),
+      playSolo: to(makeAvatar),
+      resumeRoom: seat && to(() => gather(seat)),
+      resumeSolo:
+        saved &&
+        to(() => {
+          const resumed = savedGame();
+          if (resumed) beginSolo(resumed.game, resumed.progress);
+        }),
+      openRecords: hasRecords ? to(() => album()) : null,
+      replayOpening: to(opening),
+      settings: hasRecords
+        ? {
+            eraseRecords: () => {
+              storage.remove(PAST_KEY);
+              storage.remove(LAST_KEY);
+              title();
+            },
+          }
+        : {},
+    });
+  };
+
+  const opening = () => {
+    playOpening(root, titleAvatars(), () => {
+      storage.set(OPENING_KEY, '1');
+      title();
+    });
   };
 
   const lastAvatar = () => loadAvatar({ getItem: storage.get });
 
-  const titleAvatars = (): Avatar[] => {
+  const titleAvatars = (): Trio => {
     const me = lastAvatar();
     const second = editAvatar(
       { ...initialAvatar, name: 'はる', hair: '短い', item: 'なし', own: '朱' },
@@ -583,7 +567,7 @@ export function mountGame(root: HTMLElement): void {
 
   const openShell = () => {
     closeShell();
-    const stage = createStage(calm);
+    const stage = createStage(display.isCalm);
     const place = el('p', { className: 'place' });
     const year = el('div', { className: 'year', hidden: true });
     const road = el('ol', { className: 'road', ariaLabel: '人生の道' });
@@ -717,7 +701,12 @@ export function mountGame(root: HTMLElement): void {
         item.style.setProperty('--own', ownColors[avatarOf(id).own]);
         return item;
       }),
-      soundButton('leave'),
+      settingsButton(
+        'leave',
+        game?.friends
+          ? { note: '設定を開いていても、残り時間は止まりません。' }
+          : {},
+      ),
       ...(game?.friends ? [leaveButton()] : []),
     );
   };
@@ -885,7 +874,8 @@ export function mountGame(root: HTMLElement): void {
     const letters = el('span', {}, '');
     letters.setAttribute('aria-hidden', 'true');
     line.append(spoken, letters);
-    let count = calm ? text.length : 0;
+    let count =
+      display.isCalm() || display.letterTime() === 0 ? text.length : 0;
     const type = () => {
       letters.textContent = text.slice(0, count);
       if (count >= text.length) {
@@ -893,7 +883,7 @@ export function mountGame(root: HTMLElement): void {
         return;
       }
       count += 1;
-      later(type, LETTER_TIME);
+      later(type, display.letterTime());
     };
     let isStarted = false;
     const start = () => {
@@ -1429,7 +1419,7 @@ export function mountGame(root: HTMLElement): void {
       el('div', { className: 'row' }, go),
     );
     go.focus();
-    if (calm) {
+    if (display.isCalm()) {
       paint(beat.to, 'spring');
       if (game?.friends) later(done, CALM_TIME);
       return;
@@ -1952,7 +1942,7 @@ export function mountGame(root: HTMLElement): void {
         : []),
     );
     sound.play('suspense');
-    if (calm) open();
+    if (display.isCalm()) open();
     else later(open, SUSPENSE_TIME);
   };
 
@@ -2313,5 +2303,6 @@ export function mountGame(root: HTMLElement): void {
   const seat = savedSeat();
   if (invited && invited !== seat?.code) gather(null, invited);
   else if (seat && (invited || !seat.left)) gather(seat);
-  else title();
+  else if (storage.get(OPENING_KEY) || seat || storage.get(SAVE_KEY)) title();
+  else showGate(root, opening);
 }
