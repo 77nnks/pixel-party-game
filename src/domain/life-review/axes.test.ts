@@ -17,7 +17,7 @@ it('自分で選んだ軸は同数でも最後を採り、空の軸だけおま�
   expect(
     countAxes([
       { sceneId: 'lesson-10', choiceId: 'swim', manual: true },
-      { sceneId: 'lesson-10', choiceId: 'help-shop', manual: true },
+      { sceneId: 'body-45', choiceId: 'family', manual: true },
       { sceneId: 'travel-22', choiceId: 'go', manual: false },
       { sceneId: 'club-15', choiceId: 'band', manual: false },
       { sceneId: 'club-15', choiceId: 'science', manual: false },

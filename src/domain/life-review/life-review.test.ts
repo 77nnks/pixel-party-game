@@ -162,3 +162,21 @@ it('家の力の受け手がおらず、ゆずる選択だけが記録された�
     reviewLives([drawing, give, science, trip], ['はる'])[0]?.highlights,
   ).toEqual([drawing, give, trip]);
 });
+
+it('うまくいった大人の出来事も、二つ名になる', () => {
+  const names = lifeCatalog.scenes
+    .filter(({ milestone, family }) => milestone > 10 && !family)
+    .flatMap((scene) =>
+      ['', 'x', 'xx'].map((more) => ({
+        ...science,
+        sceneId: scene.id,
+        choiceId: `${scene.choices[0]?.id ?? ''}${more}`,
+      })),
+    )
+    .map((record) => reviewLives([drawing, record, trip], ['はる'])[0]);
+  expect(new Set(names.map((r) => r?.nickname)).size).toBeGreaterThan(20);
+  for (const name of names.map((r) => r?.nickname ?? '')) {
+    // 同じ名前の人がいて「2号」が付いても、14文字に収まる。
+    expect([...name].length, name).toBeLessThanOrEqual(12);
+  }
+});

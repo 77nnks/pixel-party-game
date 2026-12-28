@@ -13,30 +13,30 @@ export const choiceAxes: Readonly<
 > = {
   'cake-5': {
     want: ['飛び込む', '自分の夢', '気持ち'],
-    give: [null, 'まわりの人', '気持ち'],
+    give: ['見きわめる', 'まわりの人', '気持ち'],
     draw: [null, '自分の夢', '気持ち'],
   },
   'lesson-10': {
     swim: ['飛び込む', '自分の夢', null],
     cram: ['見きわめる', '自分の夢', '理屈'],
-    give: [null, 'まわりの人', null],
-    'help-shop': ['見きわめる', 'まわりの人', null],
+    give: ['見きわめる', 'まわりの人', '理屈'],
+    'help-shop': ['見きわめる', 'まわりの人', '理屈'],
   },
   'savings-18': {
     university: ['飛び込む', '自分の夢', '理屈'],
     'art-school': ['飛び込む', '自分の夢', '気持ち'],
-    give: [null, 'まわりの人', '気持ち'],
+    give: ['見きわめる', 'まわりの人', '気持ち'],
     work: ['見きわめる', null, '理屈'],
   },
   'family-shop-30': {
     inherit: ['飛び込む', 'まわりの人', '理屈'],
-    give: [null, 'まわりの人', null],
-    career: [null, '自分の夢', null],
+    give: ['見きわめる', 'まわりの人', '理屈'],
+    career: ['見きわめる', '自分の夢', '理屈'],
     home: ['見きわめる', 'まわりの人', '気持ち'],
   },
   'reunion-65': {
-    cook: [null, 'まわりの人', '気持ち'],
-    teach: [null, 'まわりの人', '理屈'],
+    cook: ['見きわめる', 'まわりの人', '気持ち'],
+    teach: ['見きわめる', 'まわりの人', '理屈'],
     trip: ['飛び込む', '自分の夢', '気持ち'],
     album: ['見きわめる', null, '理屈'],
   },
@@ -47,27 +47,27 @@ export const choiceAxes: Readonly<
   },
   'council-15': {
     run: ['飛び込む', null, null],
-    support: [null, 'まわりの人', '気持ち'],
+    support: ['見きわめる', 'まわりの人', '気持ち'],
     pass: ['見きわめる', '自分の夢', '理屈'],
   },
   'workshop-15': {
     fix: ['飛び込む', null, '理屈'],
-    sell: [null, '自分の夢', '理屈'],
-    ask: [null, 'まわりの人', '気持ち'],
+    sell: ['見きわめる', '自分の夢', '理屈'],
+    ask: ['飛び込む', 'まわりの人', '気持ち'],
   },
   'first-job-22': {
     alone: ['飛び込む', '自分の夢', '気持ち'],
-    together: [null, 'まわりの人', null],
+    together: ['見きわめる', 'まわりの人', '理屈'],
     invent: ['見きわめる', '自分の夢', '理屈'],
   },
   'one-room-22': {
     save: ['見きわめる', '自分の夢', '理屈'],
-    friends: [null, 'まわりの人', '気持ち'],
+    friends: ['飛び込む', 'まわりの人', '気持ち'],
     stage: ['飛び込む', '自分の夢', '気持ち'],
   },
   'travel-22': {
     go: ['飛び込む', '自分の夢', '気持ち'],
-    photo: [null, '自分の夢', '気持ち'],
+    photo: ['見きわめる', '自分の夢', '気持ち'],
     stay: ['見きわめる', null, '理屈'],
   },
   'gamble-45': {
@@ -78,12 +78,12 @@ export const choiceAxes: Readonly<
   'body-45': {
     rest: ['飛び込む', null, '理屈'],
     push: [null, '自分の夢', '気持ち'],
-    family: [null, 'まわりの人', null],
+    family: ['見きわめる', 'まわりの人', null],
   },
   'town-45': {
     lead: ['飛び込む', 'まわりの人', '気持ち'],
     make: ['飛び込む', '自分の夢', '理屈'],
-    record: ['見きわめる', 'まわりの人', null],
+    record: ['見きわめる', 'まわりの人', '理屈'],
   },
   'attic-45': {
     again: ['飛び込む', '自分の夢', '気持ち'],
@@ -91,19 +91,19 @@ export const choiceAxes: Readonly<
     hand: [null, 'まわりの人', '気持ち'],
   },
   'cake-gave-15': {
-    share: [null, 'まわりの人', '気持ち'],
+    share: ['飛び込む', 'まわりの人', '気持ち'],
     bake: ['飛び込む', '自分の夢', null],
   },
   'cake-gave-22': {
-    tell: [null, 'まわりの人', '気持ち'],
-    own: [null, '自分の夢', null],
+    tell: ['見きわめる', 'まわりの人', '気持ち'],
+    own: ['見きわめる', '自分の夢', '理屈'],
   },
   'cake-gave-45': {
-    grow: ['見きわめる', 'まわりの人', null],
+    grow: ['見きわめる', 'まわりの人', '理屈'],
     sell: ['飛び込む', '自分の夢', '理屈'],
   },
   'cake-ate-15': {
-    repay: [null, 'まわりの人', '気持ち'],
+    repay: ['飛び込む', 'まわりの人', '気持ち'],
     race: ['飛び込む', null, '気持ち'],
   },
   'cake-ate-22': {
@@ -116,15 +116,15 @@ export const choiceAxes: Readonly<
   },
   'cake-drew-15': {
     contest: ['飛び込む', '自分の夢', null],
-    sign: [null, 'まわりの人', null],
+    sign: ['見きわめる', 'まわりの人', '理屈'],
   },
   'cake-drew-22': {
-    draw: [null, '自分の夢', '気持ち'],
+    draw: ['見きわめる', '自分の夢', '気持ち'],
     design: ['見きわめる', '自分の夢', '理屈'],
   },
   'cake-drew-45': {
     teach: ['飛び込む', 'まわりの人', null],
-    together: [null, 'まわりの人', '気持ち'],
+    together: ['飛び込む', 'まわりの人', '気持ち'],
   },
   'cake-gave-letter-22': {
     frame: ['見きわめる', null, '気持ち'],
@@ -136,7 +136,7 @@ export const choiceAxes: Readonly<
   },
   'cake-drew-wall-22': {
     paint: ['飛び込む', '自分の夢', '気持ち'],
-    friends: [null, 'まわりの人', '気持ち'],
+    friends: ['飛び込む', 'まわりの人', '気持ち'],
   },
   'cake-drew-box-45': {
     remake: ['飛び込む', '自分の夢', '理屈'],

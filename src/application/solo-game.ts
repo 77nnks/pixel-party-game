@@ -79,7 +79,8 @@ const shuffled = <T>(items: readonly T[], random: Random): T[] =>
     .sort((a, b) => a.key - b.key)
     .map(({ item }) => item);
 
-function resultsOf(state: MatchState): LifeResult[] | null {
+/** 全員の点と順位。対戦が終わるまではnull。 */
+export function resultsOf(state: MatchState): LifeResult[] | null {
   if (state.phase.kind !== 'finished') return null;
   const scores = state.siblings.map((sibling) => {
     const goal = lifeCatalog.goals.find(({ id }) => id === sibling.goalId);

@@ -6,6 +6,15 @@ import {
   type Progress,
   yearsBetween,
 } from '../../application/playback.ts';
+import { describeRecord } from '../../application/describe-record.ts';
+import {
+  addMatch,
+  type Chapter,
+  type PastMatch,
+  pastMatchOf,
+  readMatches,
+  removeMatch,
+} from '../../application/past-matches.ts';
 import {
   ME,
   resumeSoloGame,
@@ -54,6 +63,7 @@ import { drawFace, drawSeated, FACE } from './character.ts';
 import { createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
+const PAST_KEY = 'past-matches';
 
 const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
   work: '仕事',
@@ -114,6 +124,8 @@ const storage = {
     }
   },
 };
+
+const pastMatches = () => readMatches(storage.get(PAST_KEY));
 
 /** 続きから遊ぶための保存。まだ見ていない結果も、続きから見られるようにする。 */
 const savedGame = (): { game: SoloGame; progress: Progress } | null => {
@@ -261,6 +273,7 @@ export function mountGame(root: HTMLElement): void {
                 const resumed = savedGame();
                 if (resumed) begin(resumed.game, resumed.progress);
               }),
+            pastMatches().length > 0 && button('前回までの記録', () => album()),
             start,
           ),
         ),
@@ -785,35 +798,8 @@ export function mountGame(root: HTMLElement): void {
       }),
     );
 
-  const recordLine = (view: MatchView, record: LifeRecord): string => {
-    switch (record.type) {
-      case 'chose': {
-        const missed = record.support === 'missed' ? '望みはかなわず、' : '';
-        return `${missed}『${record.path}』。${record.text}`;
-      }
-      case 'yielded':
-        if (record.to.length === 0) return 'みんなで、ゆずり合った。';
-        return `${record.to.map((id) => nameOf(view, id)).join('と')}に、道をゆずった。`;
-      case 'helped':
-        return `${nameOf(view, record.to)}を助けた。${record.owed ? '昔の恩を返した。' : ''}`;
-      case 'refused':
-        return `${nameOf(view, record.to)}の頼みを断った。${record.forced ? '助ける余裕がなかった。' : ''}`;
-      case 'gambled': {
-        const script = scripts[record.sceneId];
-        return record.turned === 'better'
-          ? `賭けて、好転した。${script?.better ?? ''}${record.settled ? '困りごとも、なくなった。' : ''}`
-          : `賭けて、悪化した。${script?.worse ?? ''}`;
-      }
-      case 'contested':
-        return record.occasion === 'showdown'
-          ? `「${record.topic}」の勝負に勝った。`
-          : `家族の行事「${record.topic}」で、1番になった。`;
-      case 'recovered':
-        return record.by === 'outsider'
-          ? 'まわりの人に助けられ、少し立ち直った。'
-          : `${nameOf(view, record.by)}のおかげで、立ち直った。`;
-    }
-  };
+  const recordLine = (view: MatchView, record: LifeRecord): string =>
+    describeRecord(record, (id) => nameOf(view, id));
 
   /** 今の見せ場を終えて、次へ進む。 */
   const finish = (beat: Beat, view: MatchView) => {
@@ -1326,59 +1312,77 @@ export function mountGame(root: HTMLElement): void {
     return label.startsWith('「') ? label : `「${label}」`;
   };
 
+  /** 終わった対戦の、全員の一生を並べて見比べる。 */
+  const livesOf = (match: PastMatch) =>
+    el(
+      'div',
+      { className: 'lives' },
+      ...match.lives.map((life) => {
+        const article = el(
+          'article',
+          {},
+          face(life.avatar, 65),
+          el('h2', {}, `${life.rank}位 ${life.avatar.name}`),
+          el('p', { className: 'nickname' }, `「${life.nickname}」`),
+          el('p', { className: 'total' }, `幸せ点 ${life.total}`),
+          el(
+            'p',
+            {},
+            `目標「${life.goal}」は、${PROGRESS_NAMES[life.progress]}（${life.goalPoints}点）`,
+          ),
+          el(
+            'dl',
+            {},
+            ...LIFE_PILLARS.flatMap((pillar) => [
+              el('dt', {}, PILLAR_NAMES[pillar]),
+              el('dd', {}, String(life.pillars[pillar])),
+            ]),
+          ),
+          el(
+            'section',
+            { className: 'type' },
+            el('small', {}, '今回の人生のタイプ'),
+            el('h3', {}, life.type.name),
+            el('p', {}, life.type.description),
+          ),
+          el('h3', {}, '大事な選択'),
+          timeline(life.highlights),
+          el('h3', {}, 'たどった人生'),
+          timeline(life.story),
+        );
+        article.style.setProperty('--own', ownColors[life.avatar.own]);
+        return article;
+      }),
+    );
+
+  const timeline = (chapters: readonly Chapter[]) =>
+    el(
+      'ol',
+      {},
+      ...chapters.map(({ age, text }) =>
+        el('li', {}, el('b', {}, `${age}歳 `), text),
+      ),
+    );
+
   const finale = (view: MatchView) => {
-    const list = [...(game?.results() ?? [])].sort((a, b) => a.rank - b.rank);
+    const results = game?.results();
+    if (!results) return;
+    const match = pastMatchOf(
+      results.map((life) => ({ ...life, avatar: avatarOf(life.id) })),
+      view.records,
+    );
+    // 続きから開き直しても、同じ対戦を2回残さない。
+    if (!progress.done.includes('kept')) {
+      progress = { ...progress, done: [...progress.done, 'kept'] };
+      storage.set(PAST_KEY, JSON.stringify(addMatch(pastMatches(), match)));
+      save();
+    }
     show(
       el(
         'main',
         { className: 'finale' },
         el('h1', {}, '三つの人生'),
-        el(
-          'div',
-          { className: 'lives' },
-          ...list.map((life) => {
-            const goal = lifeCatalog.goals.find(({ id }) => id === life.goalId);
-            const article = el(
-              'article',
-              {},
-              face(avatarOf(life.id), 65),
-              el('h2', {}, `${life.rank}位 ${life.name}`),
-              el('p', { className: 'total' }, `幸せ点 ${life.total}`),
-              el(
-                'p',
-                {},
-                `目標「${goal?.name ?? ''}」は、${PROGRESS_NAMES[life.progress]}（${life.goal}点）`,
-              ),
-              el(
-                'dl',
-                {},
-                ...LIFE_PILLARS.flatMap((pillar) => [
-                  el('dt', {}, PILLAR_NAMES[pillar]),
-                  el('dd', {}, String(life.pillars[pillar])),
-                ]),
-              ),
-              el(
-                'ol',
-                {},
-                ...view.records
-                  .filter(({ sibling }) => sibling === life.id)
-                  .map((record) =>
-                    el(
-                      'li',
-                      {},
-                      el('b', {}, `${record.milestone}歳 `),
-                      recordLine(view, record),
-                    ),
-                  ),
-              ),
-            );
-            article.style.setProperty(
-              '--own',
-              ownColors[avatarOf(life.id).own],
-            );
-            return article;
-          }),
-        ),
+        livesOf(match),
         el(
           'div',
           { className: 'row' },
@@ -1392,6 +1396,52 @@ export function mountGame(root: HTMLElement): void {
             },
             'primary',
           ),
+        ),
+      ),
+    );
+  };
+
+  /** 前回までの記録。端末にだけ残っている。 */
+  const album = (at = 0) => {
+    const matches = pastMatches();
+    const match = matches[at];
+    if (!match) {
+      title();
+      return;
+    }
+    const remove = button('この記録を消す', () => {
+      if (remove.classList.contains('active')) {
+        storage.set(PAST_KEY, JSON.stringify(removeMatch(matches, at)));
+        album();
+        return;
+      }
+      remove.classList.add('active');
+      remove.textContent = 'もう一度押すと、消える';
+    });
+    show(
+      el(
+        'main',
+        { className: 'finale' },
+        el('h1', {}, '前回までの記録'),
+        el(
+          'div',
+          { className: 'row pages' },
+          ...matches.map((each, i) => {
+            const me = each.lives.find(({ isMe }) => isMe);
+            const label = i === 0 ? '前回' : `${i + 1}回前`;
+            return button(
+              `${label} ${me?.rank ?? ''}位`,
+              () => album(i),
+              i === at ? 'active' : '',
+            );
+          }),
+        ),
+        livesOf(match),
+        el(
+          'div',
+          { className: 'row' },
+          remove,
+          button('戻る', title, 'primary'),
         ),
       ),
     );

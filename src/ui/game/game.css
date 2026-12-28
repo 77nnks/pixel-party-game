@@ -346,6 +346,35 @@ aside {
   font-size: 26px;
   font-weight: 800;
 }
+.nickname {
+  font-size: 1.15em;
+  font-weight: 800;
+  color: var(--hot);
+}
+.type {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--sun);
+}
+.type p {
+  font-size: 15px;
+}
+.lives h3 {
+  margin: 14px 0 4px;
+}
+.type h3 {
+  margin: 0;
+}
+.pages {
+  flex-wrap: wrap;
+}
+.finale .pages {
+  justify-content: flex-start;
+}
+.finale button.active {
+  background: var(--sun);
+  color: var(--ink);
+}
 .lives dl {
   display: grid;
   grid-template-columns: 1fr auto;
