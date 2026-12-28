@@ -13,5 +13,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "features", "tests", "*.ts"]
+  "include": ["src", "features", "tests", "scripts", "*.ts"]
 }

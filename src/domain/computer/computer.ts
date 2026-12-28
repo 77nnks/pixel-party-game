@@ -1,0 +1,112 @@
+import {
+  type Choice,
+  type LifeCatalog,
+  type LifeGoal,
+  LIFE_PILLARS,
+  type Path,
+} from '../life-catalog/types.ts';
+import type { Action } from '../match/action.ts';
+import { findScene, isAvailable, pick } from '../match/scenes.ts';
+import type { MatchView } from '../match/view.ts';
+import type { Random } from '../shared/types.ts';
+import type { Personality } from './personality.ts';
+
+/** 大きいほど、性格に合う道へ選択が集まる（仮）。 */
+const FOCUS = 1.2;
+const GOAL_PILLAR = 0.6;
+const GOAL_SKILL = 0.8;
+
+const weightedPick = <T>(
+  items: readonly T[],
+  scoreOf: (item: T) => number,
+  random: Random,
+): T => {
+  const weights = items.map((item) => Math.exp(FOCUS * scoreOf(item)));
+  let rest = random() * weights.reduce((sum, weight) => sum + weight, 0);
+  const index = weights.findIndex((weight) => (rest -= weight) < 0);
+  return items[index] ?? pick(items, random);
+};
+
+/** その道で起きそうなことを、性格の好みと自分の目標で見積もる。 */
+const attraction = (
+  way: Path,
+  personality: Personality,
+  goal: LifeGoal | undefined,
+): number => {
+  const total = way.aftermaths.reduce(
+    (sum, { pillars }) =>
+      sum +
+      LIFE_PILLARS.reduce((inner, pillar) => {
+        const wish = goal?.pillar === pillar ? GOAL_PILLAR : 0;
+        return (
+          inner + (pillars[pillar] ?? 0) * (personality.likes[pillar] + wish)
+        );
+      }, 0),
+    0,
+  );
+  const skill = goal && way.grows.includes(goal.skill) ? GOAL_SKILL : 0;
+  return total / way.aftermaths.length + skill;
+};
+
+/** 本人に見えることだけを使って、次にすることを決める。待つときは null。 */
+export function decide(
+  view: MatchView,
+  catalog: LifeCatalog,
+  personality: Personality,
+  random: Random,
+): Action | null {
+  const { task, me } = view;
+  switch (task.kind) {
+    case 'chooseGoal': {
+      const goals = catalog.goals.filter(({ id }) =>
+        me.goalCandidates.includes(id),
+      );
+      const goal = weightedPick(
+        goals,
+        ({ pillar }) => personality.likes[pillar],
+        random,
+      );
+      return { kind: 'chooseGoal', goalId: goal.id };
+    }
+    case 'chooseScene': {
+      const goal = catalog.goals.find(({ id }) => id === me.goalId);
+      const choices = findScene(catalog, task.sceneId).choices.filter(
+        (choice) => isAvailable(choice, me, view.support),
+      );
+      const score = (choice: Choice) =>
+        attraction(choice, personality, goal) +
+        (choice.claim ? personality.claim : 0) +
+        (choice.yields ? personality.yield : 0);
+      return {
+        kind: 'choose',
+        choiceId: weightedPick(choices, score, random).id,
+      };
+    }
+    case 'reconsider':
+      return {
+        kind: 'reconsider',
+        answer: random() < personality.compete ? 'compete' : 'yield',
+      };
+    case 'askForHelp': {
+      const [first] = [...task.candidates].sort(
+        (a, b) => Number(b.owesMe) - Number(a.owesMe),
+      );
+      const asks = first !== undefined && random() < personality.ask;
+      return { kind: 'askForHelp', to: asks ? first.id : null };
+    }
+    case 'answerRequests': {
+      const [request] = [...task.requests].sort(
+        (a, b) => Number(b.iOwe) - Number(a.iOwe),
+      );
+      if (!request) return null;
+      const helps = random() < personality.help && request.canHelp;
+      return {
+        kind: 'answer',
+        from: request.from,
+        answer: helps ? 'help' : 'refuse',
+      };
+    }
+    default:
+      return null;
+  }
+}

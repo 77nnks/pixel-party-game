@@ -186,6 +186,7 @@ function deal(
     milestoneOf(state),
     state.siblings,
     state.dealtScenes,
+    state.records,
     random,
   );
   return {
