@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initialAvatar } from '../domain/avatar/index.ts';
 import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
 import { findScene, isAvailable } from '../domain/match/scenes.ts';
 import type { MatchView } from '../domain/match/view.ts';
@@ -11,7 +12,7 @@ import {
 } from './solo-game.ts';
 
 const start = (seed = 1) =>
-  startSoloGame({ name: 'あき', random: seededRandom(seed) });
+  startSoloGame({ avatar: initialAvatar, random: seededRandom(seed) });
 
 /** 遊ぶ人の代わりに、選べる最初の道を選ぶ。 */
 const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
@@ -53,8 +54,19 @@ describe('ひとりの対戦', () => {
   });
 
   it('遊ぶ人と同じ名前のコンピューターはいない', () => {
-    const game = startSoloGame({ name: 'はる', random: seededRandom(1) });
+    const game = startSoloGame({
+      avatar: { ...initialAvatar, name: 'はる' },
+      random: seededRandom(1),
+    });
     expect(game.computers.map(({ name }) => name)).not.toContain('はる');
+  });
+
+  it.each([1, 2, 3, 4, 5])('3人の自分の色は重ならない（偶然 %i）', (seed) => {
+    const { avatar, computers } = start(seed);
+    const colors = [avatar, ...computers.map((c) => c.avatar)].map(
+      (a) => a.own,
+    );
+    expect(new Set(colors).size).toBe(3);
   });
 
   it('コンピューターは2秒から5秒の間に選び終える', () => {
@@ -96,10 +108,11 @@ describe('ひとりの対戦', () => {
 
     expect(resumed?.view()).toEqual(game.view());
     expect(resumed?.computers).toEqual(game.computers);
+    expect(resumed?.avatar).toEqual(game.avatar);
     expect(resumed?.view().me.id).toBe(ME);
   });
 
-  it.each([null, {}, { version: 0 }, 'x'])(
+  it.each([null, {}, { version: 1 }, 'x'])(
     '壊れた保存 %j は使わない',
     (saved) => {
       expect(resumeSoloGame(saved, seededRandom(1))).toBeNull();

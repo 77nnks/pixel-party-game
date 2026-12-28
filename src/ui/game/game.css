@@ -75,7 +75,7 @@ button:disabled {
   display: block;
   image-rendering: pixelated;
 }
-.row {
+:is(.title, .game, .finale) .row {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
@@ -87,12 +87,12 @@ button:disabled {
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(148px, 12vw, 230px);
   height: 100%;
 }
-.stage {
+.game .stage {
   position: relative;
   overflow: hidden;
   background: #e9b26c;
 }
-.stage .pixels {
+.game .stage .pixels {
   width: 100%;
   height: auto;
   max-height: 48vh;
@@ -126,7 +126,7 @@ aside {
   border-bottom: 6px solid var(--own);
 }
 .sibling .pixels {
-  width: 70px;
+  width: 84px;
 }
 .sibling small,
 .mark {
@@ -202,17 +202,17 @@ aside {
 .title .pixels {
   width: min(100%, 960px);
 }
-.panel {
+.title .panel {
   display: grid;
   gap: 10px;
   width: min(100%, 960px);
   padding: 24px;
   background: var(--paper);
 }
-.panel label {
+.title .panel label {
   font-weight: 700;
 }
-.panel input {
+.title .panel input {
   min-height: 48px;
   padding: 6px 14px;
   border: 2px solid var(--ink);
@@ -237,7 +237,7 @@ aside {
   border-top: 8px solid var(--own);
 }
 .lives .pixels {
-  width: 84px;
+  width: 126px;
 }
 .total {
   font-size: 26px;

@@ -1,7 +1,7 @@
-﻿import type { Milestone } from '../../domain/shared/types';
+import type { Milestone } from '../../domain/shared/types';
 import type { Avatar } from '../../domain/avatar';
 import { pixels, type Pose } from './render';
-import room from './room.png';
+import room from '../assets/living-room.png';
 
 export function thumbnail(
   canvas: HTMLCanvasElement,

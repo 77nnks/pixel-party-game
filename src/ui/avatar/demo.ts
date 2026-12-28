@@ -1,4 +1,4 @@
-﻿import { mountAvatarMaker } from './index';
+import { mountAvatarMaker } from './index';
 import { loadAvatar, saveAvatar } from './maker';
 const root = document.querySelector('main');
 if (root)

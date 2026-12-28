@@ -1,4 +1,4 @@
-﻿import { expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { parts, initialAvatar, editAvatar, hairAt, isAvatar } from './index';
 import { MILESTONES } from '../shared/types';
 

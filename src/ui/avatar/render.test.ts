@@ -1,4 +1,4 @@
-﻿import { it, expect } from 'vitest';
+import { it, expect } from 'vitest';
 import { initialAvatar, parts } from '../../domain/avatar';
 import { pixels } from './render';
 it('部品の形と姿を描き分ける', () => {

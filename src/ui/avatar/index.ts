@@ -1,4 +1,4 @@
-﻿import {
+import {
   editAvatar,
   type Avatar,
   type TakenColors,
@@ -126,7 +126,6 @@ export function mountAvatarMaker(
   const panel = element('section', maker, 'panel');
   const header = element('header', panel);
   element('h1', header, '', '自分の分身を作る');
-  element('span', header, '', '画面の試作。組み合わせは約30万通り');
   const nav = group(panel, '部品の種類', 'tabs');
   const body = element('div', panel, 'parts');
   const footer = element('footer', panel);

@@ -1,7 +1,9 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { Given, When, Then, type World } from '@cucumber/cucumber';
+import { startSoloGame } from '../../src/application/solo-game.ts';
 import {
   editAvatar,
+  hairAt,
   initialAvatar,
   isAvatar,
   parts,
@@ -10,6 +12,7 @@ import {
   type TakenColors,
 } from '../../src/domain/avatar/index.ts';
 import { MILESTONES } from '../../src/domain/shared/types.ts';
+import { seededRandom } from '../../src/domain/shared/seeded-random.ts';
 import { choices, loadAvatar, saveAvatar } from '../../src/ui/avatar/maker.ts';
 import { pixels } from '../../src/ui/avatar/render.ts';
 
@@ -139,4 +142,53 @@ When('{string} が「元に戻す」を押す', function (this: Maker, name: str
 });
 Then('すべての部品が、おまかせを押す前に戻る', function (this: Maker) {
   assert.deepEqual(this.editor.current, this.before);
+});
+
+const soloLife = (look: Partial<Avatar>) => {
+  const game = startSoloGame({
+    avatar: { ...initialAvatar, name: 'あき', ...look },
+    random: seededRandom(1),
+  });
+  game.stop();
+  return game.view().me;
+};
+Given(
+  '{string} と {string} の見た目だけが違う',
+  function (this: Maker, first: string, second: string) {
+    this.items = [
+      { ...initialAvatar, name: first },
+      { ...initialAvatar, name: second, hair: '短い', skin: '深い' },
+    ];
+  },
+);
+When('それぞれが、ひとりの対戦を始める', function (this: Maker) {
+  assert.equal(this.items.length, 2);
+});
+Then('2 人の得意と暮らしの柱は同じである', function (this: Maker) {
+  const [first, second] = this.items.map(({ hair, skin }) =>
+    soloLife({ hair, skin }),
+  );
+  assert.deepEqual(first?.skills, second?.skills);
+  assert.deepEqual(first?.pillars, second?.pillars);
+});
+
+Given(
+  '{string} は一つ結びで、リボンを付けている',
+  function (this: Maker, name: string) {
+    this.before = { ...initialAvatar, name, hair: '一つ結び', item: 'リボン' };
+  },
+);
+When('{string} が 65 歳になる', function (this: Maker, name: string) {
+  assert.equal(this.before.name, name);
+  assert.equal(hairAt(this.before, 65), '白');
+});
+Then('髪は白くなり、一つ結びとリボンは残っている', function (this: Maker) {
+  const old = pixels(this.before, 65, '立つ');
+  assert.notDeepEqual(old, pixels(this.before, 45, '立つ'));
+  for (const without of [{ hair: 'ボブ' }, { item: 'なし' }] as const) {
+    assert.notDeepEqual(
+      old,
+      pixels({ ...this.before, ...without }, 65, '立つ'),
+    );
+  }
 });

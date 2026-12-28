@@ -1,4 +1,4 @@
-﻿import { it, expect } from 'vitest';
+import { it, expect } from 'vitest';
 import { initialAvatar, parts } from '../../domain/avatar';
 import { choices, loadAvatar } from './maker';
 

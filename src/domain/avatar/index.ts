@@ -1,4 +1,4 @@
-﻿import type { Milestone, Random } from '../shared/types';
+import type { Milestone, Random } from '../shared/types';
 
 export const parts = {
   call: ['兄弟', '姉妹'],

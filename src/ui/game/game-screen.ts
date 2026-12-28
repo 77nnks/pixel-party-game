@@ -4,6 +4,11 @@ import {
   type SoloGame,
   startSoloGame,
 } from '../../application/solo-game.ts';
+import {
+  type Avatar,
+  editAvatar,
+  initialAvatar,
+} from '../../domain/avatar/index.ts';
 import { lifeCatalog } from '../../domain/life-catalog/catalog.ts';
 import {
   type Choice,
@@ -15,18 +20,15 @@ import type { GoalProgress } from '../../domain/match/happiness.ts';
 import type { LifeRecord } from '../../domain/match/match-state.ts';
 import { findScene, isAvailable } from '../../domain/match/scenes.ts';
 import type { MatchView, Task } from '../../domain/match/view.ts';
-import type { SiblingId } from '../../domain/shared/types.ts';
+import type { Milestone, SiblingId } from '../../domain/shared/types.ts';
 import livingRoom from '../assets/living-room.png';
+import { mountAvatarMaker } from '../avatar/index.ts';
+import { loadAvatar, saveAvatar } from '../avatar/maker.ts';
 import { el } from '../dom.ts';
-import {
-  CHARACTER_HEIGHT,
-  drawCharacter,
-  FACE,
-  type Look,
-} from './character.ts';
+import { ownColors } from '../avatar/sprites.ts';
+import { drawFace, drawSeated, FACE } from './character.ts';
 
 const SAVE_KEY = 'solo-game';
-const NAME_KEY = 'player-name';
 
 const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
   work: '仕事',
@@ -48,12 +50,6 @@ const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
   halfway: '半分まで進んだ',
   little: 'ほとんど進まなかった',
 };
-const LOOKS: readonly Look[] = [
-  { hair: '#a35943', own: '#56679c' },
-  { hair: '#c47a3e', own: '#df5f3c' },
-  { hair: '#5d4a60', own: '#b4b557' },
-];
-
 const room = new Image();
 room.src = livingRoom;
 
@@ -112,20 +108,25 @@ const picture = (width: number, height: number, label: string) => {
   return { canvas, context };
 };
 
-const face = (look: Look, name: string) => {
-  const { canvas, context } = picture(FACE.width, FACE.height, `${name}の顔`);
-  drawCharacter(context, look, 0, 0, 'face');
+const face = (avatar: Avatar, age: Milestone) => {
+  const { canvas, context } = picture(
+    FACE.width,
+    FACE.height,
+    `${avatar.name}の顔`,
+  );
+  drawFace(context, avatar, age);
   return canvas;
 };
 
-const roomPicture = (looks: readonly Look[], label: string) => {
+const roomPicture = (
+  avatars: readonly Avatar[],
+  age: Milestone,
+  label: string,
+) => {
   const { canvas, context } = picture(192, 72, label);
   const paint = () => {
     context.drawImage(room, 0, 0);
-    looks.forEach((look, i) => {
-      const left = Math.round(96 + (i - (looks.length - 1) / 2) * 24 - 7);
-      drawCharacter(context, look, left, 67 - CHARACTER_HEIGHT);
-    });
+    drawSeated(context, avatars, age);
   };
   if (room.complete) paint();
   else room.addEventListener('load', paint, { once: true });
@@ -162,8 +163,10 @@ export function mountGame(root: HTMLElement): void {
       : (view.others.find((other) => other.id === id)?.name ?? '');
 
   const idsOf = (view: MatchView) => [ME, ...view.others.map(({ id }) => id)];
-  const lookOf = (view: MatchView, id: SiblingId): Look =>
-    LOOKS[idsOf(view).indexOf(id)] ?? { hair: '#5d4a60', own: '#56679c' };
+  const avatarOf = (id: SiblingId): Avatar =>
+    game?.computers.find((other) => other.id === id)?.avatar ??
+    game?.avatar ??
+    initialAvatar;
 
   const begin = (next: SoloGame, seen: number) => {
     game?.stop();
@@ -184,38 +187,19 @@ export function mountGame(root: HTMLElement): void {
     storage.set(SAVE_KEY, JSON.stringify({ game: game?.save(), shown }));
 
   const title = () => {
-    const input = el('input', {
-      id: 'player-name',
-      maxLength: 8,
-      autocomplete: 'off',
-      value: storage.get(NAME_KEY) ?? '',
-      placeholder: 'あき',
-    });
     const saved = savedGame();
     saved?.game.stop();
-    const start = () => {
-      const name = input.value.trim() || 'あき';
-      storage.set(NAME_KEY, name);
-      begin(startSoloGame({ name, random: Math.random }), 0);
-    };
+    const start = button('ひとりで遊ぶ', makeAvatar, 'primary');
     show(
       el(
         'main',
         { className: 'title' },
-        roomPicture(LOOKS, '夕方の居間にいる、3人のきょうだい'),
+        roomPicture(titleAvatars(), 5, '夕方の居間にいる、3人のきょうだい'),
         el(
-          'form',
-          {
-            className: 'panel',
-            onsubmit: (event: SubmitEvent) => {
-              event.preventDefault();
-              start();
-            },
-          },
+          'section',
+          { className: 'panel' },
           el('h1', {}, '同じ日に生まれた、ちがう人生'),
           el('p', {}, '三つ子のひとりになって、5歳から65歳までを生きます。'),
-          el('label', { htmlFor: 'player-name' }, 'あなたの名前'),
-          input,
           el(
             'div',
             { className: 'row' },
@@ -224,16 +208,50 @@ export function mountGame(root: HTMLElement): void {
                 const resumed = savedGame();
                 if (resumed) begin(resumed.game, resumed.shown);
               }),
-            el(
-              'button',
-              { type: 'submit', className: 'primary' },
-              'ひとりで遊ぶ',
-            ),
+            start,
           ),
         ),
       ),
     );
-    input.focus();
+    start.focus();
+  };
+
+  const lastAvatar = () => loadAvatar({ getItem: storage.get });
+
+  const titleAvatars = (): Avatar[] => {
+    const me = lastAvatar();
+    const second = editAvatar(
+      { ...initialAvatar, name: 'はる', hair: '短い', item: 'なし', own: '朱' },
+      { [me.own]: me.name },
+    ).current;
+    const third = editAvatar(
+      {
+        ...initialAvatar,
+        name: 'なつ',
+        hair: 'くせ毛',
+        hairColor: '黒',
+        item: '眼鏡',
+        own: '若草',
+      },
+      { [me.own]: me.name, [second.own]: second.name },
+    ).current;
+    return [me, second, third];
+  };
+
+  const makeAvatar = () => {
+    const save = (avatar: Avatar) =>
+      saveAvatar({ setItem: storage.set }, avatar);
+    const close = mountAvatarMaker(root, {
+      initial: lastAvatar(),
+      taken: {},
+      save,
+      onConfirm: (made) => {
+        const avatar = { ...made, name: made.name.trim() || 'あき' };
+        save(avatar);
+        close();
+        begin(startSoloGame({ avatar, random: Math.random }), 0);
+      },
+    });
   };
 
   const computerNote = (id: SiblingId) => {
@@ -242,7 +260,7 @@ export function mountGame(root: HTMLElement): void {
   };
 
   const frame = (view: MatchView, label: string, ...body: HTMLElement[]) => {
-    const looks = idsOf(view).map((id) => lookOf(view, id));
+    const avatars = idsOf(view).map(avatarOf);
     const siblings = idsOf(view).map((id) => {
       const decided =
         id === ME
@@ -258,7 +276,7 @@ export function mountGame(root: HTMLElement): void {
             render();
           },
         },
-        face(lookOf(view, id), nameOf(view, id)),
+        face(avatarOf(id), view.age),
         el('span', {}, nameOf(view, id)),
         el('small', {}, computerNote(id)),
         el(
@@ -267,7 +285,7 @@ export function mountGame(root: HTMLElement): void {
           results ? '結果発表' : decided ? '✓ 決めた' : '…考え中',
         ),
       );
-      item.style.setProperty('--own', lookOf(view, id).own);
+      item.style.setProperty('--own', ownColors[avatarOf(id).own]);
       return item;
     });
     show(
@@ -277,7 +295,7 @@ export function mountGame(root: HTMLElement): void {
         el(
           'section',
           { className: 'stage' },
-          roomPicture(looks, '家の居間'),
+          roomPicture(avatars, view.age, '家の居間にいる、3人のきょうだい'),
           el('strong', { className: 'age' }, label),
         ),
         el('aside', { ariaLabel: 'きょうだい' }, ...siblings),
@@ -618,7 +636,7 @@ export function mountGame(root: HTMLElement): void {
             const article = el(
               'article',
               {},
-              face(lookOf(view, life.id), life.name),
+              face(avatarOf(life.id), 65),
               el('h2', {}, `${life.rank}位 ${life.name}`),
               el('p', { className: 'total' }, `幸せ点 ${life.total}`),
               el(
@@ -649,7 +667,10 @@ export function mountGame(root: HTMLElement): void {
                   ),
               ),
             );
-            article.style.setProperty('--own', lookOf(view, life.id).own);
+            article.style.setProperty(
+              '--own',
+              ownColors[avatarOf(life.id).own],
+            );
             return article;
           }),
         ),

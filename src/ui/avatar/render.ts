@@ -1,4 +1,4 @@
-﻿import { hairAt, type Avatar } from '../../domain/avatar/index.ts';
+import { hairAt, type Avatar } from '../../domain/avatar/index.ts';
 import type { Milestone } from '../../domain/shared/types';
 import {
   hairColors,

@@ -6,6 +6,7 @@ import {
   type SoloGame,
   startSoloGame,
 } from '../../src/application/solo-game.ts';
+import { initialAvatar } from '../../src/domain/avatar/index.ts';
 import { decide } from '../../src/domain/computer/computer.ts';
 import { PERSONALITIES } from '../../src/domain/computer/personality.ts';
 import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
@@ -33,7 +34,10 @@ const playUntil = (game: SoloGame, isThere: () => boolean) => {
 };
 
 const start = (world: SoloWorld, name: string) => {
-  world.game = startSoloGame({ name, random: seededRandom(1) });
+  world.game = startSoloGame({
+    avatar: { ...initialAvatar, name },
+    random: seededRandom(1),
+  });
 };
 
 const othersDecided = ({ game }: SoloWorld) =>

@@ -1,4 +1,4 @@
-﻿import {
+import {
   parts,
   initialAvatar,
   isAvatar,

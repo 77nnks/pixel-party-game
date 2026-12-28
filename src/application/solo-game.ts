@@ -1,3 +1,8 @@
+import {
+  type Avatar,
+  editAvatar,
+  initialAvatar,
+} from '../domain/avatar/index.ts';
 import { decide } from '../domain/computer/computer.ts';
 import {
   PERSONALITIES,
@@ -23,12 +28,13 @@ const COMPUTER_NAMES = ['はる', 'なつ', 'ふゆ', 'あき'];
 const COMPUTERS = 2;
 const THINK_FROM = 2000;
 const THINK_TO = 5000;
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 export interface Computer {
   readonly id: SiblingId;
   readonly name: string;
   readonly personality: Personality;
+  readonly avatar: Avatar;
 }
 
 export interface LifeResult extends LifeScore {
@@ -42,14 +48,18 @@ export interface LifeResult extends LifeScore {
 interface SavedSoloGame {
   readonly version: typeof SAVE_VERSION;
   readonly state: MatchState;
+  readonly avatar: Avatar;
   readonly computers: readonly {
     readonly id: SiblingId;
     readonly name: string;
     readonly personality: string;
+    readonly avatar: Avatar;
   }[];
 }
 
 export interface SoloGame {
+  /** 遊ぶ人の分身。 */
+  readonly avatar: Avatar;
   readonly computers: readonly Computer[];
   readonly view: () => MatchView;
   readonly act: (action: Action) => void;
@@ -86,6 +96,7 @@ function resultsOf(state: MatchState): LifeResult[] | null {
 
 function run(
   initial: MatchState,
+  avatar: Avatar,
   computers: readonly Computer[],
   random: Random,
 ): SoloGame {
@@ -125,6 +136,7 @@ function run(
 
   think();
   return {
+    avatar,
     computers,
     view: () => viewFor(state, ME),
     act: (action) => update(act(state, ME, action, context)),
@@ -133,10 +145,12 @@ function run(
     save: () => ({
       version: SAVE_VERSION,
       state,
-      computers: computers.map(({ id, name, personality }) => ({
+      avatar,
+      computers: computers.map(({ id, name, personality, avatar: look }) => ({
         id,
         name,
         personality: personality.id,
+        avatar: look,
       })),
     }),
     stop: () => {
@@ -147,13 +161,27 @@ function run(
   };
 }
 
+/** 自分の色が、すでにいる人と重ならない姿を作る。 */
+function randomAvatar(
+  name: string,
+  others: readonly Avatar[],
+  random: Random,
+): Avatar {
+  const taken = Object.fromEntries(others.map((o) => [o.own, o.name]));
+  const editor = editAvatar({ ...initialAvatar, name }, taken);
+  editor.randomize(random);
+  // 三つ子なので、肌の色はそろえる。
+  return { ...editor.current, skin: others[0]?.skin ?? editor.current.skin };
+}
+
 export function startSoloGame({
-  name,
+  avatar,
   random,
 }: {
-  readonly name: string;
+  readonly avatar: Avatar;
   readonly random: Random;
 }): SoloGame {
+  const name = avatar.name;
   const names = COMPUTER_NAMES.filter((other) => other !== name);
   const computers = shuffled(PERSONALITIES, random)
     .slice(0, COMPUTERS)
@@ -161,7 +189,12 @@ export function startSoloGame({
       id: `computer-${i + 1}`,
       name: names[i] ?? '',
       personality,
-    }));
+    }))
+    .reduce<Computer[]>((made, computer) => {
+      const others = [avatar, ...made.map((other) => other.avatar)];
+      const look = randomAvatar(computer.name, others, random);
+      return [...made, { ...computer, avatar: look }];
+    }, []);
   const siblings = [{ id: ME, name }, ...computers].map((sibling) => ({
     id: sibling.id,
     name: sibling.name,
@@ -170,7 +203,7 @@ export function startSoloGame({
     { lifeLength: 'short', siblings },
     { catalog: lifeCatalog, random },
   );
-  return run(state, computers, random);
+  return run(state, avatar, computers, random);
 }
 
 const isSaved = (saved: unknown): saved is SavedSoloGame =>
@@ -188,11 +221,13 @@ export function resumeSoloGame(
   random: Random,
 ): SoloGame | null {
   if (!isSaved(saved)) return null;
-  const computers = saved.computers.flatMap(({ id, name, personality }) => {
-    const found = PERSONALITIES.find((other) => other.id === personality);
-    return found ? [{ id, name, personality: found }] : [];
-  });
+  const computers = saved.computers.flatMap(
+    ({ id, name, personality, avatar }) => {
+      const found = PERSONALITIES.find((other) => other.id === personality);
+      return found ? [{ id, name, personality: found, avatar }] : [];
+    },
+  );
   return computers.length === COMPUTERS
-    ? run(saved.state, computers, random)
+    ? run(saved.state, saved.avatar, computers, random)
     : null;
 }
