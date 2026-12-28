@@ -1,4 +1,4 @@
-import type { Avatar } from '../../domain/avatar';
+import type { Avatar } from '../../domain/avatar/index.ts';
 import type { Milestone } from '../../domain/shared/types';
 // 見本のドット絵を色記号に分解。座標は頭の左上を基準にする。
 export type Sprite = [number, number, string[]];

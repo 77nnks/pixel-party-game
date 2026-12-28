@@ -1,4 +1,4 @@
-﻿import { hairAt, type Avatar } from '../../domain/avatar';
+﻿import { hairAt, type Avatar } from '../../domain/avatar/index.ts';
 import type { Milestone } from '../../domain/shared/types';
 import {
   hairColors,
@@ -11,7 +11,7 @@ import {
   pony,
   twins,
   type Sprite,
-} from './sprites';
+} from './sprites.ts';
 export const poses = ['立つ', '座る', '喜ぶ'] as const;
 export type Pose = (typeof poses)[number];
 const outline = '#46304a',
