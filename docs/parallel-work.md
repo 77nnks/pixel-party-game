@@ -11,6 +11,7 @@
 | Claude      | 対戦の中心、人生カタログ、コンピューター、ゲーム画面 | 下の2つ以外のすべて                                                                                                |
 | Codex: 分身 | 分身の部品と、キャラメイク画面（015）                | `src/domain/avatar/`、`src/ui/avatar/`、`avatar.html`、`features/avatar.feature`、`features/steps/avatar.steps.ts` |
 | Codex: 遊び | ミニゲームのルール（009）                            | `src/domain/minigame/`、`features/minigames.feature`、`features/steps/minigame.steps.ts`                           |
+| Codex: 画面 | ミニゲームの画面（009）                              | `src/ui/minigame/`、`minigame.html`                                                                                |
 | Codex: 確認 | 仕様とコードの食い違いの報告                         | なし。報告だけを返す                                                                                               |
 
 `src/domain/shared/types.ts`、`package.json`、設定ファイル、仕様と文書を変えたいときは、変えずに報告し、Claudeがまとめて変える。
@@ -35,4 +36,5 @@
 
 - [分身](codex-tasks/avatar.md)
 - [ミニゲーム](codex-tasks/minigame.md)
+- [ミニゲームの画面](codex-tasks/minigame-screen.md)
 - [中心のルールの確認](codex-tasks/review-core.md)
