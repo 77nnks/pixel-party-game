@@ -1,4 +1,12 @@
 import {
+  type Beat,
+  finishBeat,
+  nextBeat,
+  nothingSeen,
+  type Progress,
+  yearsBetween,
+} from '../../application/playback.ts';
+import {
   ME,
   resumeSoloGame,
   type SoloGame,
@@ -16,17 +24,30 @@ import {
   type LifePillar,
   type Skill,
 } from '../../domain/life-catalog/types.ts';
+import {
+  laterSeason,
+  type Season,
+  SEASONS,
+} from '../../domain/life-catalog/script.ts';
+import { scripts } from '../../domain/life-catalog/scripts.ts';
+import type { Outlook } from '../../domain/match/gamble.ts';
 import type { GoalProgress } from '../../domain/match/happiness.ts';
 import type { LifeRecord } from '../../domain/match/match-state.ts';
 import { findScene, isAvailable } from '../../domain/match/scenes.ts';
 import type { MatchView, Task } from '../../domain/match/view.ts';
-import type { Milestone, SiblingId } from '../../domain/shared/types.ts';
+import {
+  type Milestone,
+  MILESTONES,
+  type SiblingId,
+} from '../../domain/shared/types.ts';
 import livingRoom from '../assets/living-room.png';
 import { mountAvatarMaker } from '../avatar/index.ts';
 import { loadAvatar, saveAvatar } from '../avatar/maker.ts';
 import { el } from '../dom.ts';
 import { ownColors } from '../avatar/sprites.ts';
+import { type Cast, lineUp, settingAt, speakerOf } from './casting.ts';
 import { drawFace, drawSeated, FACE } from './character.ts';
+import { createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
 
@@ -50,6 +71,17 @@ const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
   halfway: '半分まで進んだ',
   little: 'ほとんど進まなかった',
 };
+const OUTLOOKS: Readonly<Record<Outlook, string>> = {
+  faint: '好転の見込みは、まだ小さい。応援があれば、変わるかも',
+  fair: '得意が生きて、好転するかは五分五分。応援があれば、もっと',
+  bright: '得意が大きく生きて、好転の見込みは明るい',
+};
+/** 1つの季節を見せる時間。速く点滅しないようにする。 */
+const SEASON_TIME = 380;
+const LETTER_TIME = 28;
+const SUSPENSE_TIME = 1600;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const room = new Image();
 room.src = livingRoom;
 
@@ -79,13 +111,16 @@ const storage = {
 };
 
 /** 続きから遊ぶための保存。まだ見ていない結果も、続きから見られるようにする。 */
-const savedGame = (): { game: SoloGame; shown: number } | null => {
+const savedGame = (): { game: SoloGame; progress: Progress } | null => {
   const text = storage.get(SAVE_KEY);
   if (!text) return null;
   try {
-    const saved = JSON.parse(text) as { game: unknown; shown: number };
+    const saved = JSON.parse(text) as {
+      game: unknown;
+      progress: Progress;
+    };
     const game = resumeSoloGame(saved.game, Math.random);
-    return game && { game, shown: saved.shown };
+    return game && { game, progress: saved.progress };
   } catch {
     return null;
   }
@@ -133,25 +168,35 @@ const roomPicture = (
   return canvas;
 };
 
-/** だれかがゆずったときは、ゆずった人の次に、使えた人を見せる。仕様012。 */
-const inShowingOrder = (records: readonly LifeRecord[]): SiblingId[] => {
-  const ids = [...new Set(records.map(({ sibling }) => sibling))];
-  const givers = records.flatMap((r) => (r.type === 'yielded' ? [r] : []));
-  const first = [
-    ...givers.map(({ sibling }) => sibling),
-    ...givers.flatMap(({ to }) => to),
-  ];
-  return [...new Set([...first, ...ids])];
-};
+interface Shell {
+  readonly main: HTMLElement;
+  readonly stage: Stage;
+  readonly place: HTMLElement;
+  readonly year: HTMLElement;
+  readonly road: HTMLElement;
+  readonly aside: HTMLElement;
+  readonly talk: HTMLElement;
+}
 
 export function mountGame(root: HTMLElement): void {
   let game: SoloGame | null = null;
-  /** 結果を見せ終えた記録の数。 */
-  let shown = 0;
+  let progress = nothingSeen;
   let selected: string | null = null;
   let opened: SiblingId | null = null;
-  let results: { ids: SiblingId[]; records: LifeRecord[]; at: number } | null =
-    null;
+  let shell: Shell | null = null;
+  /** 今出している内容。同じ間は、作り直さない。 */
+  let shownKey = '';
+  /** 会話の何番目か。 */
+  let lineAt = 0;
+  let timers: ReturnType<typeof setTimeout>[] = [];
+
+  const later = (work: () => void, milliseconds: number) => {
+    timers.push(setTimeout(work, milliseconds));
+  };
+  const clearTimers = () => {
+    for (const timer of timers) clearTimeout(timer);
+    timers = [];
+  };
 
   const show = (...children: readonly HTMLElement[]) => {
     root.replaceChildren(...children);
@@ -168,13 +213,14 @@ export function mountGame(root: HTMLElement): void {
     game?.avatar ??
     initialAvatar;
 
-  const begin = (next: SoloGame, seen: number) => {
+  const begin = (next: SoloGame, seen: Progress) => {
     game?.stop();
     game = next;
-    shown = seen;
+    progress = seen;
     selected = null;
     opened = null;
-    results = null;
+    lineAt = 0;
+    openShell();
     game.onChange(() => {
       save();
       render();
@@ -184,7 +230,7 @@ export function mountGame(root: HTMLElement): void {
   };
 
   const save = () =>
-    storage.set(SAVE_KEY, JSON.stringify({ game: game?.save(), shown }));
+    storage.set(SAVE_KEY, JSON.stringify({ game: game?.save(), progress }));
 
   const title = () => {
     const saved = savedGame();
@@ -206,7 +252,7 @@ export function mountGame(root: HTMLElement): void {
             saved &&
               button('続きから', () => {
                 const resumed = savedGame();
-                if (resumed) begin(resumed.game, resumed.shown);
+                if (resumed) begin(resumed.game, resumed.progress);
               }),
             start,
           ),
@@ -249,7 +295,7 @@ export function mountGame(root: HTMLElement): void {
         const avatar = { ...made, name: made.name.trim() || 'あき' };
         save(avatar);
         close();
-        begin(startSoloGame({ avatar, random: Math.random }), 0);
+        begin(startSoloGame({ avatar, random: Math.random }), nothingSeen);
       },
     });
   };
@@ -259,50 +305,144 @@ export function mountGame(root: HTMLElement): void {
     return computer ? `CPU・${computer.personality.name}` : 'あなた';
   };
 
-  const frame = (view: MatchView, label: string, ...body: HTMLElement[]) => {
-    const avatars = idsOf(view).map(avatarOf);
-    const siblings = idsOf(view).map((id) => {
-      const decided =
-        id === ME
-          ? view.me.decided
-          : view.others.find((other) => other.id === id)?.decided;
-      const item = el(
-        'button',
-        {
-          type: 'button',
-          className: 'sibling',
-          onclick: () => {
-            opened = id;
-            render();
-          },
-        },
-        face(avatarOf(id), view.age),
-        el('span', {}, nameOf(view, id)),
-        el('small', {}, computerNote(id)),
-        el(
-          'span',
-          { className: 'mark' },
-          results ? '結果発表' : decided ? '✓ 決めた' : '…考え中',
-        ),
-      );
-      item.style.setProperty('--own', ownColors[avatarOf(id).own]);
-      return item;
-    });
-    show(
-      el(
-        'main',
-        { className: 'game' },
-        el(
-          'section',
-          { className: 'stage' },
-          roomPicture(avatars, view.age, '家の居間にいる、3人のきょうだい'),
-          el('strong', { className: 'age' }, label),
-        ),
-        el('aside', { ariaLabel: 'きょうだい' }, ...siblings),
-        el('section', { className: 'talk' }, ...body),
-        ...(opened ? [lifeSheet(view, opened)] : []),
-      ),
+  const openShell = () => {
+    closeShell();
+    const stage = createStage(calm);
+    const place = el('p', { className: 'place' });
+    const year = el('div', { className: 'year', hidden: true });
+    const road = el('ol', { className: 'road', ariaLabel: '人生の道' });
+    const aside = el('aside', { ariaLabel: 'きょうだい' });
+    const talk = el('section', { className: 'talk' });
+    const main = el(
+      'main',
+      { className: 'game' },
+      el('section', { className: 'stage' }, stage.canvas, year, road, place),
+      aside,
+      talk,
     );
+    shell = { main, stage, place, year, road, aside, talk };
+    show(main);
+  };
+
+  const closeShell = () => {
+    clearTimers();
+    shell?.stage.stop();
+    shell = null;
+    shownKey = '';
+  };
+
+  const ageNow = (): Milestone =>
+    MILESTONES.findLast((age) => age <= progress.age) ?? 5;
+
+  const castOf = (view: MatchView, owner: SiblingId | null): Cast => ({
+    siblings: view.order.map((id) => ({ id, avatar: avatarOf(id) })),
+    age: ageNow(),
+    owner,
+  });
+
+  const paintRoad = ({ road }: Shell) => {
+    road.replaceChildren(
+      ...MILESTONES.map((age) => {
+        const isNow = progress.age > 0 && age === ageNow();
+        const item = el(
+          'li',
+          { className: isNow ? 'now' : age < progress.age ? 'past' : '' },
+          el('span', {}, String(age)),
+        );
+        if (isNow) item.setAttribute('aria-current', 'step');
+        return item;
+      }),
+    );
+  };
+
+  const markOf = (view: MatchView, id: SiblingId, beat: Beat) => {
+    if (beat.kind !== 'now') return '';
+    if (view.turn) return view.turn.sibling === id ? 'この人の番' : '';
+    if (view.gambler) return view.gambler === id ? '結果が出た' : '';
+    const decided =
+      id === ME
+        ? view.me.decided
+        : view.others.find((other) => other.id === id)?.decided;
+    return decided ? '✓ 決めた' : '…考え中';
+  };
+
+  const paintAside = ({ aside }: Shell, view: MatchView, beat: Beat) => {
+    aside.replaceChildren(
+      ...idsOf(view).map((id) => {
+        const item = el(
+          'button',
+          {
+            type: 'button',
+            className: 'sibling',
+            onclick: () => {
+              opened = id;
+              render();
+            },
+          },
+          face(avatarOf(id), ageNow()),
+          el('span', {}, nameOf(view, id)),
+          el('small', {}, computerNote(id)),
+          el('span', { className: 'mark' }, markOf(view, id, beat)),
+          id === ME &&
+            el(
+              'span',
+              { className: 'gambles' },
+              `賭け あと${view.me.gamblesLeft}回`,
+            ),
+        );
+        item.style.setProperty('--own', ownColors[avatarOf(id).own]);
+        return item;
+      }),
+    );
+  };
+
+  const nameTag = (avatar: Avatar) => {
+    const tag = el('strong', { className: 'speaker' }, avatar.name);
+    tag.style.setProperty('--own', ownColors[avatar.own]);
+    return tag;
+  };
+
+  /** 1文字ずつ出す。途中で「次へ」を押すと、全部出る。 */
+  const tellLine = (
+    { talk }: Shell,
+    who: Avatar | null,
+    text: string,
+    next: () => void,
+    ...extra: readonly (HTMLElement | false)[]
+  ) => {
+    const line = el('p', { className: 'line' });
+    // 読み上げでは、全文を1回だけ読めるようにする。
+    const spoken = el('span', { className: 'spoken' }, text);
+    const letters = el('span', {}, '');
+    letters.setAttribute('aria-hidden', 'true');
+    line.append(spoken, letters);
+    let count = calm ? text.length : 0;
+    const type = () => {
+      letters.textContent = text.slice(0, count);
+      if (count >= text.length) return;
+      count += 1;
+      later(type, LETTER_TIME);
+    };
+    const go = button(
+      '次へ',
+      () => {
+        if (count < text.length) {
+          count = text.length;
+          letters.textContent = text;
+        } else next();
+      },
+      'primary',
+    );
+    talk.replaceChildren(
+      ...[
+        who && nameTag(who),
+        line,
+        ...extra.filter((item) => item !== false),
+        el('div', { className: 'row' }, go),
+      ].filter((item) => item !== null),
+    );
+    type();
+    go.focus();
   };
 
   /** きょうだいの今の暮らしを、言葉だけで見せる。 */
@@ -311,13 +451,13 @@ export function mountGame(root: HTMLElement): void {
       opened = null;
       render();
     };
-    const lived = view.records
-      .slice(0, shown)
-      .flatMap((record) =>
-        record.type === 'chose' && record.sibling === id
-          ? [el('li', {}, `${record.milestone}歳: ${record.text}`)]
-          : [],
-      );
+    const lived = view.records.flatMap((record, i) =>
+      progress.done.includes(`record:${i}`) &&
+      record.type === 'chose' &&
+      record.sibling === id
+        ? [el('li', {}, `${record.milestone}歳: ${record.text}`)]
+        : [],
+    );
     const computer = game?.computers.find((other) => other.id === id);
     const about = computer
       ? `コンピューター。性格は「${computer.personality.name}」`
@@ -440,8 +580,7 @@ export function mountGame(root: HTMLElement): void {
         const scene = findScene(lifeCatalog, task.sceneId);
         const shared = scene.choices.some(({ claim }) => claim);
         return [
-          el('h2', {}, scene.title),
-          el('p', {}, scene.text),
+          el('p', { className: 'line' }, scripts[scene.id]?.ask ?? scene.text),
           ...(shared
             ? [
                 el(
@@ -466,6 +605,50 @@ export function mountGame(root: HTMLElement): void {
           ),
         ];
       }
+      case 'gamble': {
+        const record = view.records.findLast(
+          ({ type, sibling }) => type === 'chose' && sibling === ME,
+        );
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            record?.type === 'chose' ? record.text : '',
+          ),
+          el('p', {}, 'この結果を、受け入れる？ それとも、賭けてみる？'),
+          el(
+            'div',
+            { className: 'choices' },
+            confirmable('accept', '受け入れる', 'このまま、次へ進む', () =>
+              current.act({ kind: 'gamble', gambles: false }),
+            ),
+            confirmable(
+              'gamble',
+              `賭ける（一生に、あと${view.me.gamblesLeft}回）`,
+              OUTLOOKS[task.outlook],
+              () => current.act({ kind: 'gamble', gambles: true }),
+            ),
+          ),
+        ];
+      }
+      case 'cheer':
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            `${nameOf(view, task.gambler)}が、賭けに出た！`,
+          ),
+          el(
+            'div',
+            { className: 'choices' },
+            card('応援する', '好転しやすくなる。自分は、得も損もしない', () =>
+              current.act({ kind: 'cheer', cheers: true }),
+            ),
+            card('見守る', '何もしない', () =>
+              current.act({ kind: 'cheer', cheers: false }),
+            ),
+          ),
+        ];
       case 'reconsider':
         return [
           el('h2', {}, '望みが重なった'),
@@ -559,11 +742,21 @@ export function mountGame(root: HTMLElement): void {
       }
       default:
         return [
-          el('h2', {}, 'ほかの人を待っています'),
+          el('p', { className: 'line' }, waitingLine(view)),
           ...(view.revealed.length > 0 ? [revealedList(view)] : []),
-          el('p', {}, 'みんなが決めると、いっせいに公開されます。'),
         ];
     }
+  };
+
+  const waitingLine = (view: MatchView) => {
+    if (view.gambler === ME) return 'きょうだいの応援を、待っている……。';
+    if (view.gambler) {
+      return `${nameOf(view, view.gambler)}は、自分の結果をじっと見つめている。`;
+    }
+    if (view.turn) {
+      return `${nameOf(view, view.turn.sibling)}が、考えている……。`;
+    }
+    return 'ほかの人を待っています。みんなが決めると、いっせいに公開されます。';
   };
 
   /** 全員の選択を公開し、だれと望みが重なったかを見せる。 */
@@ -597,8 +790,12 @@ export function mountGame(root: HTMLElement): void {
         return `${nameOf(view, record.to)}を助けた。${record.owed ? '昔の恩を返した。' : ''}`;
       case 'refused':
         return `${nameOf(view, record.to)}の頼みを断った。${record.forced ? '助ける余裕がなかった。' : ''}`;
-      case 'gambled':
-        return record.turned === 'better' ? '好転した。' : '悪化した。';
+      case 'gambled': {
+        const script = scripts[record.sceneId];
+        return record.turned === 'better'
+          ? `賭けて、好転した。${script?.better ?? ''}${record.settled ? '困りごとも、なくなった。' : ''}`
+          : `賭けて、悪化した。${script?.worse ?? ''}`;
+      }
       case 'recovered':
         return record.by === 'outsider'
           ? 'まわりの人に助けられ、少し立ち直った。'
@@ -606,42 +803,373 @@ export function mountGame(root: HTMLElement): void {
     }
   };
 
-  const showResult = (
+  /** 今の見せ場を終えて、次へ進む。 */
+  const finish = (beat: Beat, view: MatchView) => {
+    progress = finishBeat(progress, beat, view);
+    lineAt = 0;
+    selected = null;
+    save();
+    render();
+  };
+
+  const showYears = (
+    { stage, talk, place, year }: Shell,
     view: MatchView,
-    current: NonNullable<typeof results>,
+    beat: Extract<Beat, { kind: 'years' }>,
   ) => {
-    const id = current.ids[current.at] ?? ME;
-    const lines = current.records.filter(({ sibling }) => sibling === id);
-    const thanks = current.records.flatMap((record) =>
-      record.type === 'yielded' && record.to.includes(id)
-        ? [nameOf(view, record.sibling)]
-        : [],
+    const everyone = view.order;
+    const years = yearsBetween(beat.from, beat.to);
+    const total = years.reduce(
+      (sum, { milliseconds }) => sum + milliseconds,
+      0,
     );
-    const next = () => {
-      if (!results) return;
-      results = { ...results, at: results.at + 1 };
-      if (results.at >= results.ids.length) {
-        shown += results.records.length;
-        results = null;
-        save();
-      }
-      render();
+    const done = () => {
+      year.hidden = true;
+      finish(beat, view);
     };
-    const age = current.records[0]?.milestone ?? view.age;
-    const go = button('次へ', next, 'primary');
-    frame(
-      view,
-      `${age}歳`,
-      el('h2', {}, `${nameOf(view, id)}の${age}歳`),
-      ...lines.map((record) =>
-        el('p', { className: 'line' }, recordLine(view, record)),
+    const paint = (age: number, season: Season) => {
+      const cast = {
+        ...castOf(view, null),
+        age: MILESTONES.findLast((each) => each <= age) ?? 5,
+      };
+      stage.show(
+        {
+          place: 'living-room',
+          season,
+          night: false,
+          actors: lineUp(cast, everyone),
+          prop: null,
+        },
+        `${age}歳のきょうだい`,
+      );
+      year.textContent = `${age}歳`;
+    };
+    place.textContent = '';
+    year.hidden = false;
+    const go = button('次へ', done, 'primary');
+    talk.replaceChildren(
+      el(
+        'p',
+        { className: 'line' },
+        beat.from === 0
+          ? 'きょうだいは、毎日いっしょに大きくなった。'
+          : `あれから、${beat.to - beat.from}年がたった。`,
       ),
-      ...(thanks.length > 0
-        ? [el('p', { className: 'thanks' }, `${thanks.join('と')}のおかげ。`)]
-        : []),
       el('div', { className: 'row' }, go),
     );
     go.focus();
+    if (calm) {
+      paint(beat.to, 'spring');
+      return;
+    }
+    paint(beat.from, 'spring');
+    for (let time = 0; time < total; time += SEASON_TIME) {
+      later(() => {
+        const passed = years.filter(
+          (_, i) => (i + 1) * (years[0]?.milliseconds ?? 0) <= time,
+        ).length;
+        const age = beat.from + passed;
+        paint(age, SEASONS[Math.floor(time / SEASON_TIME) % 4] ?? 'spring');
+      }, time);
+    }
+    later(() => {
+      paint(beat.to, 'spring');
+      stage.hop(...everyone);
+    }, total);
+    later(done, total + 1100);
+  };
+
+  const showTalk = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'talk' }>,
+  ) => {
+    const script = scripts[beat.sceneId];
+    const line = script?.lines[lineAt];
+    if (!script || !line) {
+      finish(beat, view);
+      return;
+    }
+    const cast = castOf(view, beat.owner);
+    const setting = settingAt(beat.sceneId, script, lineAt, cast);
+    const who = line.who ? speakerOf(line.who, cast) : null;
+    parts.place.textContent = `${ageNow()}歳 ${script.when}`;
+    parts.stage.show(setting, script.when);
+    if (line.cue === 'enter' && who) parts.stage.enter(who.key);
+    else if (line.cue) {
+      parts.stage.hop(
+        ...setting.actors.flatMap(({ key, bubble }) => (bubble ? [key] : [])),
+      );
+    }
+    const isOthers = beat.owner !== null && beat.owner !== ME;
+    tellLine(
+      parts,
+      who?.avatar ?? null,
+      line.text,
+      () => {
+        lineAt += 1;
+        render();
+      },
+      isOthers && button('結果まで飛ばす', () => finish(beat, view), 'skip'),
+    );
+  };
+
+  const familyScript = (view: MatchView, index: number | undefined) => {
+    const record = view.records[index ?? -1];
+    return record?.type === 'chose' || record?.type === 'gambled'
+      ? scripts[record.sceneId]
+      : undefined;
+  };
+
+  /** 1人を真ん中に立たせて、その後の季節を見せる。 */
+  const spotlight = (
+    view: MatchView,
+    id: SiblingId,
+    script: (typeof scripts)[string] | undefined,
+    mood: 'good' | 'soso' | 'bad',
+  ): Setting => {
+    const [actor] = lineUp(castOf(view, null), [id]);
+    const place = script?.place ?? 'living-room';
+    const seated = place === 'shopping-street' ? '立つ' : '座る';
+    return {
+      place,
+      season: laterSeason(script?.season ?? 'winter'),
+      night: false,
+      prop: null,
+      actors: actor
+        ? [
+            {
+              ...actor,
+              pose: mood === 'good' ? '喜ぶ' : seated,
+              bubble: mood === 'good' ? '♪' : mood === 'bad' ? '…' : '',
+            },
+          ]
+        : [],
+    };
+  };
+
+  const showResult = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'result' }>,
+  ) => {
+    const last = beat.records.at(-1) ?? 0;
+    const record = view.records[last];
+    if (record?.type !== 'chose') return;
+    const { sibling } = record;
+    const gave = beat.records.length > 1 && view.records[beat.records[0] ?? 0];
+    const thanks = view.records.flatMap((other) =>
+      other.type === 'yielded' &&
+      other.milestone === record.milestone &&
+      other.to.includes(sibling)
+        ? [nameOf(view, other.sibling)]
+        : [],
+    );
+    parts.place.textContent = 'それから、しばらくして';
+    parts.stage.show(
+      spotlight(view, sibling, familyScript(view, last), record.tone),
+      `${nameOf(view, sibling)}のその後`,
+    );
+    parts.stage.hop(sibling);
+    tellLine(
+      parts,
+      avatarOf(sibling),
+      record.text,
+      () => finish(beat, view),
+      gave ? el('p', { className: 'note' }, recordLine(view, gave)) : false,
+      record.support === 'missed' &&
+        el(
+          'p',
+          { className: 'note' },
+          `望みはかなわず、別の道『${record.path}』へ進んだ。`,
+        ),
+      thanks.length > 0 &&
+        el('p', { className: 'thanks' }, `${thanks.join('と')}のおかげ。`),
+    );
+  };
+
+  const showEvent = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'event' }>,
+  ) => {
+    const record = view.records[beat.record];
+    if (!record) return;
+    const who = avatarOf(record.sibling);
+    const next = () => finish(beat, view);
+    if (record.type !== 'gambled') {
+      const pair = [
+        record.sibling,
+        ...('to' in record ? [record.to].flat() : []),
+        ...('by' in record && record.by !== 'outsider' ? [record.by] : []),
+      ];
+      parts.place.textContent = `${ageNow()}歳 そのあとのこと`;
+      parts.stage.show(
+        {
+          place: 'living-room',
+          season: 'winter',
+          night: false,
+          prop: null,
+          actors: lineUp(castOf(view, null), pair).map((actor) => ({
+            ...actor,
+            bubble: record.type === 'refused' ? '…' : '♪',
+          })),
+        },
+        'そのあとのこと',
+      );
+      parts.stage.hop(...pair);
+      tellLine(parts, who, recordLine(view, record), next);
+      return;
+    }
+
+    const script = familyScript(view, beat.record);
+    const isBetter = record.turned === 'better';
+    const cheers = record.cheeredBy.map((id) => nameOf(view, id)).join('と');
+    const open = () => {
+      parts.stage.show(
+        spotlight(view, record.sibling, script, isBetter ? 'good' : 'bad'),
+        isBetter ? '好転した' : '悪化した',
+      );
+      parts.stage.hop(record.sibling);
+      tellLine(
+        parts,
+        who,
+        (isBetter ? script?.better : script?.worse) ?? '',
+        next,
+        el(
+          'p',
+          { className: isBetter ? 'turned better' : 'turned worse' },
+          `${isBetter ? '好転！' : '悪化……'} ${PILLAR_NAMES[record.pillar]}が、${isBetter ? '大きく上がった' : '少し下がった'}`,
+        ),
+        Boolean(record.settled) &&
+          el('p', { className: 'thanks' }, '困りごとも、なくなった。'),
+      );
+    };
+    const waiting = spotlight(view, record.sibling, script, 'soso');
+    parts.stage.show(
+      {
+        ...waiting,
+        actors: waiting.actors.map((actor) => ({ ...actor, bubble: '…' })),
+      },
+      '賭けの結果を待っている',
+    );
+    parts.place.textContent = '運命の分かれ道';
+    parts.talk.replaceChildren(
+      nameTag(who),
+      el('p', { className: 'line' }, 'さあ、どうなる……？'),
+      ...(cheers
+        ? [el('p', { className: 'note' }, `${cheers}が、応援している！`)]
+        : []),
+    );
+    if (calm) open();
+    else later(open, SUSPENSE_TIME);
+  };
+
+  const showNow = (parts: Shell, view: MatchView) => {
+    const { task } = view;
+    const sceneId =
+      task.kind === 'chooseScene' ? task.sceneId : (view.turn?.sceneId ?? null);
+    const script = sceneId ? scripts[sceneId] : undefined;
+    if (progress.age === 0) {
+      parts.place.textContent = '誕生';
+      parts.stage.show(
+        {
+          place: 'living-room',
+          season: 'spring',
+          night: false,
+          actors: lineUp(castOf(view, null), view.order),
+          prop: null,
+        },
+        '家の居間にいる、きょうだい',
+      );
+    } else if (sceneId && script) {
+      const owner = view.turn?.sibling ?? null;
+      const last = script.lines.length - 1;
+      const setting = settingAt(sceneId, script, last, castOf(view, owner));
+      const asked = owner ?? ME;
+      parts.place.textContent = `${ageNow()}歳 ${script.when}`;
+      parts.stage.show(
+        {
+          ...setting,
+          actors: setting.actors.map((actor) => ({
+            ...actor,
+            bubble: actor.key === asked ? '…' : '',
+            dim: actor.key !== asked,
+          })),
+        },
+        script.when,
+      );
+    }
+    const isMine = task.kind !== 'wait' && task.kind !== 'cheer';
+    const speaker = isMine ? ME : (view.turn?.sibling ?? view.gambler);
+    parts.talk.replaceChildren(
+      ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
+      ...taskBody(view, task),
+    );
+    if (selected) {
+      parts.stage.hop(ME);
+      parts.talk.querySelector<HTMLElement>('.active')?.focus();
+    }
+  };
+
+  const showBeat = (parts: Shell, view: MatchView, beat: Beat) => {
+    switch (beat.kind) {
+      case 'years':
+        showYears(parts, view, beat);
+        break;
+      case 'talk':
+        showTalk(parts, view, beat);
+        break;
+      case 'reveal': {
+        const chosen = beat.records.flatMap((i) => {
+          const record = view.records[i];
+          return record?.type === 'chose' ? [record] : [];
+        });
+        parts.stage.hop(...view.order);
+        const go = button('次へ', () => finish(beat, view), 'primary');
+        parts.talk.replaceChildren(
+          el('p', { className: 'line' }, 'みんなの答えが、出そろった。'),
+          el(
+            'ul',
+            { className: 'revealed' },
+            ...chosen.map((record) =>
+              el(
+                'li',
+                {},
+                nameTag(avatarOf(record.sibling)),
+                ` ${choiceLabel(record)}`,
+              ),
+            ),
+          ),
+          el('div', { className: 'row' }, go),
+        );
+        go.focus();
+        break;
+      }
+      case 'answer': {
+        const record = view.records[beat.record];
+        if (record?.type !== 'chose') return;
+        parts.stage.hop(record.sibling);
+        tellLine(parts, avatarOf(record.sibling), choiceLabel(record), () =>
+          finish(beat, view),
+        );
+        break;
+      }
+      case 'result':
+        showResult(parts, view, beat);
+        break;
+      case 'event':
+        showEvent(parts, view, beat);
+        break;
+      case 'now':
+        showNow(parts, view);
+    }
+  };
+
+  const choiceLabel = (record: Extract<LifeRecord, { type: 'chose' }>) => {
+    const { choices } = findScene(lifeCatalog, record.sceneId);
+    const label = choices.find(({ id }) => id === record.choiceId)?.label ?? '';
+    return label.startsWith('「') ? label : `「${label}」`;
   };
 
   const finale = (view: MatchView) => {
@@ -721,19 +1249,35 @@ export function mountGame(root: HTMLElement): void {
       return;
     }
     const view = game.view();
-    if (!results && view.records.length > shown) {
-      const records = view.records.slice(shown);
-      results = { ids: inShowingOrder(records), records, at: 0 };
-      selected = null;
-    }
-    if (results) {
-      showResult(view, results);
-    } else if (view.task.kind === 'finished') {
+    const beat = nextBeat(view, progress, lifeCatalog);
+    if (beat.kind === 'now' && view.task.kind === 'finished') {
+      closeShell();
       finale(view);
-    } else {
-      const label = view.task.kind === 'chooseGoal' ? '誕生' : `${view.age}歳`;
-      frame(view, label, ...taskBody(view, view.task));
+      return;
     }
+    if (!shell) return;
+    paintRoad(shell);
+    paintAside(shell, view, beat);
+    shell.main.querySelector('.sheet')?.remove();
+    if (opened) shell.main.append(lifeSheet(view, opened));
+
+    // ほかの人が決めただけのときは、読んでいる途中の内容を作り直さない。
+    const key = JSON.stringify([
+      beat,
+      lineAt,
+      beat.kind === 'now' && [
+        view.task,
+        selected,
+        view.turn,
+        view.gambler,
+        view.revealed,
+      ],
+    ]);
+    if (key === shownKey) return;
+    shownKey = key;
+    clearTimers();
+    shell.year.hidden = true;
+    showBeat(shell, view, beat);
   };
 
   title();

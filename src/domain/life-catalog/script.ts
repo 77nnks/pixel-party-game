@@ -35,7 +35,16 @@ export const PLACES = [
   'shop',
 ] as const;
 export type Place = (typeof PLACES)[number];
-export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+export type Season = (typeof SEASONS)[number];
+
+/** 結果を見せる季節。秋と冬の出来事は、年をまたいで春に結果が出る。 */
+export const laterSeason = (season: Season): Season =>
+  season === 'autumn' || season === 'winter'
+    ? 'spring'
+    : season === 'spring'
+      ? 'summer'
+      : 'autumn';
 
 /** 台本。対戦のルールはこれを読まないので、直しても勝敗は変わらない。仕様018。 */
 export interface Script {

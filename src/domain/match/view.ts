@@ -55,6 +55,8 @@ export interface MatchView {
   readonly support: number;
   readonly me: Sibling & { readonly decided: boolean };
   readonly others: readonly OtherSibling[];
+  /** 自分も含めた並び順。どの端末でも同じになる。 */
+  readonly order: readonly SiblingId[];
   readonly records: readonly LifeRecord[];
   /** 望みが重なって、まだ反映できていない、公開済みの選択。ほかのときは空。 */
   readonly revealed: readonly RevealedChoice[];
@@ -180,6 +182,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
         decided: decided(sibling),
         ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
       })),
+    order: state.siblings.map(({ id }) => id),
     records: state.records.map((record) => hideReason(record, viewer)),
     revealed: revealedChoices(state),
     turn: turnOf(state),

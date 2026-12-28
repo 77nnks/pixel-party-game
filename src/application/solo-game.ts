@@ -28,6 +28,9 @@ const COMPUTER_NAMES = ['はる', 'なつ', 'ふゆ', 'あき'];
 const COMPUTERS = 2;
 const THINK_FROM = 2000;
 const THINK_TO = 5000;
+/** 賭けるか、応援するかは、流れを止めないように短く決める（仮）。 */
+const QUICK_FROM = 800;
+const QUICK_TO = 1800;
 const SAVE_VERSION = 3;
 
 export interface Computer {
@@ -123,7 +126,11 @@ function run(
       const { task } = viewFor(state, id);
       const busy = task.kind === 'wait' || task.kind === 'finished';
       if (busy || thinking.has(id)) continue;
-      const delay = THINK_FROM + random() * (THINK_TO - THINK_FROM);
+      const isQuick = task.kind === 'gamble' || task.kind === 'cheer';
+      const [from, to] = isQuick
+        ? [QUICK_FROM, QUICK_TO]
+        : [THINK_FROM, THINK_TO];
+      const delay = from + random() * (to - from);
       const timer = setTimeout(() => {
         thinking.delete(id);
         const view = viewFor(state, id);
