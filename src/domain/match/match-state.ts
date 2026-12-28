@@ -7,6 +7,7 @@ import type {
   Skills,
 } from '../life-catalog/types.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
+import type { Turned } from './gamble.ts';
 
 export interface MatchContext {
   readonly catalog: LifeCatalog;
@@ -21,6 +22,8 @@ export interface Sibling {
   readonly skills: Skills;
   readonly pillars: LifePillars;
   readonly memories: readonly string[];
+  /** 賭けられる残りの回数。 */
+  readonly gamblesLeft: number;
 }
 
 export interface Gratitude {
@@ -66,6 +69,15 @@ export type LifeRecord = {
       readonly type: 'recovered';
       readonly by: SiblingId | 'outsider';
     }
+  | {
+      readonly type: 'gambled';
+      readonly sceneId: string;
+      readonly pillar: LifePillar;
+      readonly turned: Turned;
+      readonly cheeredBy: readonly SiblingId[];
+      /** 好転して、困りごとがなくなった。 */
+      readonly settled?: true;
+    }
 );
 
 export type Reconsideration = 'compete' | 'yield';
@@ -81,7 +93,22 @@ export interface HelpRequest {
 
 type BySibling<T> = Readonly<Record<SiblingId, T>>;
 
+/** 結果が出て、賭けるかどうかを決める人。 */
+export interface GambleChance {
+  readonly sibling: SiblingId;
+  readonly sceneId: string;
+  readonly pillar: LifePillar;
+  /** 選んだときの、役立つ得意の段階。 */
+  readonly skill: number;
+}
+
+export interface Turn {
+  readonly sibling: SiblingId;
+  readonly sceneId: string;
+}
+
 interface SceneRound {
+  /** この回に選ぶ人と場面。1人の番のときは、1人分だけ。 */
   readonly scenes: BySibling<string>;
   readonly choices: BySibling<string>;
 }
@@ -99,6 +126,14 @@ export type Phase =
       readonly claimants: readonly SiblingId[];
       readonly contenders: readonly SiblingId[];
     } & SceneRound)
+  | {
+      readonly kind: 'gambling';
+      /** 先頭の人が、今決めている。空にはならない。 */
+      readonly chances: readonly [GambleChance, ...GambleChance[]];
+      /** 先頭の人が賭けると、ほかの人の応援を待つ。まだならnull。 */
+      readonly cheers: BySibling<boolean> | null;
+      readonly troubles: BySibling<Trouble>;
+    }
   | {
       readonly kind: 'askingHelp';
       readonly troubles: BySibling<Trouble>;
@@ -122,6 +157,10 @@ export interface MatchState {
   readonly milestoneIndex: number;
   /** 今の節目で何番目の場面か。0から数える。 */
   readonly round: number;
+  /** 1人ずつの場面で、まだ来ていない番。 */
+  readonly upcoming: readonly Turn[];
+  /** 1人ずつの場面を終えた回数。始める人をずらすために数える。 */
+  readonly turnRounds: number;
   /** 家の力の残り。何人分かで表す。 */
   readonly support: number;
   readonly gratitudes: readonly Gratitude[];

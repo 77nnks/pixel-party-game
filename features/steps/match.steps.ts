@@ -18,6 +18,7 @@ import type {
 import { type MatchView, viewFor } from '../../src/domain/match/view.ts';
 import type { Milestone } from '../../src/domain/shared/types.ts';
 import {
+  acceptAll,
   advanceTo,
   ageOf,
   begin,
@@ -50,6 +51,7 @@ interface MatchWorld extends World {
 
 const catalog = catalogOf(
   [
+    familyScene(5, [choice('はい'), choice('いいえ'), choice('就職')]),
     familyScene(18),
     familyScene(22),
     familyScene(30),
@@ -85,7 +87,10 @@ const gratitudeOf = (state: MatchState, receiver: string, giver: string) =>
 
 const compare = (world: MatchWorld, answers: Record<string, Reconsideration>) =>
   Object.entries(answers).forEach(([name, answer]) => {
-    world.state = reconsider(world.state, name, answer, world.context);
+    world.state = acceptAll(
+      reconsider(world.state, name, answer, world.context),
+      world.context,
+    );
   });
 
 const everyoneChooses = (world: MatchWorld, picks: Record<string, string>) => {
@@ -415,7 +420,10 @@ When('だれも進学を望まない', function (this: MatchWorld) {
 When(
   '決着で {string} が 1 位、{string} が 2 位になる',
   function (this: MatchWorld, first: string, second: string) {
-    this.state = settleShowdown(this.state, [first, second], this.context);
+    this.state = acceptAll(
+      settleShowdown(this.state, [first, second], this.context),
+      this.context,
+    );
   },
 );
 
@@ -425,7 +433,10 @@ When(
     const { phase } = this.state;
     assert.ok(phase.kind === 'showdown');
     const rest = phase.contenders.filter((id) => id !== first);
-    this.state = settleShowdown(this.state, [first, ...rest], this.context);
+    this.state = acceptAll(
+      settleShowdown(this.state, [first, ...rest], this.context),
+      this.context,
+    );
   },
 );
 
@@ -469,7 +480,10 @@ When(
 Then(/^決着は 行われる$/, function (this: MatchWorld) {
   const { phase } = this.state;
   assert.ok(phase.kind === 'showdown');
-  this.state = settleShowdown(this.state, phase.contenders, this.context);
+  this.state = acceptAll(
+    settleShowdown(this.state, phase.contenders, this.context),
+    this.context,
+  );
 });
 
 Then(/^決着は 行われない$/, function (this: MatchWorld) {

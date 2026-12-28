@@ -9,7 +9,12 @@ import type {
   Path,
   Scene,
 } from '../src/domain/life-catalog/types.ts';
-import { choose, chooseGoal, startMatch } from '../src/domain/match/match.ts';
+import {
+  choose,
+  chooseGoal,
+  decideGamble,
+  startMatch,
+} from '../src/domain/match/match.ts';
 import type {
   MatchContext,
   MatchState,
@@ -117,8 +122,9 @@ export const fullScenes = MILESTONES.flatMap((milestone) =>
   ),
 );
 
-/** 18歳だけが家族の場面で、ほかはふつうの場面。 */
+/** 5歳、18歳、45歳の最初は家族の場面で、ほかはふつうの場面。 */
 export const defaultCatalog = catalogOf([
+  familyScene(5, [choice('はい'), choice('いいえ'), choice('就職')]),
   familyScene(18),
   familyScene(45),
   ...fullScenes,
@@ -168,18 +174,43 @@ export const advanceTo = (
   return next;
 };
 
-/** 指定した人はその選択を、ほかの人はふつうの選択をする。 */
+/** 出ている結果を、全員が受け入れる。 */
+export const acceptAll = (
+  state: MatchState,
+  context = contextOf(),
+): MatchState => {
+  let next = state;
+  while (next.phase.kind === 'gambling') {
+    const [{ sibling }] = next.phase.chances;
+    next = decideGamble(next, sibling, false, context);
+  }
+  return next;
+};
+
+/**
+ * 1つの場面を、全員が選び終えるまで進める。1人ずつの場面では、番の順に選ぶ。
+ * 指定した人はその選択を、ほかの人はふつうの選択をする。結果は受け入れる。
+ */
 export const chooseAll = (
   state: MatchState,
   choices: Readonly<Record<string, string>>,
   context = contextOf(),
-): MatchState =>
-  state.siblings.reduce((next, { id }) => {
-    const phase = state.phase;
+  accepts = true,
+): MatchState => {
+  let next = state;
+  for (let i = 0; i < state.siblings.length; i += 1) {
+    const { phase } = next;
     if (phase.kind !== 'choosing') throw new Error(phase.kind);
-    const plain = phase.scenes[id]?.startsWith('家族') ? '就職' : 'はい';
-    return choose(next, id, choices[id] ?? plain, context);
-  }, state);
+    const [id = '', scene = ''] =
+      Object.entries(phase.scenes).find(
+        ([key]) => !Object.hasOwn(phase.choices, key),
+      ) ?? [];
+    const plain = scene.startsWith('家族') ? '就職' : 'はい';
+    next = choose(next, id, choices[id] ?? plain, context);
+    if (accepts) next = acceptAll(next, context);
+  }
+  return next;
+};
 
 export const withPillars = (
   state: MatchState,

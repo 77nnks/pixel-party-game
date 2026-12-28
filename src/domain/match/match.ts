@@ -13,12 +13,13 @@ import {
   type Ranking,
   type SiblingId,
 } from '../shared/types.ts';
+import { centralPillar, GAMBLES, TURN, turn } from './gamble.ts';
 import { changePillar } from './happiness.ts';
 import { askableSiblings, recoverByOutsider, settleRequest } from './help.ts';
 import {
   type Answer,
+  type GambleChance,
   type Gratitude,
-  type LifeRecord,
   type MatchContext,
   type MatchState,
   type PhaseOf,
@@ -26,6 +27,7 @@ import {
   RuleViolation,
   type Sibling,
   type Trouble,
+  type Turn,
 } from './match-state.ts';
 import {
   dealScenes,
@@ -110,9 +112,12 @@ export function startMatch(
       skills,
       pillars: STARTING_PILLARS,
       memories: [],
+      gamblesLeft: GAMBLES,
     })),
     milestoneIndex: 0,
     round: 0,
+    upcoming: [],
+    turnRounds: 0,
     support: 0,
     gratitudes: [],
     dealtScenes: [],
@@ -189,14 +194,39 @@ function deal(
     state.records,
     random,
   );
-  return {
+  const dealt = {
     ...state,
     dealtScenes: [...new Set([...state.dealtScenes, ...Object.values(scenes)])],
-    phase: { kind: 'choosing', scenes, choices: {} },
   };
+  const shared = Object.values(scenes).some(
+    (id) => findScene(catalog, id).family,
+  );
+  if (shared) {
+    return { ...dealt, phase: { kind: 'choosing', scenes, choices: {} } };
+  }
+
+  const first = state.turnRounds % state.siblings.length;
+  const upcoming = [
+    ...state.siblings.slice(first),
+    ...state.siblings.slice(0, first),
+  ].map(({ id }): Turn => ({ sibling: id, sceneId: scenes[id] ?? '' }));
+  return startTurn({ ...dealt, turnRounds: state.turnRounds + 1, upcoming });
 }
 
-function nextRound(state: MatchState, context: MatchContext): MatchState {
+const startTurn = (state: MatchState): MatchState => {
+  const [turn, ...upcoming] = state.upcoming;
+  if (!turn) throw new RuleViolation('次の番がありません');
+  const scenes = { [turn.sibling]: turn.sceneId };
+  return {
+    ...state,
+    upcoming,
+    phase: { kind: 'choosing', scenes, choices: {} },
+  };
+};
+
+/** 次の人の番へ進む。いなければ、次の場面か、次の節目へ進む。 */
+function proceed(state: MatchState, context: MatchContext): MatchState {
+  if (state.upcoming.length > 0) return startTurn(state);
   const round = state.round + 1;
   return round < SCENES_PER_MILESTONE[state.lifeLength]
     ? deal({ ...state, round }, context)
@@ -222,6 +252,9 @@ export function choose(
 ): MatchState {
   const phase = phaseOf(state, 'choosing');
   const sibling = siblingOf(state, id);
+  if (!Object.hasOwn(phase.scenes, id)) {
+    throw new RuleViolation('ほかの人の番です');
+  }
   once(phase.choices, id);
   const round = {
     scenes: phase.scenes,
@@ -230,13 +263,16 @@ export function choose(
   if (!isAvailable(chosen(context, round, id).choice, sibling, state.support)) {
     throw new RuleViolation('今は選べない道です');
   }
-  if (state.siblings.some((other) => !Object.hasOwn(round.choices, other.id))) {
+  const members = state.siblings
+    .map((other) => other.id)
+    .filter((other) => Object.hasOwn(phase.scenes, other));
+  if (members.some((other) => !Object.hasOwn(round.choices, other))) {
     return { ...state, phase: { kind: 'choosing', ...round } };
   }
 
-  const claimants = state.siblings
-    .map((other) => other.id)
-    .filter((other) => chosen(context, round, other).choice.claim);
+  const claimants = members.filter(
+    (other) => chosen(context, round, other).choice.claim,
+  );
   return claimants.length > state.support
     ? {
         ...state,
@@ -298,7 +334,7 @@ export function settleShowdown(
 const grow = (skills: Skills, grown: readonly Skill[]): Skills =>
   grown.reduce((all, skill) => ({ ...all, [skill]: all[skill] + 1 }), skills);
 
-/** 公開した選択を、全員の人生に反映する。 */
+/** 公開した選択を、選んだ人の人生に反映する。 */
 function reflect(
   state: MatchState,
   round: SceneRound,
@@ -307,85 +343,220 @@ function reflect(
   context: MatchContext,
 ): MatchState {
   const milestone = milestoneOf(state);
-  const yielders = state.siblings
+  const members = state.siblings
     .map(({ id }) => id)
-    .filter(
-      (id) =>
-        reconsidered.includes(id) || chosen(context, round, id).choice.yields,
-    );
+    .filter((id) => Object.hasOwn(round.scenes, id));
   const mutual = users.length === 0 ? reconsidered : [];
-  const yielded = users.length > 0 || mutual.length > 0;
-  const troubles: Record<SiblingId, Trouble> = {};
-  const records: LifeRecord[] = [];
+  const yielders = members.filter(
+    (id) =>
+      mutual.includes(id) ||
+      (users.length > 0 &&
+        (reconsidered.includes(id) ||
+          chosen(context, round, id).choice.yields)),
+  );
+  // ゆずった人の次に、そのおかげで使えた人が続くように並べる。仕様012。
+  const order =
+    yielders.length > 0
+      ? [...new Set([...yielders, ...users, ...members])]
+      : members;
 
-  const siblings = state.siblings.map((sibling): Sibling => {
-    const { id } = sibling;
+  let next: MatchState = {
+    ...state,
+    support: state.support - users.length,
+    gratitudes: [
+      ...state.gratitudes,
+      ...users.flatMap((receiver) =>
+        yielders.map((giver): Gratitude => ({
+          giver,
+          receiver,
+          milestone,
+          status: 'open',
+        })),
+      ),
+    ],
+  };
+  const troubles: Record<SiblingId, Trouble> = {};
+  const chances: GambleChance[] = [];
+  for (const id of order) {
     const { scene, choice } = chosen(context, round, id);
     const missed = choice.claim !== undefined && !users.includes(id);
     const path = missed && choice.claim ? choice.claim.otherwise : choice;
+    const sibling = siblingOf(state, id);
     const aftermath = pickAftermath(path, sibling, context.random);
-
-    if (yielders.includes(id) && yielded) {
-      records.push({ milestone, sibling: id, type: 'yielded', to: users });
-    }
-    records.push({
-      milestone,
-      sibling: id,
-      type: 'chose',
-      sceneId: scene.id,
-      choiceId: choice.id,
-      path: path.label,
-      tone: aftermath.tone,
-      text: aftermath.text,
-      support: missed ? 'missed' : choice.claim ? 'used' : 'none',
-    });
     if (aftermath.trouble) troubles[id] = aftermath.trouble;
-
-    let pillars = sibling.pillars;
-    for (const [pillar, amount] of Object.entries(aftermath.pillars)) {
-      pillars = changePillar(pillars, pillar as keyof LifePillars, amount);
+    if (sibling.gamblesLeft > 0) {
+      chances.push({
+        sibling: id,
+        sceneId: scene.id,
+        pillar: centralPillar(path, aftermath),
+        skill: path.helpfulSkill ? sibling.skills[path.helpfulSkill] : 0,
+      });
     }
-    if (mutual.includes(id)) {
-      pillars = changePillar(pillars, 'siblings', MUTUAL_YIELD);
-    }
-    return {
-      ...sibling,
-      pillars,
-      skills: grow(sibling.skills, path.grows),
-      memories: path.memory
-        ? [...sibling.memories, path.memory]
-        : sibling.memories,
+    next = {
+      ...changeSibling(next, id, (lived) => ({
+        ...lived,
+        pillars: Object.entries({
+          ...aftermath.pillars,
+          ...(mutual.includes(id) && {
+            siblings: (aftermath.pillars.siblings ?? 0) + MUTUAL_YIELD,
+          }),
+        }).reduce(
+          (pillars, [pillar, amount]) =>
+            changePillar(pillars, pillar as keyof LifePillars, amount),
+          lived.pillars,
+        ),
+        skills: grow(lived.skills, path.grows),
+        memories: path.memory
+          ? [...lived.memories, path.memory]
+          : lived.memories,
+      })),
+      records: [
+        ...next.records,
+        ...(yielders.includes(id)
+          ? [{ milestone, sibling: id, type: 'yielded' as const, to: users }]
+          : []),
+        {
+          milestone,
+          sibling: id,
+          type: 'chose',
+          sceneId: scene.id,
+          choiceId: choice.id,
+          path: path.label,
+          tone: aftermath.tone,
+          text: aftermath.text,
+          support: missed ? 'missed' : choice.claim ? 'used' : 'none',
+        },
+      ],
     };
-  });
+  }
+  return offerGamble(next, chances, troubles, context);
+}
 
-  const gratitudes = users.flatMap((receiver) =>
-    yielders.map((giver): Gratitude => ({
-      giver,
-      receiver,
-      milestone,
-      status: 'open',
-    })),
+const changeSibling = (
+  state: MatchState,
+  id: SiblingId,
+  change: (sibling: Sibling) => Sibling,
+): MatchState => ({
+  ...state,
+  siblings: state.siblings.map((sibling) =>
+    sibling.id === id ? change(sibling) : sibling,
+  ),
+});
+
+/** 結果が出た人から順に、賭けるかを聞く。全員が終わると、困りごとへ進む。 */
+function offerGamble(
+  state: MatchState,
+  [first, ...rest]: readonly GambleChance[],
+  troubles: Readonly<Record<SiblingId, Trouble>>,
+  context: MatchContext,
+): MatchState {
+  return first
+    ? {
+        ...state,
+        phase: {
+          kind: 'gambling',
+          chances: [first, ...rest],
+          cheers: null,
+          troubles,
+        },
+      }
+    : faceTroubles(state, troubles, context);
+}
+
+/** 自分の結果を、受け入れるか、賭けるかを決める。 */
+export function decideGamble(
+  state: MatchState,
+  id: SiblingId,
+  gambles: boolean,
+  context: MatchContext,
+): MatchState {
+  const phase = phaseOf(state, 'gambling');
+  const [chance, ...rest] = phase.chances;
+  if (chance.sibling !== id) {
+    throw new RuleViolation('今は、ほかの人の結果です');
+  }
+  if (phase.cheers) throw new RuleViolation('もう決めています');
+  return gambles
+    ? { ...state, phase: { ...phase, cheers: {} } }
+    : offerGamble(state, rest, phase.troubles, context);
+}
+
+/** 賭けた人を応援するかを決める。全員が決めると、好転か悪化かが出る。 */
+export function decideCheer(
+  state: MatchState,
+  id: SiblingId,
+  cheers: boolean,
+  context: MatchContext,
+): MatchState {
+  const phase = phaseOf(state, 'gambling');
+  const [{ sibling: gambler, sceneId, pillar, skill }, ...rest] = phase.chances;
+  if (!phase.cheers || id === gambler) {
+    throw new RuleViolation('応援する相手がいません');
+  }
+  siblingOf(state, id);
+  once(phase.cheers, id);
+  const answers = { ...phase.cheers, [id]: cheers };
+  const others = state.siblings
+    .map((other) => other.id)
+    .filter((other) => other !== gambler);
+  if (others.some((other) => !Object.hasOwn(answers, other))) {
+    return { ...state, phase: { ...phase, cheers: answers } };
+  }
+
+  const cheeredBy = others.filter((other) => answers[other]);
+  const turned = turn(skill, cheeredBy.length, context.random());
+  const settled = turned === 'better' && Object.hasOwn(phase.troubles, gambler);
+  const next = changeSibling(state, gambler, (sibling) => ({
+    ...sibling,
+    pillars: changePillar(sibling.pillars, pillar, TURN[turned]),
+    gamblesLeft: sibling.gamblesLeft - 1,
+  }));
+  return offerGamble(
+    {
+      ...next,
+      records: [
+        ...next.records,
+        {
+          milestone: milestoneOf(state),
+          sibling: gambler,
+          type: 'gambled',
+          sceneId,
+          pillar,
+          turned,
+          cheeredBy,
+          ...(settled ? { settled } : {}),
+        },
+      ],
+    },
+    rest,
+    settled
+      ? Object.fromEntries(
+          Object.entries(phase.troubles).filter(([other]) => other !== gambler),
+        )
+      : phase.troubles,
+    context,
   );
-  const next: MatchState = {
-    ...state,
-    siblings,
-    support: state.support - users.length,
-    gratitudes: [...state.gratitudes, ...gratitudes],
-    records: [...state.records, ...records],
-  };
-  if (Object.keys(troubles).length === 0) return nextRound(next, context);
+}
+
+function faceTroubles(
+  state: MatchState,
+  troubles: Readonly<Record<SiblingId, Trouble>>,
+  context: MatchContext,
+): MatchState {
+  const troubled = Object.keys(troubles);
+  if (troubled.length === 0) return proceed(state, context);
 
   // 頼める人がいなければ、だれにも頼らないときと同じになる。
   const asked = Object.fromEntries(
-    Object.keys(troubles)
+    troubled
       .filter(
         (id) =>
-          askableSiblings(id, siblings, Object.keys(troubles), next.gratitudes)
+          askableSiblings(id, state.siblings, troubled, state.gratitudes)
             .length === 0,
       )
       .map((id) => [id, null]),
   );
-  return deliverRequests(next, troubles, asked, context);
+  return deliverRequests(state, troubles, asked, context);
 }
 
 /** だれに頼むか、だれにも頼らないか（null）を決める。 */
@@ -432,7 +603,7 @@ function deliverRequests(
     to === null ? [] : [{ from, to }],
   );
   return requests.length === 0
-    ? nextRound(next, context)
+    ? proceed(next, context)
     : { ...next, phase: { kind: 'answeringHelp', troubles, requests } };
 }
 
@@ -483,5 +654,5 @@ export function answerRequest(
       ...settleRequest(next, milestoneOf(next), request, trouble),
     };
   }
-  return nextRound(next, context);
+  return proceed(next, context);
 }

@@ -1,4 +1,5 @@
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
+import { type Outlook, outlookOf } from './gamble.ts';
 import { askableSiblings, owes } from './help.ts';
 import { helpsLeft } from './match.ts';
 import {
@@ -7,6 +8,7 @@ import {
   type Phase,
   RuleViolation,
   type Sibling,
+  type Turn,
 } from './match-state.ts';
 
 /** 今、その人がすること。 */
@@ -32,6 +34,8 @@ export type Task =
         readonly canHelp: boolean;
       }[];
     }
+  | { readonly kind: 'gamble'; readonly outlook: Outlook }
+  | { readonly kind: 'cheer'; readonly gambler: SiblingId }
   | { readonly kind: 'wait' }
   | { readonly kind: 'finished' };
 
@@ -54,6 +58,10 @@ export interface MatchView {
   readonly records: readonly LifeRecord[];
   /** 望みが重なって、まだ反映できていない、公開済みの選択。ほかのときは空。 */
   readonly revealed: readonly RevealedChoice[];
+  /** 1人ずつの場面で、今選んでいる人。ほかのときはnull。 */
+  readonly turn: Turn | null;
+  /** 賭けるかを決めている人か、応援を待っている人。ほかのときはnull。 */
+  readonly gambler: SiblingId | null;
   readonly task: Task;
 }
 
@@ -83,7 +91,8 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
     case 'choosingGoals':
       return me.goalId ? wait : { kind: 'chooseGoal' };
     case 'choosing':
-      return Object.hasOwn(phase.choices, me.id)
+      return Object.hasOwn(phase.choices, me.id) ||
+        !Object.hasOwn(phase.scenes, me.id)
         ? wait
         : { kind: 'chooseScene', sceneId: phase.scenes[me.id] ?? '' };
     case 'reconsidering':
@@ -93,6 +102,17 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
         : wait;
     case 'showdown':
       return phase.contenders.includes(me.id) ? { kind: 'showdown' } : wait;
+    case 'gambling': {
+      const [{ sibling, skill }] = phase.chances;
+      if (!phase.cheers) {
+        return sibling === me.id
+          ? { kind: 'gamble', outlook: outlookOf(skill) }
+          : wait;
+      }
+      return sibling === me.id || Object.hasOwn(phase.cheers, me.id)
+        ? wait
+        : { kind: 'cheer', gambler: sibling };
+    }
     case 'askingHelp': {
       const trouble = phase.troubles[me.id];
       if (!Object.hasOwn(phase.troubles, me.id) || !trouble) return wait;
@@ -117,6 +137,15 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
     case 'finished':
       return { kind: 'finished' };
   }
+};
+
+/** 家族の場面では全員が選ぶので、番はない。 */
+const turnOf = ({ phase, siblings }: MatchState): Turn | null => {
+  if (phase.kind !== 'choosing') return null;
+  const [turn, ...others] = Object.entries(phase.scenes);
+  return turn && others.length < siblings.length - 1
+    ? { sibling: turn[0], sceneId: turn[1] }
+    : null;
 };
 
 const requestsTo = (
@@ -153,6 +182,9 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
       })),
     records: state.records.map((record) => hideReason(record, viewer)),
     revealed: revealedChoices(state),
+    turn: turnOf(state),
+    gambler:
+      state.phase.kind === 'gambling' ? state.phase.chances[0].sibling : null,
     task: pendingTask(state, me),
   };
 }

@@ -43,7 +43,7 @@ const wander = (view: MatchView, random: Random): Action | null => {
 const plan = (view: MatchView, random: Random): Action | null => {
   const { task, me } = view;
   if (task.kind !== 'chooseScene') {
-    const calm = PERSONALITIES[0];
+    const calm = PERSONALITIES[3];
     return calm ? decide(view, lifeCatalog, calm, random) : null;
   }
   const goal = lifeCatalog.goals.find(({ id }) => id === me.goalId);

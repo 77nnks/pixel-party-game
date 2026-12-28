@@ -30,6 +30,12 @@ const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
     case 'reconsider':
       game.act({ kind: 'reconsider', answer: 'compete' });
       break;
+    case 'gamble':
+      game.act({ kind: 'gamble', gambles: me.gamblesLeft > 1 });
+      break;
+    case 'cheer':
+      game.act({ kind: 'cheer', cheers: true });
+      break;
     case 'askForHelp':
       game.act({ kind: 'askForHelp', to: task.candidates[0]?.id ?? null });
       break;
@@ -85,7 +91,7 @@ describe('ひとりの対戦', () => {
 
   it.each([1, 2, 3, 4, 5])('最後まで遊べる（偶然 %i）', (seed) => {
     const game = start(seed);
-    for (let i = 0; i < 200 && game.view().task.kind !== 'finished'; i += 1) {
+    for (let i = 0; i < 400 && game.view().task.kind !== 'finished'; i += 1) {
       playFirst(game, game.view());
       vi.advanceTimersByTime(5000);
     }
@@ -113,7 +119,7 @@ describe('ひとりの対戦', () => {
     expect(resumed?.view().me.id).toBe(ME);
   });
 
-  it.each([null, {}, { version: 1 }, 'x'])(
+  it.each([null, {}, { version: 2 }, 'x'])(
     '壊れた保存 %j は使わない',
     (saved) => {
       expect(resumeSoloGame(saved, seededRandom(1))).toBeNull();

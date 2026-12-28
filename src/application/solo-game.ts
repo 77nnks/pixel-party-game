@@ -28,7 +28,7 @@ const COMPUTER_NAMES = ['はる', 'なつ', 'ふゆ', 'あき'];
 const COMPUTERS = 2;
 const THINK_FROM = 2000;
 const THINK_TO = 5000;
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 export interface Computer {
   readonly id: SiblingId;

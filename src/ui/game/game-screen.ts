@@ -597,6 +597,8 @@ export function mountGame(root: HTMLElement): void {
         return `${nameOf(view, record.to)}を助けた。${record.owed ? '昔の恩を返した。' : ''}`;
       case 'refused':
         return `${nameOf(view, record.to)}の頼みを断った。${record.forced ? '助ける余裕がなかった。' : ''}`;
+      case 'gambled':
+        return record.turned === 'better' ? '好転した。' : '悪化した。';
       case 'recovered':
         return record.by === 'outsider'
           ? 'まわりの人に助けられ、少し立ち直った。'

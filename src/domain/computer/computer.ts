@@ -8,13 +8,18 @@ import {
 import type { Action } from '../match/action.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
 import type { MatchView } from '../match/view.ts';
-import type { Random } from '../shared/types.ts';
+import { MILESTONES, type Random } from '../shared/types.ts';
 import type { Personality } from './personality.ts';
 
 /** 大きいほど、性格に合う道へ選択が集まる（仮）。 */
 const FOCUS = 1.2;
 const GOAL_PILLAR = 0.6;
 const GOAL_SKILL = 0.8;
+/** 見込みが明るいときほど、賭けやすくする（仮）。 */
+const BOLDER = { faint: -0.15, fair: 0, bright: 0.2 } as const;
+/** 5歳と65歳で、賭ける気持ちにかける大きさ（仮）。 */
+const YOUNG = 0.1;
+const LAST = 2;
 
 const weightedPick = <T>(
   items: readonly T[],
@@ -87,6 +92,15 @@ export function decide(
         kind: 'reconsider',
         answer: random() < personality.compete ? 'compete' : 'yield',
       };
+    case 'gamble': {
+      // 若いうちは、後のために残しておく。
+      const lived = MILESTONES.indexOf(view.age) / (MILESTONES.length - 1);
+      const nerve = personality.gamble + BOLDER[task.outlook];
+      const gambles = random() < nerve * (YOUNG + (LAST - YOUNG) * lived);
+      return { kind: 'gamble', gambles };
+    }
+    case 'cheer':
+      return { kind: 'cheer', cheers: random() < personality.cheer };
     case 'askForHelp': {
       const [first] = [...task.candidates].sort(
         (a, b) => Number(b.owesMe) - Number(a.owesMe),

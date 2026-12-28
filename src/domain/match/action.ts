@@ -4,6 +4,8 @@ import {
   askForHelp,
   choose,
   chooseGoal,
+  decideCheer,
+  decideGamble,
   reconsider,
 } from './match.ts';
 import type {
@@ -18,6 +20,8 @@ export type Action =
   | { readonly kind: 'chooseGoal'; readonly goalId: string }
   | { readonly kind: 'choose'; readonly choiceId: string }
   | { readonly kind: 'reconsider'; readonly answer: Reconsideration }
+  | { readonly kind: 'gamble'; readonly gambles: boolean }
+  | { readonly kind: 'cheer'; readonly cheers: boolean }
   | { readonly kind: 'askForHelp'; readonly to: SiblingId | null }
   | {
       readonly kind: 'answer';
@@ -38,6 +42,10 @@ export function act(
       return choose(state, id, action.choiceId, context);
     case 'reconsider':
       return reconsider(state, id, action.answer, context);
+    case 'gamble':
+      return decideGamble(state, id, action.gambles, context);
+    case 'cheer':
+      return decideCheer(state, id, action.cheers, context);
     case 'askForHelp':
       return askForHelp(state, id, action.to, context);
     case 'answer':
