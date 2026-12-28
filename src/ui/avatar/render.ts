@@ -10,6 +10,7 @@ import {
   items,
   pony,
   twins,
+  bun,
   type Sprite,
 } from './sprites.ts';
 export const poses = ['立つ', '座る', '喜ぶ'] as const;
@@ -62,7 +63,7 @@ function palette(a: Avatar, age: Milestone): Record<string, string> {
     w: cream,
     p: age === 22 ? '#3f4663' : '#6d5560',
     b: '#8a4f3d',
-    f: blend(dark, skin, 0.45),
+    f: blend(dark, skin, 0.42),
     j: blend(shirt, outline, 0.16),
     i: blend(own, '#7a2030', 0.65),
     k: blend(own, cream, 0.35),
@@ -155,6 +156,29 @@ function expression(
   }
 }
 
+const headByHair = {
+  短い: 'aki',
+  刈り上げ: 'fade',
+  つんつん: 'spike',
+  センター分け: 'center',
+  くせ毛: 'natsu',
+  ボブ: 'haru',
+  ぱっつん: 'haru',
+  長い: 'haru',
+  ウェーブ: 'haru',
+  一つ結び: 'up',
+  二つ結び: 'up',
+  三つ編み: 'up',
+  おだんご: 'up',
+  ハーフアップ: 'haru',
+} as const satisfies Record<Avatar['hair'], keyof typeof heads>;
+
+function sway(y: number) {
+  const phase = y % 6;
+  if (phase === 0 || phase === 3) return 0;
+  return phase < 3 ? 1 : -1;
+}
+
 export function pixels(a: Avatar, age: Milestone, pose: Pose) {
   const colors = palette(a, age);
   const grid = Array.from({ length: 54 }, () => Array<string>(42).fill(''));
@@ -171,32 +195,106 @@ export function pixels(a: Avatar, age: Milestone, pose: Pose) {
       }),
     );
   }
-  const bob = ![
-    '短い',
-    '刈り上げ',
-    'つんつん',
-    'センター分け',
-    'くせ毛',
-    'ウェーブ',
-  ].includes(a.hair);
-  const wave = a.hair === 'ウェーブ';
-  if (bob || wave) {
-    const long = wave || a.hair === '長い' || a.hair === 'ハーフアップ';
-    const length = long
-      ? { 5: 4, 10: 5, 15: 8, 18: 8, 22: 8, 30: 8, 45: 6, 65: 3 }[age]
-      : 1;
+  const { hair } = a;
+  const hat = ['ベレー帽', 'ニット帽', 'キャップ'].includes(a.item);
+  const base = hat && hair === 'つんつん' ? 'aki' : headByHair[hair];
+  const slim = base === 'haru' || base === 'up';
+  const wave = hair === 'ウェーブ';
+  const length =
+    hair === 'ボブ' || hair === 'ぱっつん'
+      ? 1
+      : { 5: 4, 10: 5, 15: 8, 18: 8, 22: 8, 30: 8, 45: 6, 65: 3 }[age];
+
+  // 後ろ髪は体の後ろに置く。
+  if (base === 'haru') {
     for (let y = 19; y < 19 + length; y++) {
-      const edge = wave && (y + top - 7) % 4 < 2 ? 4 : 3;
-      for (let x = edge; x <= 28 - edge; x++)
-        paint(x, y, x === edge || x === 28 - edge ? 'o' : x < 20 ? 'd' : 'h');
+      const left = wave ? 3 - sway(y) : 3;
+      const right = wave ? 24 + sway(y) : 25;
+      for (let x = left; x <= right; x++)
+        paint(x, y, x === left || x === right ? 'o' : x < 20 ? 'd' : 'h');
     }
-    for (let x = 4; x < 25; x++) paint(x, 19 + length, 'o');
+    for (let x = 4; x < 25; x++)
+      paint(x, 19 + length - (wave && x % 6 < 2 ? 1 : 0), 'o');
   }
-  if (a.hair === '一つ結び') stamp(pony);
-  if (a.hair === '二つ結び') stamp(twins);
+  if (hair === '一つ結び') stamp(pony);
+  if (hair === '二つ結び') stamp(twins);
+  if (hair === 'おだんご' && !hat) stamp(bun);
   stamp(bodies[age][pose === '座る' ? 1 : 0]);
-  stamp(heads[a.hair]);
-  expression(a, age, pose === '喜ぶ', bob ? 7 : 6, paint, read);
+  stamp(heads[base]);
+  if (hair === 'ぱっつん') {
+    for (let y = 8; y < 12; y++)
+      for (let x = 4; x < 16; x++)
+        paint(x, y, y === 11 || (y > 8 && x % 4 === 3) ? 'd' : 'h');
+  }
+
+  // 耳を隠し、頬にかかる毛束を描く。
+  if (base === 'haru') {
+    for (let y = 13; y < 20; y++) {
+      for (let x = y < 17 ? 15 : 16; x < 24; x++) {
+        if (['s', 'd', 'h'].includes(read(x, y)))
+          paint(x, y, x === 15 || x === 19 || (x === 22 && y > 15) ? 'd' : 'h');
+      }
+    }
+  }
+  if (hair === 'くせ毛') {
+    for (let y = 12; y < 18; y++)
+      for (let x = 14; x < 24; x++)
+        if (read(x, y) === 's') paint(x, y, (x + y) % 5 === 0 ? 'd' : 'h');
+  }
+  if (wave) {
+    for (let y = 8; y < 20; y++) {
+      const shift = sway(y),
+        left = 3 - shift,
+        right = 24 + shift;
+      for (let x = right + 1; x < 29; x++) paint(x, y, '');
+      for (let x = 0; x < left; x++) paint(x, y, '');
+      for (let x = 20; x < right; x++) paint(x, y, 'h');
+      for (let x = left + 1; x < 4; x++) paint(x, y, 'h');
+      paint(left, y, 'o');
+      paint(right, y, 'o');
+      if (y > 10) paint(18 + shift, y, 'd');
+      if (y > 9) paint(22 + shift, y, 'd');
+    }
+    for (let y = 20; y < 18 + length; y++) {
+      paint(22 + sway(y), y, 'd');
+      if (sway(y) > 0) paint(4, y, 'h');
+    }
+  }
+  if (hair === 'ハーフアップ') {
+    for (let x = 14; x <= 19; x++) paint(x, 10 - Math.floor((x - 14) / 2), 'd');
+    stamp([
+      19,
+      5,
+      ['.oo.oo.', 'ouuouuo', 'ouuouuo', '.oouoo.', '.ououo.', '..o.o..'],
+    ]);
+    for (let y = 11; y < 19; y++) paint(y < 15 ? 21 : 22, y, 'd');
+  }
+  if (hair === '一つ結び') stamp([22, 3, ['u..', 'uu.', '.u.', '.uu']]);
+  if (hair === '二つ結び') {
+    for (let y = 9; y <= 12; y++) {
+      paint(3, y, 'u');
+      paint(y < 11 ? 24 : 23, y, 'u');
+    }
+  }
+  if (hair === '三つ編み') {
+    const plait = ['ohhho', 'odhdo', 'ohdho', '.odo.'];
+    for (const x of [2, 19]) {
+      stamp([
+        x,
+        17,
+        [
+          '.ooo.',
+          ...plait,
+          ...plait,
+          ...(age <= 10 ? [] : plait),
+          '.ouo.',
+          'ohhho',
+          '.ooo.',
+        ],
+      ]);
+    }
+  }
+  expression(a, age, pose === '喜ぶ', slim ? 7 : 6, paint, read);
   if (a.item === 'カチューシャ') {
     for (const y of [4, 5])
       for (let x = 2; x < 27; x++)
@@ -205,7 +303,7 @@ export function pixels(a: Avatar, age: Milestone, pose: Pose) {
   }
   const item =
     items[
-      a.item + (bob && ['キャップ', 'ニット帽'].includes(a.item) ? '小' : '')
+      a.item + (slim && ['キャップ', 'ニット帽'].includes(a.item) ? '小' : '')
     ];
   if (item) stamp(item);
   if (pose === '喜ぶ') {
