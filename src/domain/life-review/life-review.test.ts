@@ -110,3 +110,16 @@ it('同じ人生が4人でも、実際の出来事を残して14文字以内で�
     )[0]?.nickname,
   ).toBe('ケーキ絵師の寄り道絶景');
 });
+
+it('家の力の受け手がおらず、ゆずる選択だけが記録された場合も振り返る', () => {
+  const give: LifeRecord = {
+    ...drawing,
+    milestone: 10,
+    sceneId: 'lesson-10',
+    choiceId: 'give',
+    path: '「行きたい人が行って」とゆずる',
+  };
+  expect(
+    reviewLives([drawing, give, science, trip], ['はる'])[0]?.highlights,
+  ).toEqual([drawing, give, trip]);
+});
