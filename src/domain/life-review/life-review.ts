@@ -91,7 +91,7 @@ const childhood: Readonly<Record<string, string>> = {
 const reunion: Readonly<
   Record<string, Readonly<Partial<Record<Choice['tone'], string>>>>
 > = {
-  cook: { good: 'おかわり食堂', soso: '味つけ合戦' },
+  cook: { good: 'おかわり亭', soso: '味つけ合戦' },
   teach: { good: 'のれん伝説', soso: '長話劇場' },
   trip: { good: '旅はがき', soso: '寄り道絶景' },
   album: { good: '爆笑写真集', soso: '豆粒文字集' },

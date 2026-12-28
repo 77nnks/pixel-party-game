@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { lifeCatalog } from '../life-catalog/catalog.ts';
 import type { LifeRecord } from '../match/match-state.ts';
 import { reviewLives } from './life-review.ts';
 
@@ -83,6 +84,44 @@ it.each<LifeRecord>([
     trip,
   ]);
 });
+
+function outcomesAt(milestone: 5 | 65) {
+  return lifeCatalog.scenes
+    .filter((scene) => scene.milestone === milestone)
+    .flatMap((scene) =>
+      scene.choices.flatMap((choice) =>
+        choice.aftermaths.map(({ tone, text }) => ({
+          ...drawing,
+          milestone,
+          sceneId: scene.id,
+          choiceId: choice.id,
+          path: choice.label,
+          tone,
+          text,
+        })),
+      ),
+    );
+}
+
+it.each(
+  outcomesAt(5).flatMap((first) =>
+    outcomesAt(65).map((last) => ({ first, last })),
+  ),
+)(
+  '同じ人生の4人を14文字以内で呼び分ける ($first.choiceId → $last.choiceId/$last.tone)',
+  ({ first, last }) => {
+    const siblings = ['はる', 'なつ', 'あき', 'ふゆ'];
+    const records = siblings.flatMap((sibling) => [
+      { ...first, sibling },
+      { ...last, sibling },
+    ]);
+    const names = reviewLives(records, siblings).map((r) => r.nickname);
+    expect(new Set(names).size).toBe(4);
+    for (const name of names) {
+      expect([...name].length, name).toBeLessThanOrEqual(14);
+    }
+  },
+);
 
 it('同じ人生が4人でも、実際の出来事を残して14文字以内で呼び分ける', () => {
   const siblings = ['はる', 'なつ', 'あき', 'ふゆ'];
