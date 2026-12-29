@@ -1243,3 +1243,38 @@ Then(
     assert.equal(stateOf(this).phase.kind, 'choosingFocus');
   },
 );
+
+Given(
+  '{string} の目標選択の印を控えて結果発表まで進める',
+  function (this: RoomWorld, name: string) {
+    this.before = playOf(this, name).mark;
+    playUntil(this, () => viewOf(this, name).task.kind === 'finished');
+  },
+);
+When(
+  '{string} が再接続し、前の対戦の印で目標の表示と選択が届く',
+  function (this: RoomWorld, name: string) {
+    drop(this, name);
+    enter(this, name);
+    const goalId = viewOf(this, name).me.goalCandidates[0] ?? assert.fail();
+    send(this, name, { type: 'arrive', mark: this.before });
+    send(this, name, {
+      type: 'act',
+      mark: this.before,
+      action: { kind: 'chooseGoal', goalId },
+    });
+  },
+);
+Then(
+  '{string} の目標は未選択で、今回の表示から時間を数えて選べる',
+  function (this: RoomWorld, name: string) {
+    assert.equal(playOf(this, name).number, 2);
+    assert.equal(viewOf(this, name).me.goalId, null);
+    assert.equal(playOf(this, name).left, null);
+    send(this, name, { type: 'arrive', mark: playOf(this, name).mark });
+    assert.equal(playOf(this, name).left, 2 * MINUTE);
+    const goalId = viewOf(this, name).me.goalCandidates[0] ?? assert.fail();
+    perform(this, name, { kind: 'chooseGoal', goalId });
+    assert.equal(viewOf(this, name).me.goalId, goalId);
+  },
+);
