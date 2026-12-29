@@ -6,6 +6,7 @@ import {
   catalogOf,
   chooseAll,
   chooseGoals,
+  chooseGoalsOnly,
   contextOf,
   familyScene,
   fullScenes,
@@ -65,6 +66,13 @@ describe('見せる順番', () => {
     ]);
   });
 
+  it('今年がんばることは、年月がたってから選ぶ', () => {
+    const before = begin(3, context);
+    expect(watch(before, 'あき').beats).toEqual([{ kind: 'now' }]);
+    const { beats } = watch(chooseGoalsOnly(before, context), 'あき');
+    expect(beats).toEqual([{ kind: 'years', from: 0, to: 5 }, { kind: 'now' }]);
+  });
+
   it('家族の場面では、全員の選択を公開してから、1人ずつの結果と、立ち直りを見る', () => {
     const start = chooseGoals(begin(3, context), context);
     const { progress } = watch(start, 'はる');
@@ -106,13 +114,13 @@ describe('見せる順番', () => {
   it('対戦が先に進んでいても、見ていない会話から始める', () => {
     const at10 = advanceTo(begin(3, context), 10, context);
     const { progress } = watch(at10, 'なつ');
-    const { beats } = watch(chooseAll(at10, {}, context), 'なつ', progress);
+    // 10歳は、自分の番が2回ある。
+    const after = chooseAll(chooseAll(at10, {}, context), {}, context);
+    const { beats } = watch(after, 'なつ', progress);
     expect(kinds(beats)).toEqual([
       'answer',
       'result',
-      ...['talk', 'answer', 'result'],
-      ...['talk', 'answer', 'result'],
-      // 10歳の最後は、家族の行事。
+      ...Array.from({ length: 5 }, () => ['talk', 'answer', 'result']).flat(),
       ...['event', 'years', 'talk', 'now'],
     ]);
   });

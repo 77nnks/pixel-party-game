@@ -1,3 +1,4 @@
+import type { LifePillar } from '../life-catalog/types.ts';
 import type { LoveChoice } from '../romance/bond.ts';
 import type { SiblingId } from '../shared/types.ts';
 import type { Play } from './cards.ts';
@@ -6,8 +7,10 @@ import {
   answerRequest,
   askForHelp,
   choose,
+  chooseFocus,
   cheerLove,
   chooseGoal,
+  go,
   love,
   read,
   reconsider,
@@ -24,6 +27,10 @@ import type {
 /** 1人の遊ぶ人ができること。人もコンピューターも、同じ形で伝える。 */
 export type Action =
   | { readonly kind: 'chooseGoal'; readonly goalId: string }
+  /** 今年がんばること。 */
+  | { readonly kind: 'chooseFocus'; readonly pillar: LifePillar }
+  /** 地図の行き先。 */
+  | { readonly kind: 'go'; readonly sceneId: string }
   | {
       readonly kind: 'choose';
       readonly choiceId: string;
@@ -59,6 +66,10 @@ export function act(
   switch (action.kind) {
     case 'chooseGoal':
       return chooseGoal(state, id, action.goalId, context);
+    case 'chooseFocus':
+      return chooseFocus(state, id, action.pillar, context);
+    case 'go':
+      return go(state, id, action.sceneId);
     case 'choose':
       return choose(state, id, action.choiceId, context, action);
     case 'read':

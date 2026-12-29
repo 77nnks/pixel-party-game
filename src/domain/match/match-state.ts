@@ -12,6 +12,7 @@ import type { Bond, LoveChoice } from '../romance/bond.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
 import type { Card, Play } from './cards.ts';
 import type { Effort, Wheel } from './effort.ts';
+import type { Spot } from './spots.ts';
 
 export interface MatchContext {
   readonly catalog: LifeCatalog;
@@ -25,6 +26,8 @@ export interface Sibling {
   readonly goalId: string | null;
   readonly skills: Skills;
   readonly pillars: LifePillars;
+  /** 今の節目でがんばっている柱。まだ決めたことがなければnull。仕様027。 */
+  readonly focus: LifePillar | null;
   readonly memories: readonly string[];
   /** 持っているとっておき。本人だけに見せる。 */
   readonly hand: readonly Card[];
@@ -70,6 +73,10 @@ export type LifeRecord = {
       readonly failed?: true;
       /** 結果の決まり方。どう転んでも同じなら入らない。 */
       readonly wheel?: Wheel;
+      /** 今年がんばることに決めた柱が、伸びた。 */
+      readonly focused?: true;
+      /** 同じ場所で会った、きょうだい。 */
+      readonly met?: readonly SiblingId[];
       /** この結果に使われた、とっておき。使った順に並ぶ。 */
       readonly plays?: readonly Played[];
       /** 1人の番で、ほかの人が読んだこと。 */
@@ -163,6 +170,8 @@ interface SceneRound {
   readonly plays: BySibling<Play>;
   /** 番の人が何を選ぶかの読み。読まなければnull。家族の場面では使わない。 */
   readonly reads: BySibling<string | null>;
+  /** 行き先で会った、きょうだい。 */
+  readonly met: readonly SiblingId[];
 }
 
 /** 直前の対戦のうち、次の対戦で重ならないようにするもの。 */
@@ -173,6 +182,18 @@ export interface LastMatch {
 
 export type Phase =
   | { readonly kind: 'choosingGoals' }
+  /** 節目の始めに、今年がんばることを全員が選ぶ。 */
+  | {
+      readonly kind: 'choosingFocus';
+      readonly focuses: BySibling<LifePillar>;
+    }
+  /** 番の人が、地図から行き先を選ぶ。 */
+  | {
+      readonly kind: 'choosingSpot';
+      readonly sibling: SiblingId;
+      /** 場所ごとに1つずつの、出来事。 */
+      readonly spots: readonly Spot[];
+    }
   | ({ readonly kind: 'choosing' } & SceneRound)
   | ({
       readonly kind: 'reconsidering';
@@ -221,7 +242,9 @@ export interface MatchState {
   /** 今の節目で何番目の場面か。0から数える。 */
   readonly round: number;
   /** 1人ずつの場面で、まだ来ていない番。 */
-  readonly upcoming: readonly Turn[];
+  readonly upcoming: readonly SiblingId[];
+  /** 今の回に、地図から行き先を選んだ人。 */
+  readonly visited: readonly Turn[];
   /** 1人ずつの場面を終えた回数。始める人をずらすために数える。 */
   readonly turnRounds: number;
   /** 家の力の残り。何人分かで表す。 */

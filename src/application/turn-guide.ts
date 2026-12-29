@@ -23,7 +23,7 @@ export function turnGuideOf(
   beat: Beat,
   catalog: LifeCatalog,
 ): TurnGuide {
-  const { me, others, task, turn, inTrouble, contest } = view;
+  const { me, others, task, turn, inTrouble, onMap, contest } = view;
   const nameOf = (id: SiblingId) =>
     id === me.id
       ? 'あなた'
@@ -119,6 +119,16 @@ export function turnGuideOf(
         ...everyone('みんなで選ぶ', 'あなたの目標を選んでください'),
         isMyMove: true,
       };
+    case 'chooseFocus':
+      return {
+        ...everyone('みんなで選ぶ', '今年がんばることを選んでください'),
+        isMyMove: true,
+      };
+    case 'chooseSpot':
+      return {
+        ...turnOf(me.id, '地図から、行き先を選んでください'),
+        isMyMove: true,
+      };
     case 'chooseScene':
       return turn
         ? {
@@ -159,6 +169,7 @@ export function turnGuideOf(
           who: inTrouble.length === 1 ? who : null,
         };
       }
+      if (onMap) return turnOf(onMap, '行き先を選んでいます');
       return turn
         ? turnOf(turn.sibling, '考えています', turn.sceneId)
         : everyone('みんなで選ぶ', waitFor(waiting));

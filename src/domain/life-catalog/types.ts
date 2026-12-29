@@ -86,6 +86,8 @@ export interface Choice extends Path {
 export interface Scene {
   readonly id: string;
   readonly milestone: Milestone;
+  /** 出来事が起きる場所。地図の行き先になる。 */
+  readonly place?: Place;
   readonly title: string;
   /** 台本の前に書いた、場面のあらまし。 */
   readonly text?: string;

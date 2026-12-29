@@ -17,6 +17,8 @@ export const limitOf = ({ kind }: Task): number | null => {
     case 'chooseScene':
     case 'love':
       return 2 * MINUTE;
+    case 'chooseFocus':
+    case 'chooseSpot':
     case 'read':
     case 'reconsider':
     case 'askForHelp':

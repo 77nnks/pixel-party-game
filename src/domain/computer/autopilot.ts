@@ -35,6 +35,13 @@ export function entrust(
   switch (task.kind) {
     case 'chooseGoal':
       return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };
+    case 'chooseFocus':
+      return { kind: 'chooseFocus', pillar: pick(task.options, random) };
+    case 'chooseSpot': {
+      const spot =
+        task.spots.find(({ follows }) => follows) ?? pick(task.spots, random);
+      return { kind: 'go', sceneId: spot.sceneId };
+    }
     case 'chooseScene': {
       const choices = findScene(catalog, task.sceneId).choices.filter(
         (choice) => isAvailable(choice, me, view.support),

@@ -96,7 +96,11 @@ export function nextBeat(
   const [first] = pending;
   if (first === undefined) {
     // 目標を選び終えて、ほかの人を待っている間は、まだ生まれたばかり。
-    const isBorn = task.kind === 'chooseScene' || turn || records.length > 0;
+    const isBorn =
+      ['chooseFocus', 'chooseSpot', 'chooseScene'].includes(task.kind) ||
+      view.onMap ||
+      turn ||
+      records.length > 0;
     if (!isBorn) return { kind: 'now' };
     const growing = grow(view.age);
     if (growing) return growing;

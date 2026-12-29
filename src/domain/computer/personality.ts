@@ -47,13 +47,13 @@ export const PERSONALITIES: readonly Personality[] = [
   {
     id: 'competitive',
     name: '負けず嫌い',
-    likes: { work: 1.3, money: 1.4, love: 0.8, siblings: 0.7, freeTime: 0.9 },
+    likes: { work: 1.25, money: 1.1, love: 0.9, siblings: 0.7, freeTime: 0.9 },
     claim: 1.4,
     yield: -1,
     compete: 0.95,
     help: 0.4,
     ask: 0.5,
-    bold: 0.75,
+    bold: 0.5,
     cheer: 0.3,
   },
   {

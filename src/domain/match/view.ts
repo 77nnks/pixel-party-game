@@ -3,7 +3,8 @@ import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
 import type { LifePillar } from '../life-catalog/types.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { askableSiblings, owes, sparePillar } from './help.ts';
-import { confessorsFor, helpsLeft } from './match.ts';
+import { confessorsFor, focusOptions, helpsLeft } from './match.ts';
+import type { Spot } from './spots.ts';
 import {
   type LifeRecord,
   type MatchState,
@@ -17,6 +18,11 @@ import {
 /** 今、その人がすること。 */
 export type Task =
   | { readonly kind: 'chooseGoal' }
+  | {
+      readonly kind: 'chooseFocus';
+      readonly options: readonly LifePillar[];
+    }
+  | { readonly kind: 'chooseSpot'; readonly spots: readonly Spot[] }
   | { readonly kind: 'chooseScene'; readonly sceneId: string }
   /** 番の人が、何を選ぶかを読む。 */
   | {
@@ -67,6 +73,8 @@ export interface OtherSibling {
   readonly decided: boolean;
   /** 持っているとっておきの枚数。何かは見せない。 */
   readonly cards: number;
+  /** 今年がんばっている柱。全員が決めるまでは、前の節目のもの。 */
+  readonly focus: LifePillar | null;
   readonly bond: Bond | null;
   /** 対戦が終わってからだけ入る。 */
   readonly goalId?: string;
@@ -88,6 +96,8 @@ export interface MatchView {
   readonly revealed: readonly RevealedChoice[];
   /** 1人ずつの場面で、今選んでいる人。ほかのときはnull。 */
   readonly turn: Turn | null;
+  /** 地図で行き先を選んでいる人。ほかのときはnull。 */
+  readonly onMap: SiblingId | null;
   /** 悪い結果から、立ち直ろうとしている人。ほかのときは空。 */
   readonly inTrouble: readonly SiblingId[];
   /** 今行っているミニゲーム。ほかのときはnull。 */
@@ -146,6 +156,14 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
   switch (phase.kind) {
     case 'choosingGoals':
       return me.goalId ? wait : { kind: 'chooseGoal' };
+    case 'choosingFocus':
+      return Object.hasOwn(phase.focuses, me.id)
+        ? wait
+        : { kind: 'chooseFocus', options: focusOptions(me) };
+    case 'choosingSpot':
+      return phase.sibling === me.id
+        ? { kind: 'chooseSpot', spots: phase.spots }
+        : wait;
     case 'choosing':
       if (!Object.hasOwn(phase.scenes, me.id)) {
         const [turn] = Object.entries(phase.scenes);
@@ -246,6 +264,7 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
   if (record.type === 'chose') {
     const shown = { ...record };
     delete shown.changes;
+    delete shown.focused;
     return {
       ...shown,
       ...(record.plays && {
@@ -284,6 +303,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
         name: sibling.name,
         cards: publicCards(state, sibling),
         bond: sibling.bond,
+        focus: sibling.focus,
         decided: decided(sibling),
         ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
       })),
@@ -291,6 +311,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
     records: state.records.map((record) => hidePrivate(record, viewer)),
     revealed: revealedChoices(state),
     turn: turnOf(state),
+    onMap: state.phase.kind === 'choosingSpot' ? state.phase.sibling : null,
     inTrouble:
       'troubles' in state.phase ? Object.keys(state.phase.troubles) : [],
     contest: contestView(state),

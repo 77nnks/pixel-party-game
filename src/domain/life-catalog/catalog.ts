@@ -5,17 +5,23 @@ import { goals } from './goals.ts';
 import { familyScenes } from './scenes/family-scenes.ts';
 import { memoryScenes } from './scenes/memory-scenes.ts';
 import { ownScenes } from './scenes/own-scenes.ts';
-import type { LifeCatalog } from './types.ts';
+import { scripts } from './scripts.ts';
+import type { LifeCatalog, Scene } from './types.ts';
+
+const scenes: readonly Scene[] = [
+  ...familyScenes,
+  ...ownScenes,
+  ...memoryScenes,
+  ...episodes.map(({ scene }) => scene),
+];
 
 /** 最初の試作の人生カタログ。 */
 export const lifeCatalog: LifeCatalog = {
   families,
   goals,
-  scenes: [
-    ...familyScenes,
-    ...ownScenes,
-    ...memoryScenes,
-    ...episodes.map(({ scene }) => scene),
-  ],
+  scenes: scenes.map((scene) => {
+    const place = scripts[scene.id]?.place;
+    return place ? { ...scene, place } : scene;
+  }),
   characters,
 };

@@ -202,7 +202,7 @@ When('{string} が堅実に進む', function (this: StakeWorld, id: string) {
 Then(
   '{string} のいちばん低い柱も上がる',
   function (this: StakeWorld, id: string) {
-    assert.equal(moved(this, id, 'love'), 2);
+    assert.equal(moved(this, id, 'love'), 3);
     assert.equal(moved(this, 'はる', 'love'), 0);
   },
 );

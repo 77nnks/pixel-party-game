@@ -20,6 +20,12 @@ const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
     case 'chooseGoal':
       game.act({ kind: 'chooseGoal', goalId: me.goalCandidates[0] ?? '' });
       break;
+    case 'chooseFocus':
+      game.act({ kind: 'chooseFocus', pillar: task.options[0] ?? 'work' });
+      break;
+    case 'chooseSpot':
+      game.act({ kind: 'go', sceneId: task.spots[0]?.sceneId ?? '' });
+      break;
     case 'chooseScene': {
       const choice = findScene(lifeCatalog, task.sceneId).choices.find((c) =>
         isAvailable(c, me, support),
@@ -97,7 +103,7 @@ describe('ひとりの対戦', () => {
 
   it.each([1, 2, 3, 4, 5])('最後まで遊べる（偶然 %i）', (seed) => {
     const game = start(seed);
-    for (let i = 0; i < 400 && game.view().task.kind !== 'finished'; i += 1) {
+    for (let i = 0; i < 600 && game.view().task.kind !== 'finished'; i += 1) {
       playFirst(game, game.view());
       vi.advanceTimersByTime(5000);
     }

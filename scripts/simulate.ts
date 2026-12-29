@@ -1,6 +1,6 @@
 /**
  * コンピューターどうしの対戦を繰り返し、勝ちやすさの偏りを調べる。
- * 使い方: npx tsx scripts/simulate.ts [回数]
+ * 使い方: npx tsx scripts/simulate.ts [回数] [short|normal|long]
  */
 import { decide, exertion } from '../src/domain/computer/computer.ts';
 import {
@@ -8,7 +8,11 @@ import {
   type Personality,
 } from '../src/domain/computer/personality.ts';
 import { lifeCatalog } from '../src/domain/life-catalog/catalog.ts';
-import { LIFE_PILLARS, type Path } from '../src/domain/life-catalog/types.ts';
+import {
+  LIFE_PILLARS,
+  type LifeLength,
+  type Path,
+} from '../src/domain/life-catalog/types.ts';
 import { act, type Action } from '../src/domain/match/action.ts';
 import { progressOf } from '../src/domain/match/goal-progress.ts';
 import {
@@ -23,6 +27,8 @@ import { findScene, isAvailable, pick } from '../src/domain/match/scenes.ts';
 import { type MatchView, viewFor } from '../src/domain/match/view.ts';
 import { seededRandom } from '../src/domain/shared/seeded-random.ts';
 import type { Random } from '../src/domain/shared/types.ts';
+
+const LENGTH = (process.argv[3] ?? 'short') as LifeLength;
 
 type Player = Personality | 'random' | 'planner';
 
@@ -39,6 +45,12 @@ const wander = (view: MatchView, random: Random): Action | null => {
       ...(calm && exertion(view, choice, calm, random)),
       effort: random() < 0.5 ? 'all' : 'steady',
     };
+  }
+  if (task.kind === 'chooseFocus') {
+    return { kind: 'chooseFocus', pillar: pick(task.options, random) };
+  }
+  if (task.kind === 'chooseSpot') {
+    return { kind: 'go', sceneId: pick(task.spots, random).sceneId };
   }
   if (task.kind === 'chooseGoal') {
     return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };
@@ -74,8 +86,8 @@ const plan = (view: MatchView, random: Random): Action | null => {
         );
       }
       const near =
-        Math.min(1, pillars[goal.pillar] / goal.pillarLevel.short) +
-        Math.min(1, skills[goal.skill] / goal.skillLevel.short);
+        Math.min(1, pillars[goal.pillar] / goal.pillarLevel[LENGTH]) +
+        Math.min(1, skills[goal.skill] / goal.skillLevel[LENGTH]);
       weights += weight;
       sum += weight * (scoreLife(pillars, 'little').total + 7.5 * near);
     }
@@ -106,7 +118,7 @@ function play(players: readonly Player[], random: Random) {
   const context = { catalog: lifeCatalog, random };
   let state = startMatch(
     {
-      lifeLength: 'short',
+      lifeLength: LENGTH,
       siblings: players.map((_, i) => ({ id: `${i}`, name: `${i}` })),
     },
     context,
@@ -175,7 +187,7 @@ for (let game = 0; game < games; game += 1) {
   const all = scores.map(({ total }) => total);
   spread.push(Math.max(...all) - Math.min(...all));
 }
-console.log(`性格ごとの勝つ割合（3人、${games}回）`);
+console.log(`性格ごとの勝つ割合（3人、${LENGTH}、${games}回）`);
 for (const [name, count] of Object.entries(wins)) {
   console.log(`  ${name}: ${rate(count, seats[name] ?? 1)}`);
 }

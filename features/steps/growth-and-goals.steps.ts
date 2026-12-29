@@ -8,7 +8,6 @@ import {
   LIFE_PILLARS,
   type Choice,
   type LifeGoal,
-  type LifeLength,
   type Scene,
 } from '../../src/domain/life-catalog/types.ts';
 import { choose, startMatch } from '../../src/domain/match/match.ts';
@@ -46,7 +45,7 @@ interface GrowthWorld extends World {
   goodRates: Record<string, number>;
   fewest: number;
   results: readonly LifeResult[];
-  levels: Partial<Record<LifeLength, number>>[];
+  goals: readonly LifeGoal[];
   personality: string;
   counts: Record<string, number>;
   scene: Scene;
@@ -282,17 +281,18 @@ Then('3 つの目標の中心になる柱は、すべて違う', function (this:
 Given(
   '同じ目標が、「短め」と「じっくり」の対戦で配られた',
   function (this: GrowthWorld) {
-    this.levels = lifeCatalog.goals.flatMap(({ pillarLevel, skillLevel }) => [
-      pillarLevel,
-      skillLevel,
-    ]);
+    this.goals = lifeCatalog.goals;
   },
 );
 When('目標をかなえる条件を比べる', function (this: GrowthWorld) {
-  assert.ok(this.levels.length > 0);
+  assert.ok(this.goals.length > 0);
 });
 Then('「じっくり」のほうが、必要な段階が高い', function (this: GrowthWorld) {
-  for (const { short = 0, long = 0 } of this.levels) assert.ok(long > short);
+  // 柱は10段階で止まるので、得意の段階で差をつける。
+  for (const { skillLevel, pillarLevel } of this.goals) {
+    assert.ok(skillLevel.long > skillLevel.short);
+    assert.ok(pillarLevel.long >= pillarLevel.short);
+  }
 });
 
 const played = lastOf(
@@ -365,6 +365,7 @@ Then(
       'bond',
       'cards',
       'decided',
+      'focus',
       'id',
       'name',
     ]);
@@ -389,8 +390,8 @@ Given('2 人とも目標をかなえた', function (this: GrowthWorld) {
     ...this.state,
     siblings: this.state.siblings.map((sibling) => ({
       ...sibling,
-      pillars: { ...sibling.pillars, work: 7 },
-      skills: { ...sibling.skills, craft: 3 },
+      pillars: { ...sibling.pillars, work: 8 },
+      skills: { ...sibling.skills, craft: 4 },
     })),
   };
 });
