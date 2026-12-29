@@ -283,6 +283,30 @@ html:not(.calm) .cut-in {
     transform: translateX(-100%);
   }
 }
+.cut-in .news {
+  color: #fff;
+  font-size: clamp(20px, 2vw, 34px);
+  font-weight: 700;
+}
+.choice .stake {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 4px;
+}
+.revealed.sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.revealed.sides li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.revealed.sides .slip {
+  color: var(--hot);
+}
 .changes {
   display: flex;
   flex-wrap: wrap;

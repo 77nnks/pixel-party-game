@@ -44,6 +44,8 @@ export const describeChanges = (
 
 /** 自分の結果で変わったこと。ほかの人の分は、結果発表まで見せない。仕様021、007。 */
 export const changesOf = (record: LifeRecord, me: SiblingId): LifeChange[] => {
+  if (record.type === 'upheaval')
+    return describeChanges(record.changes[me] ?? {}, []);
   if (record.sibling !== me) return [];
   if (record.type === 'recovered')
     return describeChanges(record.changes ?? {}, []);

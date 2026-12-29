@@ -128,6 +128,7 @@ export function reviewLives(
         r.sibling === sibling &&
         r.type !== 'recovered' &&
         r.type !== 'contested' &&
+        r.type !== 'upheaval' &&
         r.type !== 'loved',
     );
     const choices = own.filter((r) => r.type === 'chose');

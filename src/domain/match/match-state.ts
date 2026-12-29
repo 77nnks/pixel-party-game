@@ -130,7 +130,27 @@ export type LifeRecord = {
         readonly replayScore?: number;
       }[];
     }
+  /** 全員を巻き込んだ大事件。siblingは、並び順の最初の人。 */
+  | {
+      readonly type: 'upheaval';
+      readonly upheavalId: string;
+      readonly sides: Readonly<Record<SiblingId, Side>>;
+      readonly succeeded: boolean;
+      /** 上限や下限を反映した、実際の変化。本人の分だけを見せる。 */
+      readonly changes: Readonly<
+        Record<SiblingId, Partial<Readonly<Record<LifePillar, number>>>>
+      >;
+    }
 );
+
+/** 大事件での選び方。力を合わせるか、抜け駆けするか。仕様030。 */
+export type Side = 'join' | 'slip';
+
+/** いつ、どの大事件が起きるか。起きるまで、だれにも見せない。 */
+export interface PlannedUpheaval {
+  readonly age: Milestone;
+  readonly id: string;
+}
 
 export interface Played {
   readonly by: SiblingId;
@@ -215,6 +235,12 @@ export type Phase =
       readonly contenders: readonly SiblingId[];
       readonly contest: Contest;
     } & SceneRound)
+  /** 大事件。全員が同時に、こっそり選ぶ。 */
+  | {
+      readonly kind: 'upheaval';
+      readonly upheavalId: string;
+      readonly sides: BySibling<Side>;
+    }
   /** 恋の場面。全員が同時に選ぶ。 */
   | { readonly kind: 'romance'; readonly choices: BySibling<LoveChoice> }
   /** 告白する人を、1人だけ応援できる。 */
@@ -268,6 +294,8 @@ export interface MatchState {
   readonly records: readonly LifeRecord[];
   /** 点が変わるたびに残す。前の版で始めた対戦には、ないことがある。 */
   readonly standings?: readonly Standing[];
+  /** 前の版で始めた対戦には、ないことがある。 */
+  readonly upheavals?: readonly PlannedUpheaval[];
   readonly phase: Phase;
 }
 

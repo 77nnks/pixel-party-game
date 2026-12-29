@@ -227,6 +227,11 @@ export function decide(
         kind: 'reconsider',
         answer: random() < personality.compete ? 'compete' : 'yield',
       };
+    case 'upheaval':
+      return {
+        kind: 'side',
+        side: random() < personality.join ? 'join' : 'slip',
+      };
     case 'love':
       return {
         kind: 'love',

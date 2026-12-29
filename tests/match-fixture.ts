@@ -121,6 +121,8 @@ export const catalogOf = (
   ],
   scenes,
   characters: lifeCatalog.characters,
+  // 流れを確かめるテストに、大事件が混ざらないようにする。
+  upheavals: [],
 });
 
 /** どの節目にも、4人が「じっくり」遊べるだけの場面を置く。 */

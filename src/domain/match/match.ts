@@ -56,6 +56,7 @@ import { spotsFor } from './spots.ts';
 import { progressOf } from './goal-progress.ts';
 import { changePillar, scoreLife } from './happiness.ts';
 import { standingAt } from './standing.ts';
+import { isSuccess, planUpheavals, upheavalChanges } from './upheaval.ts';
 import {
   askableSiblings,
   recoverByOutsider,
@@ -77,6 +78,7 @@ import {
   type Reconsideration,
   RuleViolation,
   type Sibling,
+  type Side,
   type Trouble,
 } from './match-state.ts';
 import {
@@ -215,6 +217,7 @@ export function startMatch(
     seenBefore: previous?.scenes ?? [],
     records: [],
     standings: [standingAt(siblings, MILESTONES[0], 0)],
+    upheavals: planUpheavals(catalog, setup.lifeLength, random),
     phase: { kind: 'choosingGoals' },
   };
 }
@@ -410,7 +413,78 @@ function proceed(state: MatchState, context: MatchContext): MatchState {
     : finishScenes(state, context);
 }
 
-const finishScenes = (state: MatchState, context: MatchContext): MatchState =>
+/** 場面が終わると、大事件が起きることがある。仕様030。 */
+const finishScenes = (state: MatchState, context: MatchContext): MatchState => {
+  const age = milestoneOf(state);
+  const next = state.upheavals?.find((each) => each.age === age);
+  return next
+    ? {
+        ...state,
+        phase: { kind: 'upheaval', upheavalId: next.id, sides: {} },
+      }
+    : calmDown(state, context);
+};
+
+/** 大事件で、力を合わせるか、抜け駆けするかを選ぶ。全員がそろうと公開する。 */
+export function takeSide(
+  state: MatchState,
+  id: SiblingId,
+  side: Side,
+  context: MatchContext,
+): MatchState {
+  const phase = phaseOf(state, 'upheaval');
+  siblingOf(state, id);
+  once(phase.sides, id);
+  const sides = { ...phase.sides, [id]: side };
+  if (state.siblings.some((other) => !Object.hasOwn(sides, other.id))) {
+    return { ...state, phase: { ...phase, sides } };
+  }
+  const { upheavalId } = phase;
+  const event = context.catalog.upheavals.find(
+    (each) => each.id === upheavalId,
+  );
+  if (!event) throw new RuleViolation(`大事件がありません: ${upheavalId}`);
+  const succeeded = isSuccess(sides);
+  const siblings = state.siblings.map((sibling) => ({
+    ...sibling,
+    pillars: addPillars(
+      sibling.pillars,
+      upheavalChanges(
+        sibling.pillars,
+        event.pillar,
+        sides[sibling.id] ?? 'join',
+        succeeded,
+      ),
+    ),
+  }));
+  const changes = Object.fromEntries(
+    state.siblings.map((before, i) => [
+      before.id,
+      movedPillars(before.pillars, siblings[i]?.pillars ?? before.pillars),
+    ]),
+  );
+  return calmDown(
+    {
+      ...state,
+      siblings,
+      records: [
+        ...state.records,
+        {
+          milestone: milestoneOf(state),
+          sibling: state.siblings[0]?.id ?? id,
+          type: 'upheaval',
+          upheavalId,
+          sides,
+          succeeded,
+          changes,
+        },
+      ],
+    },
+    context,
+  );
+}
+
+const calmDown = (state: MatchState, context: MatchContext): MatchState =>
   ROMANCE.includes(milestoneOf(state))
     ? startRomance(state, context)
     : endMilestone(state, context);

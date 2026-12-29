@@ -137,9 +137,27 @@ export interface Character {
   readonly marry: string;
 }
 
+/** 全員を巻き込む、予想外の出来事。仕様030。 */
+export interface Upheaval {
+  readonly id: string;
+  /** 起きることがある節目。 */
+  readonly ages: readonly Milestone[];
+  readonly place: Place;
+  /** 大きく動く柱。きょうだい仲は、いつも別に動く。 */
+  readonly pillar: Exclude<LifePillar, 'siblings'>;
+  readonly title: string;
+  readonly story: string;
+  /** 力を合わせるときと、抜け駆けするときに、すること。 */
+  readonly join: string;
+  readonly slip: string;
+  readonly success: string;
+  readonly failure: string;
+}
+
 export interface LifeCatalog {
   readonly families: readonly Family[];
   readonly goals: readonly LifeGoal[];
   readonly scenes: readonly Scene[];
   readonly characters: readonly Character[];
+  readonly upheavals: readonly Upheaval[];
 }

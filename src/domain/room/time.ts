@@ -21,6 +21,7 @@ export const limitOf = ({ kind }: Task): number | null => {
     case 'chooseSpot':
     case 'read':
     case 'reconsider':
+    case 'upheaval':
     case 'askForHelp':
     case 'answerRequests':
     case 'playMinigame':

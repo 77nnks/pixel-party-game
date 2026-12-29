@@ -48,7 +48,8 @@ export function pacingOf(
     case 'standing':
       return { lead: 'everyone', after: STANDING };
     case 'event': {
-      const isList = view.records[beat.record]?.type === 'contested';
+      const type = view.records[beat.record]?.type;
+      const isList = type === 'contested' || type === 'upheaval';
       return { lead: 'everyone', after: isList ? LIST : RESULT };
     }
     case 'answer':

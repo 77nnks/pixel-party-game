@@ -7,6 +7,7 @@ import { memoryScenes } from './scenes/memory-scenes.ts';
 import { ownScenes } from './scenes/own-scenes.ts';
 import { scripts } from './scripts.ts';
 import type { LifeCatalog, Scene } from './types.ts';
+import { upheavals } from './upheavals.ts';
 
 const scenes: readonly Scene[] = [
   ...familyScenes,
@@ -24,4 +25,5 @@ export const lifeCatalog: LifeCatalog = {
     return place ? { ...scene, place } : scene;
   }),
   characters,
+  upheavals,
 };

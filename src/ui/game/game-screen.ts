@@ -17,6 +17,11 @@ import {
 } from '../../application/choice-note.ts';
 import { describeRecord } from '../../application/describe-record.ts';
 import {
+  SIDE_NAMES,
+  stakesOf,
+  upheavalOf,
+} from '../../application/upheaval.ts';
+import {
   addMatch,
   type Chapter,
   type PastMatch,
@@ -791,6 +796,26 @@ export function mountGame(root: HTMLElement): void {
       cutIn.hidden = true;
     }, CUT_IN_TIME);
   };
+  /** 大事件が起きたことを、1回だけ大きく見せる。仕様030。 */
+  const announceUpheaval = ({ cutIn, stage }: Shell, title: string) => {
+    const key = `${progress.age}:upheaval`;
+    if (turnKey === key) return;
+    turnKey = key;
+    cutIn.hidden = true;
+    void cutIn.offsetWidth;
+    cutIn.hidden = false;
+    cutIn.style.setProperty('--own', 'var(--hot)');
+    cutIn.replaceChildren(
+      el('strong', {}, '大事件！'),
+      el('span', { className: 'news' }, title),
+    );
+    sound.play('surprise');
+    stage.hop(...(game?.view().order ?? []));
+    clearTimeout(cutInTimer);
+    cutInTimer = setTimeout(() => {
+      cutIn.hidden = true;
+    }, CUT_IN_TIME);
+  };
   let cutInTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** とっておきの枚数を、札の形で見せる。 */
@@ -1392,6 +1417,16 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
+  const stakeRow = (label: string, changes: readonly LifeChange[]) =>
+    el(
+      'small',
+      { className: 'stake' },
+      `${label} `,
+      ...changes.map(({ text, direction }) =>
+        el('span', { className: `sway ${direction}` }, text),
+      ),
+    );
+
   /** 手元のとっておき。押すと出し、もう一度押すと戻す。使う相手が何人もいれば、続けて選ぶ。 */
   const handRow = (
     view: MatchView,
@@ -1711,6 +1746,29 @@ export function mountGame(root: HTMLElement): void {
             ),
           ),
         ];
+      case 'upheaval': {
+        const event = upheavalOf(task.upheavalId);
+        const side = (id: 'join' | 'slip') => {
+          const item = confirmable(id, SIDE_NAMES[id], event[id], () =>
+            current.act({ kind: 'side', side: id }),
+          );
+          const { success, failure } = stakesOf(event.pillar, id);
+          item.append(
+            stakeRow('うまくいくと', success),
+            stakeRow('足りないと', failure),
+          );
+          return item;
+        };
+        return [
+          el('p', { className: 'line' }, event.story),
+          el(
+            'p',
+            { className: 'note' },
+            `${task.needed}人以上が力を合わせれば、うまくいく。答えは、まだだれにも見えない。`,
+          ),
+          el('div', { className: 'choices sides' }, side('join'), side('slip')),
+        ];
+      }
       case 'reconsider':
         return [
           el('h2', {}, '望みが重なった'),
@@ -2445,6 +2503,65 @@ export function mountGame(root: HTMLElement): void {
     });
   };
 
+  /** 大事件の、全員の答えと結果。仕様030。 */
+  const showUpheaval = (
+    parts: Shell,
+    view: MatchView,
+    record: Extract<LifeRecord, { type: 'upheaval' }>,
+    page: Page,
+  ) => {
+    const { sides, succeeded, upheavalId } = record;
+    const event = upheavalOf(upheavalId);
+    const joined = view.order.filter((id) => sides[id] === 'join');
+    parts.place.textContent = `${ageNow()}歳 ${event.title}`;
+    parts.stage.show(
+      {
+        ...gathering(view, view.order),
+        place: event.place,
+        actors: lineUp(castOf(view, null), view.order).map((actor) => ({
+          ...actor,
+          ...(succeeded && { pose: '喜ぶ' as const }),
+          bubble: succeeded ? '♪' : '…',
+        })),
+      },
+      event.title,
+    );
+    sound.play(succeeded ? 'better' : 'worse');
+    parts.stage.hop(...(succeeded ? view.order : []));
+    const controls = page();
+    const nodes = [
+      el(
+        'p',
+        { className: 'line' },
+        `力を合わせたのは、${joined.length}人。${succeeded ? 'うまくいった！' : '人手が足りなかった……'}`,
+      ),
+      el('p', {}, succeeded ? event.success : event.failure),
+      el(
+        'ul',
+        { className: 'revealed sides' },
+        ...view.order.map((id) =>
+          el(
+            'li',
+            {},
+            nameTag(avatarOf(id)),
+            el(
+              'b',
+              { className: sides[id] === 'slip' ? 'slip' : '' },
+              sides[id] === 'slip' ? '抜け駆けした' : '力を合わせた',
+            ),
+          ),
+        ),
+      ),
+      ...[changeList(view, record)].filter((node) => node !== false),
+      el('div', { className: 'row' }, controls.control),
+    ];
+    controls.listen();
+    ask(parts, `upheaval:${view.records.indexOf(record)}`, nodes, () => {
+      controls.start();
+      controls.focus();
+    });
+  };
+
   /** 節目の終わりに、順位と、追い抜いたことを見せる。仕様029。 */
   const showStanding = (
     parts: Shell,
@@ -2602,6 +2719,10 @@ export function mountGame(root: HTMLElement): void {
       showLove(parts, view, record, page);
       return;
     }
+    if (record.type === 'upheaval') {
+      showUpheaval(parts, view, record, page);
+      return;
+    }
     if (record.type === 'contested') {
       showRanking(parts, view, record, page);
       return;
@@ -2680,7 +2801,22 @@ export function mountGame(root: HTMLElement): void {
     const sceneId =
       task.kind === 'chooseScene' ? task.sceneId : (view.turn?.sceneId ?? null);
     const script = sceneId ? scripts[sceneId] : undefined;
-    if (task.kind === 'love' && view.me.bond) {
+    if (view.upheavalId) {
+      const event = upheavalOf(view.upheavalId);
+      parts.place.textContent = `${ageNow()}歳 大事件！`;
+      parts.stage.show(
+        {
+          ...gathering(view, view.order),
+          place: event.place,
+          actors: lineUp(castOf(view, null), view.order).map((actor) => ({
+            ...actor,
+            bubble: '!',
+          })),
+        },
+        event.title,
+      );
+      announceUpheaval(parts, event.title);
+    } else if (task.kind === 'love' && view.me.bond) {
       const { character } = view.me.bond;
       parts.place.textContent = `${ageNow()}歳 ${characterOf(character).name}とのこと`;
       parts.stage.show(couple(view, view.me.id, character), '恋の場面');
@@ -2740,7 +2876,9 @@ export function mountGame(root: HTMLElement): void {
       );
     }
     paintTown(parts, view);
-    const isMine = !['wait', 'read', 'love', 'cheerLove'].includes(task.kind);
+    const isMine = !['wait', 'read', 'love', 'cheerLove', 'upheaval'].includes(
+      task.kind,
+    );
     const speaker = isMine
       ? view.me.id
       : (view.onMap ?? view.turn?.sibling ?? view.inTrouble[0]);

@@ -83,6 +83,7 @@ export function turnGuideOf(
     case 'event': {
       const record = view.records[beat.record];
       if (!record) return everyone('');
+      if (record.type === 'upheaval') return everyone('大事件', 'みんなの答え');
       if (record.type === 'contested') return everyone('みんなの順位');
       const what = record.type === 'loved' ? '恋' : 'その後';
       return {
@@ -150,6 +151,11 @@ export function turnGuideOf(
         ),
         isMyMove: true,
       };
+    case 'upheaval':
+      return {
+        ...everyone('大事件！', 'どうするか、こっそり選んでください'),
+        isMyMove: true,
+      };
     case 'reconsider':
       return mine('あなたの答え', '勝負するか、ゆずるか選んでください');
     case 'askForHelp':
@@ -164,6 +170,7 @@ export function turnGuideOf(
         isMyMove: true,
       };
     case 'wait':
+      if (view.upheavalId) return everyone('大事件！', waitFor(waiting));
       if (inTrouble.length > 0) {
         const [who = null] = inTrouble;
         return {

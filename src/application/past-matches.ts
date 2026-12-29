@@ -75,7 +75,12 @@ export function pastMatchOf(
       nickname: review.nickname,
       type: review.type,
       highlights: review.highlights.map(chapter),
-      story: records.filter(({ sibling }) => sibling === life.id).map(chapter),
+      // 大事件は、全員の人生に残す。
+      story: records
+        .filter(
+          ({ sibling, type }) => sibling === life.id || type === 'upheaval',
+        )
+        .map(chapter),
     };
   });
   return { version: VERSION, lives: lives.sort((a, b) => a.rank - b.rank) };

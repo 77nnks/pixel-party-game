@@ -17,12 +17,14 @@ import {
   reconsider,
   standAlone,
   submitScore,
+  takeSide,
 } from './match.ts';
 import type {
   Answer,
   MatchContext,
   MatchState,
   Reconsideration,
+  Side,
 } from './match-state.ts';
 import { keepStanding } from './standing.ts';
 
@@ -46,6 +48,8 @@ export type Action =
       readonly play?: Play;
     }
   | { readonly kind: 'reconsider'; readonly answer: Reconsideration }
+  /** 大事件での選び方。 */
+  | { readonly kind: 'side'; readonly side: Side }
   | { readonly kind: 'love'; readonly choice: LoveChoice }
   | { readonly kind: 'cheerLove'; readonly for: SiblingId | null }
   /** ミニゲームの記録。大きいほど上位。 */
@@ -87,6 +91,8 @@ function perform(
       return read(state, id, action.choiceId, context, action.play);
     case 'reconsider':
       return reconsider(state, id, action.answer, context);
+    case 'side':
+      return takeSide(state, id, action.side, context);
     case 'love':
       return love(state, id, action.choice, context);
     case 'cheerLove':
