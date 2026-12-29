@@ -1,6 +1,7 @@
 import { scripts } from '../domain/life-catalog/scripts.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
+import { upheavalOf } from './upheaval.ts';
 
 /** 記録を、年表に並べる1行の言葉にする。 */
 export function describeRecord(
@@ -22,6 +23,10 @@ export function describeRecord(
     case 'loved': {
       const cheers = record.cheeredBy.map(nameOf).join('と');
       return `${record.text}${cheers && `${cheers}が、応援してくれた。`}`;
+    }
+    case 'upheaval': {
+      const event = upheavalOf(record.upheavalId);
+      return `【大事件】${event.title}。${record.succeeded ? event.success : event.failure}`;
     }
     case 'contested':
       return record.occasion === 'showdown'

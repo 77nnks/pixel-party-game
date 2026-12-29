@@ -140,6 +140,8 @@ const isAction = (value: unknown): value is Action => {
       return value.answer === 'compete' || value.answer === 'yield';
     case 'standAlone':
       return true;
+    case 'side':
+      return value.side === 'join' || value.side === 'slip';
     case 'love':
       return LOVE_CHOICES.some((choice) => choice === value.choice);
     case 'cheerLove':

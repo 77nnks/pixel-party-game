@@ -5,6 +5,7 @@ import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { askableSiblings, owes, sparePillar } from './help.ts';
 import { confessorsFor, focusOptions, helpsLeft } from './match.ts';
 import type { Spot } from './spots.ts';
+import { neededFor } from './upheaval.ts';
 import {
   type LifeRecord,
   type MatchState,
@@ -64,6 +65,12 @@ export type Task =
       readonly kind: 'cheerLove';
       readonly confessors: readonly SiblingId[];
     }
+  | {
+      readonly kind: 'upheaval';
+      readonly upheavalId: string;
+      /** うまくいくために、力を合わせる必要がある人数。 */
+      readonly needed: number;
+    }
   | { readonly kind: 'wait' }
   | { readonly kind: 'finished' };
 
@@ -103,6 +110,8 @@ export interface MatchView {
   readonly onMap: SiblingId | null;
   /** 悪い結果から、立ち直ろうとしている人。ほかのときは空。 */
   readonly inTrouble: readonly SiblingId[];
+  /** 今起きている大事件。ほかのときはnull。 */
+  readonly upheavalId: string | null;
   /** 今行っているミニゲーム。ほかのときはnull。 */
   readonly contest: ContestView | null;
   readonly task: Task;
@@ -187,6 +196,14 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
       return awaited(phase.contest).includes(me.id)
         ? { kind: 'playMinigame', replay: phase.contest.tied.length > 0 }
         : wait;
+    case 'upheaval':
+      return Object.hasOwn(phase.sides, me.id)
+        ? wait
+        : {
+            kind: 'upheaval',
+            upheavalId: phase.upheavalId,
+            needed: neededFor(state.siblings.length),
+          };
     case 'romance': {
       const { bond } = me;
       if (!bond || Object.hasOwn(phase.choices, me.id)) return wait;
@@ -254,6 +271,9 @@ const requestsTo = (
 
 /** 断るしかなかったことと、柱や得意の変化は、本人の記録だけに残す。 */
 const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
+  if (record.type === 'upheaval') {
+    return { ...record, changes: { [viewer]: record.changes[viewer] ?? {} } };
+  }
   if (record.sibling === viewer) return record;
   if (record.type === 'refused') {
     const { milestone, sibling, type, to, owed } = record;
@@ -318,6 +338,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
     onMap: state.phase.kind === 'choosingSpot' ? state.phase.sibling : null,
     inTrouble:
       'troubles' in state.phase ? Object.keys(state.phase.troubles) : [],
+    upheavalId: state.phase.kind === 'upheaval' ? state.phase.upheavalId : null,
     contest: contestView(state),
     task: pendingTask(state, me),
   };

@@ -16,6 +16,8 @@ export interface Personality {
   readonly ask: number;
   readonly bold: number;
   readonly cheer: number;
+  /** 大事件で、力を合わせる割合。 */
+  readonly join: number;
 }
 
 /** 性格（仮）。仕様016。 */
@@ -31,6 +33,7 @@ export const PERSONALITIES: readonly Personality[] = [
     ask: 0.7,
     bold: 0.55,
     cheer: 0.5,
+    join: 0.55,
   },
   {
     id: 'caring',
@@ -43,6 +46,7 @@ export const PERSONALITIES: readonly Personality[] = [
     ask: 0.95,
     bold: 0.4,
     cheer: 0.95,
+    join: 0.75,
   },
   {
     id: 'competitive',
@@ -55,6 +59,7 @@ export const PERSONALITIES: readonly Personality[] = [
     ask: 0.5,
     bold: 0.5,
     cheer: 0.3,
+    join: 0.5,
   },
   {
     id: 'easygoing',
@@ -67,5 +72,6 @@ export const PERSONALITIES: readonly Personality[] = [
     ask: 0.1,
     bold: 0.35,
     cheer: 0.7,
+    join: 0.6,
   },
 ];

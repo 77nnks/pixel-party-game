@@ -10,6 +10,7 @@ import {
   yearsBetween,
 } from '../../src/application/playback.ts';
 import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
+import { act } from '../../src/domain/match/action.ts';
 import { laterSeason } from '../../src/domain/life-catalog/script.ts';
 import { scripts } from '../../src/domain/life-catalog/scripts.ts';
 import { settleShowdown } from '../../src/domain/match/match.ts';
@@ -60,6 +61,12 @@ const step = (state: MatchState): MatchState => {
     }
     case 'showdown':
       return settleShowdown(state, phase.contenders, context);
+    case 'upheaval':
+      return state.siblings.reduce(
+        (next, { id }) =>
+          act(next, id, { kind: 'side', side: 'join' }, context),
+        state,
+      );
     case 'romance':
     case 'familyEvent':
       return finishEvent(state, context);

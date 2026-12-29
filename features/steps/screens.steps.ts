@@ -300,6 +300,14 @@ Given(
 Then(
   'すべての選択肢が画面の中に収まっている',
   async function (this: ScreenWorld) {
+    // 下から出てくる動きの途中ではなく、止まった位置を測る。
+    await this.page
+      .locator('.choices')
+      .evaluate((list) =>
+        Promise.all(
+          list.getAnimations({ subtree: true }).map(({ finished }) => finished),
+        ),
+      );
     const choices = await this.page.locator('.choice').all();
     assert.ok(choices.length >= 2);
     for (const choice of choices) {
