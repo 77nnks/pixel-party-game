@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chooseUnread as choose,
   advanceTo,
   begin,
   chooseAll,
@@ -10,7 +11,7 @@ import {
   troubleChoice,
 } from '../../../tests/match-fixture.ts';
 import { centralPillar, outlookOf, turn } from './gamble.ts';
-import { choose, decideCheer, decideGamble } from './match.ts';
+import { decideCheer, decideGamble } from './match.ts';
 import { type MatchState, RuleViolation } from './match-state.ts';
 import { viewFor } from './view.ts';
 
@@ -93,6 +94,7 @@ describe('賭けの進み方', () => {
 
     expect(state.records.at(-1)).toMatchObject({
       type: 'gambled',
+      odds: expect.any(Number) as number,
       sibling: 'あき',
       turned: 'better',
       cheeredBy: ['はる'],
@@ -139,7 +141,7 @@ describe('番', () => {
   it('1人の番では、番の人だけが選べて、ほかの人にも場面が見える', () => {
     const state = advanceTo(begin(), 10);
     const view = viewFor(state, 'はる');
-    expect(view.task).toEqual({ kind: 'wait' });
+    expect(view.task).toMatchObject({ kind: 'read', sibling: 'あき' });
     expect(view.turn).toEqual({
       sibling: 'あき',
       sceneId: expect.any(String) as string,

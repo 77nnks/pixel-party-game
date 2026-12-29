@@ -36,7 +36,7 @@ import type {
   ServerMessage,
 } from './room-protocol.ts';
 
-const VERSION = 1;
+const VERSION = 2;
 
 /** 部屋の保存。鍵は、本人の端末のほかには渡さない。 */
 export interface SavedRoom {

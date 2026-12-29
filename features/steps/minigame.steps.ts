@@ -17,7 +17,6 @@ import {
   type LifeLength,
 } from '../../src/domain/life-catalog/types.ts';
 import {
-  choose,
   decideGamble,
   reconsider,
   submitScore,
@@ -26,6 +25,7 @@ import type { MatchState } from '../../src/domain/match/match-state.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
 import { round } from '../../src/ui/minigame/round.ts';
 import {
+  chooseUnread as choose,
   advanceTo,
   begin,
   catalogOf,

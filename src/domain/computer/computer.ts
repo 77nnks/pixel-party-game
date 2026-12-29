@@ -1,3 +1,6 @@
+import { HAND, isForOther, type Play } from '../match/cards.ts';
+import { priceOf } from '../match/price.ts';
+import type { Effort } from '../match/effort.ts';
 import {
   type Choice,
   type LifeCatalog,
@@ -11,7 +14,7 @@ import { findScene, isAvailable, pick } from '../match/scenes.ts';
 import type { MatchView } from '../match/view.ts';
 import { TOPICS } from '../minigame/topics.ts';
 import { LOVE_REWARDS, type LoveChoice } from '../romance/bond.ts';
-import { MILESTONES, type Random } from '../shared/types.ts';
+import { MILESTONES, type Random, type SiblingId } from '../shared/types.ts';
 import type { Personality } from './personality.ts';
 
 /** 大きいほど、性格に合う道へ選択が集まる（仮）。 */
@@ -59,16 +62,19 @@ const weightedPick = <T>(
 /** その道で起きそうなことを、性格の好みと自分の目標で見積もる。 */
 const attraction = (
   way: Path,
-  personality: Personality,
+  personality: Pick<Personality, 'likes'>,
   goal: LifeGoal | undefined,
 ): number => {
+  const price = priceOf(way);
   const total = way.aftermaths.reduce(
     (sum, { pillars }) =>
       sum +
       LIFE_PILLARS.reduce((inner, pillar) => {
         const wish = goal?.pillar === pillar ? GOAL_PILLAR : 0;
         return (
-          inner + (pillars[pillar] ?? 0) * (personality.likes[pillar] + wish)
+          inner +
+          ((pillars[pillar] ?? 0) + (price[pillar] ?? 0)) *
+            (personality.likes[pillar] + wish)
         );
       }, 0),
     0,
@@ -94,6 +100,50 @@ const loveAppeal = (
     0,
   );
 };
+
+/** 好みに偏りのない見方。 */
+const EVEN = {
+  likes: { work: 1, money: 1, love: 1, siblings: 1, freeTime: 1 },
+};
+/** とっておきを使う割合（仮）。手札がいっぱいなら、もったいないので使う。 */
+const PLAYS = 0.4;
+
+/** ほかの人に使うとっておきを選ぶ。家族思いはエール、負けず嫌いはちゃっかりを好む。 */
+const cardFor = (
+  { me }: MatchView,
+  targets: readonly SiblingId[],
+  { yield: warmth, claim }: Personality,
+  random: Random,
+): Play | null => {
+  const cards = me.hand.filter(isForOther);
+  if (cards.length === 0 || targets.length === 0) return null;
+  if (me.hand.length < HAND.max && random() >= PLAYS) return null;
+  const card = weightedPick(
+    cards,
+    (each) => (each === 'yell' ? warmth : each === 'steal' ? claim : 0),
+    random,
+  );
+  return { card, to: pick(targets, random) };
+};
+
+/** 全力で挑むかと、付けるとっておきを決める。 */
+export function exertion(
+  view: MatchView,
+  choice: Path,
+  personality: Personality,
+  random: Random,
+): { readonly effort: Effort; readonly play?: Play } {
+  const { me, others, turn } = view;
+  const skill = choice.helpfulSkill ? me.skills[choice.helpfulSkill] : 0;
+  const isBold = random() < personality.gamble * (0.5 + 0.3 * skill);
+  const effort = isBold ? 'all' : 'steady';
+  if (isBold && me.hand.includes('charm')) {
+    return { effort, play: { card: 'charm' } };
+  }
+  const targets = turn ? [] : others.map(({ id }) => id);
+  const play = cardFor(view, targets, personality, random);
+  return { effort, ...(play && { play }) };
+}
 
 /** 本人に見えることだけを使って、次にすることを決める。待つときは null。 */
 export function decide(
@@ -124,10 +174,23 @@ export function decide(
         attraction(choice, personality, goal) +
         (choice.claim ? personality.claim : 0) +
         (choice.yields ? personality.yield : 0);
+      const choice = weightedPick(choices, score, random);
       return {
         kind: 'choose',
-        choiceId: weightedPick(choices, score, random).id,
+        choiceId: choice.id,
+        ...exertion(view, choice, personality, random),
       };
+    }
+    case 'read': {
+      // ほかの人の得意や目標は見えないので、だれにでもよさそうな道から読む。
+      const { choices } = findScene(catalog, task.sceneId);
+      const guess = weightedPick(
+        choices.filter(({ requires }) => !requires),
+        (choice) => attraction(choice, EVEN, undefined),
+        random,
+      );
+      const play = cardFor(view, [task.sibling], personality, random);
+      return { kind: 'read', choiceId: guess.id, ...(play && { play }) };
     }
     case 'reconsider':
       return {

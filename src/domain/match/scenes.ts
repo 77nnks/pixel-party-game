@@ -6,6 +6,7 @@ import type {
   Scene,
 } from '../life-catalog/types.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
+import { weightOf } from './effort.ts';
 import {
   type LifeRecord,
   type MatchState,
@@ -165,9 +166,7 @@ export function pickAftermath(
   random: Random,
 ): Aftermath {
   const skill = path.helpfulSkill ? sibling.skills[path.helpfulSkill] : 0;
-  const weights = path.aftermaths.map(({ tone }) =>
-    tone === 'good' ? 1 + skill : 1,
-  );
+  const weights = path.aftermaths.map((each) => weightOf(each, skill));
   let rest = random() * weights.reduce((sum, weight) => sum + weight, 0);
   const index = weights.findIndex((weight) => (rest -= weight) < 0);
   const aftermath = path.aftermaths[index];

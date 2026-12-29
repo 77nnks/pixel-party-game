@@ -363,6 +363,7 @@ Then(
     const other = this.view.others.find(({ id }) => id === name);
     assert.deepEqual(Object.keys(other ?? {}).sort(), [
       'bond',
+      'cards',
       'decided',
       'id',
       'name',

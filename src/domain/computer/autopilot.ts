@@ -44,6 +44,9 @@ export function entrust(
       const comfortable = choices.filter((_, i) => scores[i] === best);
       return { kind: 'choose', choiceId: pick(comfortable, random).id };
     }
+    // いない人は、読まず、とっておきも使わない。
+    case 'read':
+      return { kind: 'read', choiceId: null };
     case 'reconsider':
       return { kind: 'reconsider', answer: 'yield' };
     case 'gamble':

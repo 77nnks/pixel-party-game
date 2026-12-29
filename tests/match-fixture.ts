@@ -15,9 +15,11 @@ import {
   chooseGoal,
   decideGamble,
   love,
+  read,
   startMatch,
   submitScore,
 } from '../src/domain/match/match.ts';
+import { viewFor } from '../src/domain/match/view.ts';
 import { awaited } from '../src/domain/minigame/contest.ts';
 import type {
   MatchContext,
@@ -198,6 +200,25 @@ export const finishEvent = (
   return next;
 };
 
+/** 番を見ている人が、だれも読まない。 */
+export const skipReads = (
+  state: MatchState,
+  context = contextOf(),
+): MatchState =>
+  state.siblings.reduce(
+    (next, { id }) =>
+      next.phase.kind === 'choosing' &&
+      viewFor(next, id).task.kind === 'read' &&
+      Object.keys(next.phase.choices).length > 0
+        ? read(next, id, null, context)
+        : next,
+    state,
+  );
+
+/** 1人が選び、番を見ている人は読まずに進める。 */
+export const chooseUnread: typeof choose = (state, id, choiceId, context) =>
+  skipReads(choose(state, id, choiceId, context), context);
+
 /** 出ている結果を、全員が受け入れる。続きの家族の行事も終える。 */
 export const acceptAll = (
   state: MatchState,
@@ -230,7 +251,7 @@ export const chooseAll = (
         ([key]) => !Object.hasOwn(phase.choices, key),
       ) ?? [];
     const plain = scene.startsWith('家族') ? '就職' : 'はい';
-    next = choose(next, id, choices[id] ?? plain, context);
+    next = skipReads(choose(next, id, choices[id] ?? plain, context), context);
     if (accepts) next = acceptAll(next, context);
   }
   return next;

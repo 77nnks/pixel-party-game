@@ -187,9 +187,16 @@ Then(
   },
 );
 Then(
-  '目的、進み方、勝ち方、賭け、友達との始め方が順に読める',
+  '目的、進み方、勝ち方、賭け、読みととっておき、友達との始め方が順に読める',
   async function (this: ScreenWorld) {
-    for (const word of ['幸せな人生', '節目', '目標', '賭け', '友達と']) {
+    for (const word of [
+      '幸せな人生',
+      '節目',
+      '目標',
+      '賭け',
+      '手を出す',
+      '友達と',
+    ]) {
       const title = this.page.locator('.guide h2');
       assert.ok((await title.textContent())?.includes(word), word);
       await this.page.locator('.guide .primary').click();

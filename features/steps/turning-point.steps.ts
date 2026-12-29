@@ -7,7 +7,6 @@ import { act } from '../../src/domain/match/action.ts';
 import { type Turned, turn } from '../../src/domain/match/gamble.ts';
 import {
   askForHelp,
-  choose,
   decideCheer,
   decideGamble,
   startMatch,
@@ -20,6 +19,7 @@ import { viewFor } from '../../src/domain/match/view.ts';
 import { seededRandom } from '../../src/domain/shared/seeded-random.ts';
 import type { Milestone } from '../../src/domain/shared/types.ts';
 import {
+  chooseUnread as choose,
   acceptAll,
   advanceTo,
   begin,

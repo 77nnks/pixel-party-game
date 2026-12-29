@@ -5,6 +5,8 @@ export const GAMBLES = 3;
 
 /** 好転と悪化で、柱が動く段階（仮）。 */
 export const TURN = { better: 3, worse: -1 } as const;
+/** 65歳で好転したときに、さらに上がる段階（仮）。 */
+export const TURN_FINALE = 2;
 export type Turned = keyof typeof TURN;
 
 /** 好転する割合を、10回のうち何回かで表す（仮）。 */
@@ -17,6 +19,10 @@ const chanceInTen = (skill: number, cheers: number): number =>
       CHANCE.perSkill * Math.min(CHANCE.maxSkill, skill) +
       CHANCE.perCheer * cheers,
   );
+
+/** 好転する割合。賭けた後に、円の上で見せる。 */
+export const oddsOf = (skill: number, cheers: number): number =>
+  chanceInTen(skill, cheers) / 10;
 
 /** chanceは、0以上1未満の偶然の値。 */
 export const turn = (skill: number, cheers: number, chance: number): Turned =>

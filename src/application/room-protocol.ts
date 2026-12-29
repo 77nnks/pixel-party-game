@@ -1,6 +1,7 @@
 import { type Avatar, isAvatar } from '../domain/avatar/index.ts';
 import type { LifeLength } from '../domain/life-catalog/types.ts';
 import type { Action } from '../domain/match/action.ts';
+import { CARDS } from '../domain/match/cards.ts';
 import type { MatchView } from '../domain/match/view.ts';
 import { LOVE_CHOICES } from '../domain/romance/bond.ts';
 import type {
@@ -112,13 +113,25 @@ const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= TEXT;
 const isTextOrNull = (value: unknown) => value === null || isText(value);
 
+const isPlay = (value: unknown) =>
+  value === undefined ||
+  (isData(value) &&
+    CARDS.some((card) => card === value.card) &&
+    (value.to === undefined || isText(value.to)));
+
 const isAction = (value: unknown): value is Action => {
   if (!isData(value)) return false;
   switch (value.kind) {
     case 'chooseGoal':
       return isText(value.goalId);
     case 'choose':
-      return isText(value.choiceId);
+      return (
+        isText(value.choiceId) &&
+        [undefined, 'steady', 'all'].includes(value.effort as undefined) &&
+        isPlay(value.play)
+      );
+    case 'read':
+      return isTextOrNull(value.choiceId) && isPlay(value.play);
     case 'reconsider':
       return value.answer === 'compete' || value.answer === 'yield';
     case 'gamble':

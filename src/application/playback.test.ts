@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chooseUnread as choose,
   acceptAll,
   begin,
   catalogOf,
@@ -14,7 +15,7 @@ import {
 import { decide } from '../domain/computer/computer.ts';
 import { PERSONALITIES } from '../domain/computer/personality.ts';
 import { act } from '../domain/match/action.ts';
-import { choose, decideCheer, decideGamble } from '../domain/match/match.ts';
+import { decideCheer, decideGamble } from '../domain/match/match.ts';
 import type { MatchState } from '../domain/match/match-state.ts';
 import { viewFor } from '../domain/match/view.ts';
 import { seededRandom } from '../domain/shared/seeded-random.ts';

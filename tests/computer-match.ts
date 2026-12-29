@@ -1,4 +1,4 @@
-import { decide } from '../src/domain/computer/computer.ts';
+import { decide, exertion } from '../src/domain/computer/computer.ts';
 import {
   type Personality,
   type PersonalityId,
@@ -12,6 +12,7 @@ import {
 } from '../src/domain/life-catalog/types.ts';
 import { type Action, act } from '../src/domain/match/action.ts';
 import { changePillar, pillarPoints } from '../src/domain/match/happiness.ts';
+import { priceOf } from '../src/domain/match/price.ts';
 import { startMatch } from '../src/domain/match/match.ts';
 import { findScene, isAvailable, pick } from '../src/domain/match/scenes.ts';
 import type { LastMatch, MatchState } from '../src/domain/match/match-state.ts';
@@ -53,10 +54,11 @@ export const planner = (id = '計算'): Player => ({
     const goal = lifeCatalog.goals.find((each) => each.id === me.goalId);
     const gainOf = (way: Path) => {
       const skill = way.helpfulSkill ? me.skills[way.helpfulSkill] : 0;
+      const price = priceOf(way);
       const chances = way.aftermaths.map(({ tone, pillars }) => ({
         weight: tone === 'good' ? 1 + skill : 1,
         gain: LIFE_PILLARS.reduce((sum, pillar) => {
-          const change = pillars[pillar] ?? 0;
+          const change = (pillars[pillar] ?? 0) + (price[pillar] ?? 0);
           const after = changePillar(me.pillars, pillar, change)[pillar];
           const wish = goal?.pillar === pillar ? change : 0;
           return (
@@ -71,7 +73,13 @@ export const planner = (id = '計算'): Player => ({
     const [best] = findScene(lifeCatalog, task.sceneId)
       .choices.filter((choice) => isAvailable(choice, me, support))
       .sort((a, b) => gainOf(b) - gainOf(a));
-    return best ? { kind: 'choose', choiceId: best.id } : null;
+    return best
+      ? {
+          kind: 'choose',
+          choiceId: best.id,
+          ...exertion(view, best, EASYGOING, random),
+        }
+      : null;
   },
 });
 
@@ -88,7 +96,13 @@ export const wanderer = (id = '無作為'): Player => ({
         const open = findScene(lifeCatalog, task.sceneId).choices.filter(
           (choice) => isAvailable(choice, me, support),
         );
-        return { kind: 'choose', choiceId: pick(open, random).id };
+        const choice = pick(open, random);
+        return {
+          kind: 'choose',
+          choiceId: choice.id,
+          ...exertion(view, choice, EASYGOING, random),
+          effort: coin ? 'all' : 'steady',
+        };
       }
       case 'reconsider':
         return { kind: 'reconsider', answer: coin ? 'compete' : 'yield' };

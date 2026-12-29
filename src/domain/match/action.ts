@@ -1,5 +1,7 @@
 import type { LoveChoice } from '../romance/bond.ts';
 import type { SiblingId } from '../shared/types.ts';
+import type { Play } from './cards.ts';
+import type { Effort } from './effort.ts';
 import {
   answerRequest,
   askForHelp,
@@ -9,6 +11,7 @@ import {
   decideCheer,
   decideGamble,
   love,
+  read,
   reconsider,
   submitScore,
 } from './match.ts';
@@ -22,7 +25,18 @@ import type {
 /** 1人の遊ぶ人ができること。人もコンピューターも、同じ形で伝える。 */
 export type Action =
   | { readonly kind: 'chooseGoal'; readonly goalId: string }
-  | { readonly kind: 'choose'; readonly choiceId: string }
+  | {
+      readonly kind: 'choose';
+      readonly choiceId: string;
+      readonly effort?: Effort;
+      readonly play?: Play;
+    }
+  /** 番の人が何を選ぶかを読む。nullは、読まないこと。 */
+  | {
+      readonly kind: 'read';
+      readonly choiceId: string | null;
+      readonly play?: Play;
+    }
   | { readonly kind: 'reconsider'; readonly answer: Reconsideration }
   | { readonly kind: 'gamble'; readonly gambles: boolean }
   | { readonly kind: 'cheer'; readonly cheers: boolean }
@@ -47,7 +61,9 @@ export function act(
     case 'chooseGoal':
       return chooseGoal(state, id, action.goalId, context);
     case 'choose':
-      return choose(state, id, action.choiceId, context);
+      return choose(state, id, action.choiceId, context, action);
+    case 'read':
+      return read(state, id, action.choiceId, context, action.play);
     case 'reconsider':
       return reconsider(state, id, action.answer, context);
     case 'gamble':

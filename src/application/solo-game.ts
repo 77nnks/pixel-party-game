@@ -27,7 +27,7 @@ const THINK_TO = 5000;
 /** 賭けるか、応援するかは、流れを止めないように短く決める（仮）。 */
 const QUICK_FROM = 800;
 const QUICK_TO = 1800;
-const SAVE_VERSION = 6;
+const SAVE_VERSION = 7;
 
 export interface Computer {
   readonly id: SiblingId;
