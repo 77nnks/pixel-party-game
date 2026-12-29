@@ -12,6 +12,7 @@ import {
   type Phase,
   RuleViolation,
   type Sibling,
+  type Standing,
   type Turn,
 } from './match-state.ts';
 
@@ -92,6 +93,8 @@ export interface MatchView {
   /** 自分も含めた並び順。どの端末でも同じになる。 */
   readonly order: readonly SiblingId[];
   readonly records: readonly LifeRecord[];
+  /** 点が変わるたびの、全員の幸せ点。画面は、見終わったところまでを出す。 */
+  readonly standings: readonly Standing[];
   /** 望みが重なって、まだ反映できていない、公開済みの選択。ほかのときは空。 */
   readonly revealed: readonly RevealedChoice[];
   /** 1人ずつの場面で、今選んでいる人。ほかのときはnull。 */
@@ -309,6 +312,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
       })),
     order: state.siblings.map(({ id }) => id),
     records: state.records.map((record) => hidePrivate(record, viewer)),
+    standings: state.standings ?? [],
     revealed: revealedChoices(state),
     turn: turnOf(state),
     onMap: state.phase.kind === 'choosingSpot' ? state.phase.sibling : null,

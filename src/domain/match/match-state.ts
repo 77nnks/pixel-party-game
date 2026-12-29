@@ -175,6 +175,14 @@ interface SceneRound {
   readonly met: readonly SiblingId[];
 }
 
+/** 対戦の途中の、全員の幸せ点。目標の点は入っていない。仕様029。 */
+export interface Standing {
+  readonly age: Milestone;
+  /** ここまでの記録の数。画面が、見終わった分だけを出すために使う。 */
+  readonly records: number;
+  readonly points: BySibling<number>;
+}
+
 /** 直前の対戦のうち、次の対戦で重ならないようにするもの。 */
 export interface LastMatch {
   readonly familyId: string;
@@ -258,6 +266,8 @@ export interface MatchState {
   /** 直前の対戦で届いた場面。ほかにあれば、後回しにする。 */
   readonly seenBefore: readonly string[];
   readonly records: readonly LifeRecord[];
+  /** 点が変わるたびに残す。前の版で始めた対戦には、ないことがある。 */
+  readonly standings?: readonly Standing[];
   readonly phase: Phase;
 }
 

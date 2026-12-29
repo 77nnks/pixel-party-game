@@ -55,6 +55,7 @@ import { priceOf } from './price.ts';
 import { spotsFor } from './spots.ts';
 import { progressOf } from './goal-progress.ts';
 import { changePillar, scoreLife } from './happiness.ts';
+import { standingAt } from './standing.ts';
 import {
   askableSiblings,
   recoverByOutsider,
@@ -184,22 +185,24 @@ export function startMatch(
     SKILLS.map((skill) => [skill, family.startingSkills[skill] ?? 0]),
   ) as Skills;
 
+  const siblings = setup.siblings.map(({ id, name }) => ({
+    id,
+    name,
+    goalCandidates: pickGoals(catalog.goals, random),
+    goalId: null,
+    skills,
+    pillars: STARTING_PILLARS,
+    focus: null,
+    memories: [],
+    hand: [],
+    bond: null,
+    pastLoves: [],
+  }));
+
   return {
     lifeLength: setup.lifeLength,
     familyId: family.id,
-    siblings: setup.siblings.map(({ id, name }) => ({
-      id,
-      name,
-      goalCandidates: pickGoals(catalog.goals, random),
-      goalId: null,
-      skills,
-      pillars: STARTING_PILLARS,
-      focus: null,
-      memories: [],
-      hand: [],
-      bond: null,
-      pastLoves: [],
-    })),
+    siblings,
     milestoneIndex: 0,
     round: 0,
     upcoming: [],
@@ -211,6 +214,7 @@ export function startMatch(
     dealtScenes: [],
     seenBefore: previous?.scenes ?? [],
     records: [],
+    standings: [standingAt(siblings, MILESTONES[0], 0)],
     phase: { kind: 'choosingGoals' },
   };
 }

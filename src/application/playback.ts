@@ -31,6 +31,8 @@ export type Beat =
   | { readonly kind: 'loves'; readonly records: readonly number[] }
   /** 助けたこと、立ち直ったことなど。 */
   | { readonly kind: 'event'; readonly record: number }
+  /** 節目の終わりに、順位を発表する。仕様029。 */
+  | { readonly kind: 'standing'; readonly age: Milestone }
   /** 見せることは終わり、本人がすることか、待つことがある。 */
   | { readonly kind: 'now' };
 
@@ -59,6 +61,8 @@ const keysOf = (beat: Beat, age: number): string[] => {
       return beat.records.map((i) => `record:${i}`);
     case 'event':
       return [`record:${beat.record}`];
+    case 'standing':
+      return [`standing:${beat.age}`];
     default:
       return [];
   }
@@ -86,8 +90,14 @@ export function nextBeat(
   const seen = new Set(done);
   const { records, turn, task } = view;
   const pending = [...records.keys()].filter((i) => !seen.has(`record:${i}`));
-  const grow = (to: Milestone): Beat | null =>
-    age < to ? { kind: 'years', from: age, to } : null;
+  /** 次の節目へ進む前に、今の節目の順位を発表する。誕生の後にはない。 */
+  const grow = (to: Milestone): Beat | null => {
+    if (age >= to) return null;
+    const ended = MILESTONES.find((each) => each === age);
+    return ended && view.standings.length > 0 && !seen.has(`standing:${age}`)
+      ? { kind: 'standing', age: ended }
+      : { kind: 'years', from: age, to };
+  };
   const talk = (sceneId: string, owner: SiblingId | null): Beat | null =>
     seen.has(talkKey(age, sceneId, owner))
       ? null
@@ -164,10 +174,11 @@ export function catchUp(progress: Progress, view: MatchView): Progress {
   const past = view.records.flatMap(({ milestone }, i) =>
     milestone < view.age ? [`reveal:${i}`, `answer:${i}`, `record:${i}`] : [],
   );
-  const before = MILESTONES.findLast((age) => age < view.age) ?? 0;
+  const ages = MILESTONES.filter((age) => age < view.age);
+  const announced = ages.map((age) => `standing:${age}`);
   return {
-    age: Math.max(progress.age, past.length > 0 ? before : 0),
-    done: [...new Set([...progress.done, ...past])],
+    age: Math.max(progress.age, past.length > 0 ? (ages.at(-1) ?? 0) : 0),
+    done: [...new Set([...progress.done, ...past, ...announced])],
   };
 }
 

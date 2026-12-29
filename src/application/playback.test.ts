@@ -121,7 +121,7 @@ describe('見せる順番', () => {
       'answer',
       'result',
       ...Array.from({ length: 5 }, () => ['talk', 'answer', 'result']).flat(),
-      ...['event', 'years', 'talk', 'now'],
+      ...['event', 'standing', 'years', 'talk', 'now'],
     ]);
   });
 });

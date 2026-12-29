@@ -12,6 +12,7 @@ import {
   chooseGoal,
   go,
   love,
+  milestoneOf,
   read,
   reconsider,
   standAlone,
@@ -23,6 +24,7 @@ import type {
   MatchState,
   Reconsideration,
 } from './match-state.ts';
+import { keepStanding } from './standing.ts';
 
 /** 1人の遊ぶ人ができること。人もコンピューターも、同じ形で伝える。 */
 export type Action =
@@ -57,7 +59,16 @@ export type Action =
       readonly answer: Answer;
     };
 
-export function act(
+/** 1つの操作で対戦を進め、点が変わっていれば残す。 */
+export const act = (
+  state: MatchState,
+  id: SiblingId,
+  action: Action,
+  context: MatchContext,
+): MatchState =>
+  keepStanding(perform(state, id, action, context), milestoneOf(state));
+
+function perform(
   state: MatchState,
   id: SiblingId,
   action: Action,
