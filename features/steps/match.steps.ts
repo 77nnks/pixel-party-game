@@ -1101,3 +1101,26 @@ When(
 Then('識別子の重複で開始を断られる', function (this: MatchWorld) {
   assert.throws(this.startDuplicate, /識別子/);
 });
+
+Given(
+  '{string} には {string} への30歳の恩も残っている',
+  function (this: MatchWorld, receiver: string, giver: string) {
+    this.state = {
+      ...this.state,
+      gratitudes: [
+        ...this.state.gratitudes,
+        { receiver, giver, milestone: 30, status: 'open' },
+      ],
+    };
+  },
+);
+Then(
+  '{string} の {string} への恩は30歳の分だけが残る',
+  function (this: MatchWorld, receiver: string, giver: string) {
+    const owed = gratitudeOf(this.state, receiver, giver);
+    assert.deepEqual(
+      owed.filter((g) => g.status === 'open').map((g) => g.milestone),
+      [30],
+    );
+  },
+);

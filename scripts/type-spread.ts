@@ -5,7 +5,7 @@
 import { decide } from '../src/domain/computer/computer.ts';
 import { PERSONALITIES } from '../src/domain/computer/personality.ts';
 import { lifeCatalog } from '../src/domain/life-catalog/catalog.ts';
-import { choiceAxes } from '../src/domain/life-review/axes.ts';
+import { choiceAxes } from '../src/domain/life-catalog/choice-axes.ts';
 import { reviewLives } from '../src/domain/life-review/life-review.ts';
 import { act } from '../src/domain/match/action.ts';
 import { startMatch } from '../src/domain/match/match.ts';

@@ -4,7 +4,7 @@ import type {
   LifePillars,
   Skills,
 } from '../life-catalog/types.ts';
-import { choiceAxes } from '../life-review/axes.ts';
+import { choiceAxes } from '../life-catalog/choice-axes.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
 
 /** 恋の場面が届く節目。どの人にも同じ回数だけ届く。仕様006。 */
