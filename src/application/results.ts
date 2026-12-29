@@ -1,3 +1,4 @@
+import type { LifeCatalog } from '../domain/life-catalog/types.ts';
 import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
 import { progressOf } from '../domain/match/goal-progress.ts';
 import {
@@ -18,10 +19,13 @@ export interface LifeResult extends LifeScore {
 }
 
 /** 全員の点と順位。対戦が終わるまではnull。 */
-export function resultsOf(state: MatchState): LifeResult[] | null {
+export function resultsOf(
+  state: MatchState,
+  catalog: LifeCatalog = lifeCatalog,
+): LifeResult[] | null {
   if (state.phase.kind !== 'finished') return null;
   const scores = state.siblings.map((sibling) => {
-    const goal = lifeCatalog.goals.find(({ id }) => id === sibling.goalId);
+    const goal = catalog.goals.find(({ id }) => id === sibling.goalId);
     if (!goal) throw new Error('目標がありません');
     const progress = progressOf(goal, sibling, state.lifeLength);
     return {

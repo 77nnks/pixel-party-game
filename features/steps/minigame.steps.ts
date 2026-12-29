@@ -1,3 +1,4 @@
+import { startContest } from '../../src/domain/minigame/contest.ts';
 import assert from 'node:assert/strict';
 import { Given, Then, When, World } from '@cucumber/cucumber';
 import type { Milestone } from '../../src/domain/shared/types.ts';
@@ -268,5 +269,36 @@ Then(
     assert.ok(winner?.type === 'contested' && winner.sibling !== name);
     const { siblings } = find(this.before, winner.sibling).pillars;
     assert.ok(find(this.state, winner.sibling).pillars.siblings > siblings);
+  },
+);
+
+When(
+  '運動会で2人とも100ミリ秒ずれ、再挑戦で「あき」は80ミリ秒、「はる」は30ミリ秒ずれる',
+  function (this: ContestWorld) {
+    this.state = {
+      ...begin(2, context),
+      milestoneIndex: 1,
+      phase: {
+        kind: 'familyEvent',
+        contest: startContest('運動会', ['あき', 'はる']),
+      },
+    };
+    for (const [id, score] of [
+      ['あき', -100],
+      ['はる', -100],
+      ['あき', -80],
+      ['はる', -30],
+    ] as const)
+      this.state = submitScore(this.state, id, score, context);
+  },
+);
+Then(
+  '1位の「はる」と2位の「あき」に初回と再挑戦の記録が残る',
+  function (this: ContestWorld) {
+    const result = this.state.records.find((r) => r.type === 'contested');
+    assert.deepEqual(result?.ranking, [
+      { id: 'はる', score: -100, replayScore: -30 },
+      { id: 'あき', score: -100, replayScore: -80 },
+    ]);
   },
 );

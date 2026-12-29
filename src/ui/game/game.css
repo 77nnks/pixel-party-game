@@ -637,6 +637,10 @@ html:not(.calm) .popping .row {
   overflow-y: auto;
   background: rgb(41 30 54 / 92%);
 }
+.ranking .replay-score {
+  display: block;
+}
+
 .ranking li {
   display: flex;
   align-items: center;

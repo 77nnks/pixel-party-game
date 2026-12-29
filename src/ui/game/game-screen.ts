@@ -2354,7 +2354,7 @@ export function mountGame(root: HTMLElement): void {
       el(
         'ol',
         { className: 'revealed ranking' },
-        ...ranking.map(({ id, score }, place) => {
+        ...ranking.map(({ id, score, replayScore }, place) => {
           const { siblings, freeTime } = eventReward(
             place,
             ranking.length,
@@ -2369,7 +2369,17 @@ export function mountGame(root: HTMLElement): void {
             {},
             el('b', {}, `${place + 1}位`),
             nameTag(avatarOf(id)),
-            el('span', {}, scoreText(topic, score)),
+            el(
+              'span',
+              {},
+              scoreText(topic, score),
+              replayScore !== undefined &&
+                el(
+                  'small',
+                  { className: 'replay-score' },
+                  '再挑戦 ' + scoreText(topic, replayScore),
+                ),
+            ),
             occasion === 'family' &&
               rewards.length > 0 &&
               el('small', { className: 'thanks' }, rewards.join('・')),
