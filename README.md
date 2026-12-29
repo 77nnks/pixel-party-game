@@ -10,7 +10,7 @@ Node.js 24以上が必要です。
 npm ci
 npm run dev           # 画面を開く
 npm run dev:room      # 友達と遊ぶ部屋も動かす（先に npm run build）
-npm run check         # CIと同じ検査をまとめて実行する
+npm run check         # 画面テスト以外のCI検査を実行する
 npm run test:screens  # 画面を実際に開いて確かめる
 ```
 

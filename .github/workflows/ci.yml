@@ -16,7 +16,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,6 +36,10 @@ jobs:
         run: npm run test:bdd
       - name: ビルド
         run: npm run build
+      - name: 画面の受け入れテスト（Chrome）
+        env:
+          SCREENS: '1'
+        run: npm run test:bdd
       - name: 公開用ビルドの保存
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7

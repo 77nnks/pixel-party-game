@@ -23,6 +23,7 @@ export interface ScreenWorld extends World {
   size: { width: number; height: number };
   isMuted: boolean;
   isCalm: boolean;
+  pauseClock?: boolean;
   labels: string[];
   /** 開く前から、端末に残っているもの。 */
   stored: Readonly<Record<string, string>>;
@@ -115,7 +116,14 @@ export const openFresh = async (
   world.pages = [...(world.pages ?? []), page];
   world.page = page;
   page.setDefaultTimeout(8000);
-  await page.clock.install();
+  if (world.pauseClock) {
+    // 実行環境の速さにかかわらず、runFor で進めた分だけ文字を出す。
+    const start = Date.UTC(2026, 0, 1);
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 60_000);
+  } else {
+    await page.clock.install();
+  }
   await page.addInitScript(
     (entries) => {
       for (const [key, value] of entries) localStorage.setItem(key, value);
@@ -354,10 +362,13 @@ Given(
   '2 つの端末で、同じ会話が 1 文字ずつ出ている',
   SLOW,
   async function (this: ScreenWorld) {
-    await Promise.all([openTalk(this), openTalk(this)]);
+    this.pauseClock = true;
+    await openTalk(this);
+    await openTalk(this);
+    assert.equal(this.pages.length, 2);
     for (const page of this.pages) {
       const { whole, typed } = await typedOn(page);
-      assert.ok(typed.length < whole.length);
+      assert.ok(typed.length > 0 && typed.length < whole.length);
     }
   },
 );
@@ -372,7 +383,7 @@ Then(
   'もう片方の端末では、会話が途中まで出ている',
   async function (this: ScreenWorld) {
     const { whole, typed } = await typedOn(this.pages[1] ?? this.page);
-    assert.ok(typed.length < whole.length);
+    assert.ok(typed.length > 0 && typed.length < whole.length);
   },
 );
 

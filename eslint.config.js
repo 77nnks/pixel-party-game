@@ -19,7 +19,7 @@ export default tseslint.config(
               message: 'ドメイン層から外部パッケージは使えません。',
             },
             {
-              regex: '/(ui|application|infrastructure)/',
+              regex: '/(ui|application|infrastructure|worker)(/|$)',
               message: 'ドメイン層から外側の層は使えません。',
             },
           ],
