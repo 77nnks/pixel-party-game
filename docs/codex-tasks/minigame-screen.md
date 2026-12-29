@@ -1,7 +1,7 @@
 # 依頼: ミニゲームの画面
 
 - 担当: Codex（遊び）
-- ブランチ: `codex/minigame-screen`（`feature/solo-life` から作る）
+- ブランチ: `codex/minigame-screen`（`main` から作る）
 - 変えてよい場所: `src/ui/minigame/` と `minigame.html` だけ。ほかを変えたいときは、変えずに報告する。
 
 ## 作るもの

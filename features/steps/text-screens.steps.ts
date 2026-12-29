@@ -26,6 +26,7 @@ Given(
   '18 歳の進学の場面で、問いかけの文字が出始めている',
   SLOW,
   function (this: ScreenWorld) {
+    this.pauseClock = true;
     return askSavings(this);
   },
 );
@@ -73,6 +74,7 @@ Given(
   '自分の結果の文字が出始めている',
   SLOW,
   async function (this: ScreenWorld) {
+    this.pauseClock = true;
     const isMine = ({
       records,
     }: Parameters<Parameters<typeof savedAt>[0]>[0]) =>

@@ -1,7 +1,7 @@
 # 依頼: 人生の評価のルール
 
 - 担当: Codex（評価）
-- ブランチ: `codex/life-review`（`feature/solo-life` から作る）
+- ブランチ: `codex/life-review`（`main` から作る）
 - 変えてよい場所: `src/domain/life-review/`、`features/life-review.feature`、`features/steps/life-review.steps.ts` だけ。ほかを変えたいときは、変えずに報告する。
 
 ## 作るもの

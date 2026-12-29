@@ -1,7 +1,7 @@
 # 依頼: 2つ目の題材と、「見つける」の遊び方
 
 - 担当: Codex（遊び）
-- ブランチ: `codex/second-topics`（`feature/solo-life` の最新から作る）
+- ブランチ: `codex/second-topics`（`main` の最新から作る）
 - 変えてよい場所: `src/domain/minigame/`、`src/ui/minigame/`、`minigame.html`、`features/minigames.feature` の AC-009-10、`features/steps/minigame.steps.ts` のその部分だけ。
 
 ## 作るもの
