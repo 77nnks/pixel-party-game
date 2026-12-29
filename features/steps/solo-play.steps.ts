@@ -158,3 +158,50 @@ Then('{int} 歳の節目から続きを遊べる', function (this: SoloWorld, ag
   assert.equal(this.game.view().age, age);
   playUntil(this.game, () => this.game.view().task.kind === 'finished');
 });
+
+When(
+  'コンピューターが「{word}」を決めるところから{word}で再開する',
+  function (this: SoloWorld, choice: string, speed: string) {
+    start(this, 'あき');
+    const saved = this.game.save();
+    this.game.stop();
+    const sibling = saved.computers[0]?.id ?? assert.fail();
+    const sceneId = lifeCatalog.scenes[0]?.id ?? assert.fail();
+    const phase =
+      choice === '行き先'
+        ? {
+            kind: 'choosingSpot',
+            sibling,
+            spots: [{ sceneId, follows: false, meets: [] }],
+          }
+        : {
+            kind: 'cheeringLove',
+            choices: { [sibling]: 'confess', me: 'confess' },
+            cheers: {},
+          };
+    this.game =
+      resumeSoloGame({ ...saved, state: { ...saved.state, phase } }, () =>
+        speed === '最短' ? 0 : 0.999999,
+      ) ?? assert.fail();
+  },
+);
+Then(
+  '{int} ミリ秒から {int} ミリ秒の間に最初のコンピューターが決める',
+  function (this: SoloWorld, from: number, to: number) {
+    const initial = this.game.save().state.phase;
+    mock.timers.tick(from - 1);
+    assert.equal(this.game.save().state.phase, initial);
+    mock.timers.tick(to - from + 1);
+    const phase = this.game.save().state.phase;
+    if (initial.kind === 'choosingSpot') assert.equal(phase.kind, 'choosing');
+    else {
+      assert.equal(phase.kind, 'cheeringLove');
+      assert.ok(
+        Object.hasOwn(
+          phase.cheers,
+          this.game.computers[0]?.id ?? assert.fail(),
+        ),
+      );
+    }
+  },
+);
