@@ -274,3 +274,66 @@ describe('もう一度', () => {
     expect(closedTo(room)).toBeNull();
   });
 });
+
+describe('退室と開始の順序', () => {
+  it.each([PATIENCE - 1, PATIENCE, PATIENCE + 1])(
+    '切断から%iミリ秒で開始する',
+    (now) => {
+      const initial = lobby(3);
+      const ready = initial.members.reduce(
+        (room, { id }) => setReady(room, id, true),
+        initial,
+      );
+      const away = disconnect(ready, 'p3', at(0));
+      for (const room of [away, tick(away, at(now))]) {
+        const result = start(room, 'p1', at(now));
+        expect(stateOf(result).siblings.map(({ id }) => id)).toEqual(
+          now < PATIENCE ? ['p1', 'p2', 'p3'] : ['p1', 'p2'],
+        );
+      }
+    },
+  );
+});
+
+describe('表示の遅れ', () => {
+  it.each([5 * MINUTE - 1, 5 * MINUTE, 5 * MINUTE + 1, 6 * MINUTE])(
+    '%iミリ秒で届いても猶予を超えない',
+    (now) => {
+      const room = playing(2);
+      const shown = arrive(room, 'p1', taskMark(room, 'p1'), at(now));
+      expect(timeLeft(shown, 'p1', now)).toBe(
+        Math.min(2 * MINUTE, 7 * MINUTE - now),
+      );
+    },
+  );
+  it('期限ちょうどに届いた表示で次の選択の時計を始めない', () => {
+    const room = playing(2);
+    const next = arrive(room, 'p1', taskMark(room, 'p1'), at(7 * MINUTE));
+    expect(stateOf(next).phase.kind).toBe('choosingFocus');
+    expect(timeLeft(next, 'p1', 7 * MINUTE)).toBeNull();
+  });
+  it('猶予後の切断でも期限を延ばさない', () => {
+    const away = disconnect(playing(2), 'p1', at(6 * MINUTE));
+    expect(timeLeft(away, 'p1', 6 * MINUTE)).toBe(MINUTE);
+  });
+});
+
+it('保存した部屋で再戦しても前の対戦の印で表示や選択はできない', () => {
+  const first = playing(2);
+  const old = taskMark(first, 'p1');
+  const finished = finish(first, ['p1', 'p2']);
+  const again = playAgain(playAgain(finished, 'p1', at(0)), 'p2', at(0));
+  const current = taskMark(again, 'p1');
+  const restored = structuredClone(again);
+  const back = comeBack(disconnect(restored, 'p1', at(1)), 'p1', at(2));
+  expect(taskMark(back, 'p1')).toBe(current);
+  expect(timeLeft(arrive(back, 'p1', old, at(3)), 'p1', 3)).toBeNull();
+  const goalId = stateOf(back).siblings[0]?.goalCandidates[0] ?? '';
+  const action = { kind: 'chooseGoal', goalId } as const;
+  expect(
+    stateOf(choose(back, 'p1', action, old, at(4))).siblings[0]?.goalId,
+  ).toBeNull();
+  expect(
+    stateOf(choose(back, 'p1', action, current, at(4))).siblings[0]?.goalId,
+  ).toBe(goalId);
+});

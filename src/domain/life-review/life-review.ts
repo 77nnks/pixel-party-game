@@ -1,7 +1,8 @@
 import { CHILDHOODS, ENDINGS, FEATS } from './nicknames.ts';
 import type { LifeRecord } from '../match/match-state.ts';
 import type { SiblingId } from '../shared/types.ts';
-import { countAxes, type Axes } from './axes.ts';
+import type { Axes } from '../life-catalog/choice-marks.ts';
+import { countAxes } from './axes.ts';
 
 export interface LifeReview {
   readonly sibling: SiblingId;

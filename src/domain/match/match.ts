@@ -174,6 +174,9 @@ export function startMatch(
   if (count < 2 || count > 4) {
     throw new RuleViolation('きょうだいは2人から4人です');
   }
+  if (new Set(setup.siblings.map(({ id }) => id)).size !== count) {
+    throw new RuleViolation('きょうだいの識別子が重複しています');
+  }
   const { previous } = setup;
   const others = catalog.families.filter(({ id }) => id !== previous?.familyId);
   const family = pick(others.length > 0 ? others : catalog.families, random);
@@ -911,6 +914,9 @@ export function submitScore(
         ranking: ranking.map((each) => ({
           id: each,
           score: contest.scores[each] ?? 0,
+          ...(Object.hasOwn(contest.replays, each)
+            ? { replayScore: contest.replays[each] }
+            : {}),
         })),
       },
     ],

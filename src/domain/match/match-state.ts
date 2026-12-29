@@ -127,6 +127,7 @@ export type LifeRecord = {
       readonly ranking: readonly {
         readonly id: SiblingId;
         readonly score: number;
+        readonly replayScore?: number;
       }[];
     }
 );

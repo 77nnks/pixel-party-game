@@ -74,10 +74,15 @@ export const openRoom = (code: string, now: number): SavedRoom => ({
   tokens: {},
 });
 
-const viewOf = (room: Room, me: SiblingId, now: number): RoomView => {
+const viewOf = (
+  room: Room,
+  me: SiblingId,
+  now: number,
+  catalog: LifeCatalog,
+): RoomView => {
   const { play } = room;
   const isBorn = play?.state.siblings.some(({ id }) => id === me);
-  const results = play && resultsOf(play.state);
+  const results = play && resultsOf(play.state, catalog);
   return {
     code: room.code,
     me,
@@ -152,7 +157,7 @@ export function hostRoom(
     if (!room) return [];
     return presentIn(room).map((id) => ({
       to: id,
-      message: { type: 'room', room: viewOf(room, id, now) },
+      message: { type: 'room', room: viewOf(room, id, now, catalog) },
     }));
   };
 
@@ -224,6 +229,8 @@ export function hostRoom(
         return tell({ type: 'reacted', from, reaction: message.reaction });
       }
       try {
+        // 操作を断る場合にも、待合中の退室と役目の引き継ぎは保存する。
+        if (!saved.room.play) update(tick(saved.room, at(now)));
         update(change(saved.room, from, message, now));
       } catch (error) {
         if (!(error instanceof RuleViolation)) throw error;

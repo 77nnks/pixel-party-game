@@ -8,6 +8,8 @@ interface RoomWorld extends ScreenWorld {
   guests: Page[];
   goal: string;
   address: string;
+  pillar: string;
+  disconnectedAt: number;
 }
 const names = ['あき', 'はる', 'なつ', 'ふゆ'];
 const press = (page: Page, name: string) =>
@@ -138,5 +140,70 @@ Then(
     await hostBadge(this.host).getByText('あなた', { exact: true }).waitFor();
     for (const guest of this.guests)
       await hostBadge(guest).getByText('友達', { exact: true }).waitFor();
+  },
+);
+
+When(
+  'あきが目標を選ぶ前に切断し、はるだけが目標を決める',
+  SLOW,
+  async function (this: RoomWorld) {
+    await this.host.locator('.choices .choice').first().waitFor();
+    this.disconnectedAt = performance.now();
+    await this.host.close();
+    const [haru] = this.guests;
+    assert.ok(haru);
+    await hostBadge(haru).getByText('通信が切れた', { exact: true }).waitFor();
+    await choose(haru);
+  },
+);
+When(
+  '1分待ってはるがおまかせで進める',
+  { timeout: 100000 },
+  async function (this: RoomWorld) {
+    const [haru] = this.guests;
+    assert.ok(haru);
+    const vote = haru.getByRole('button', { name: 'おまかせで進める' });
+    assert.equal(await vote.count(), 0);
+    await vote.waitFor({ timeout: 90_000 });
+    assert.ok(
+      performance.now() - this.disconnectedAt >= 60_000,
+      '切断から1分経つ前に投票できた',
+    );
+    await vote.click();
+    await hostBadge(haru).getByText('通信切れ・おまかせ').waitFor();
+  },
+);
+Then(
+  'あきには目標があり、5歳の方針を自分で決められる',
+  SLOW,
+  async function (this: RoomWorld) {
+    const page = this.host;
+    await page.locator('.my-goal').waitFor();
+    assert.match(await page.locator('.my-goal').innerText(), /^目標: .+/);
+    const choice = page.locator('.focuses .choice').first();
+    await choice.waitFor({ timeout: 15000 });
+    this.pillar = await choice.locator('b').innerText();
+    await choice.click();
+    await choice.click();
+    await choice.waitFor({ state: 'hidden' });
+  },
+);
+Then(
+  'はるが決めるまではあきの方針は見えず、決めると両方の端末に見える',
+  SLOW,
+  async function (this: RoomWorld) {
+    const [haru] = this.guests;
+    assert.ok(haru);
+    const choice = haru.locator('.focuses .choice').last();
+    await choice.waitFor();
+    await hostBadge(haru).getByText('✓ 決めた', { exact: true }).waitFor();
+    assert.equal(await hostBadge(haru).locator('.focus').count(), 0);
+    await choice.click();
+    await choice.click();
+    for (const page of [this.host, haru]) {
+      await hostBadge(page)
+        .getByText('★' + this.pillar, { exact: true })
+        .waitFor();
+    }
   },
 );

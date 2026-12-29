@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { lifeCatalog } from '../life-catalog/catalog.ts';
-import { choiceAxes, countAxes } from './axes.ts';
+import { choiceAxes } from '../life-catalog/choice-axes.ts';
+import { countAxes } from './axes.ts';
 
 it('人生カタログの全場面の全選択肢に軸の印がある', () => {
   for (const scene of lifeCatalog.scenes) {

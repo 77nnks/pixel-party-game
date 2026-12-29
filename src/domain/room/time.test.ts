@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../match/view.ts';
-import { graceOf, limitOf } from './time.ts';
+import { deadlineFor, graceOf, limitOf } from './time.ts';
 
 const task = (kind: string) => ({ kind }) as Task;
 
@@ -27,3 +27,13 @@ describe('選ぶ時間', () => {
     expect(graceOf(task('cheerLove'))).toBeLessThan(graceOf(task('love')));
   });
 });
+
+it.each([29999, 30000, 30001])(
+  '恋の応援で%iミリ秒後に表示されても40秒以内に決まる',
+  (delay) => {
+    const given = 1234;
+    expect(deadlineFor(task('cheerLove'), given, given + delay)).toBe(
+      given + Math.min(delay, 30000) + 10000,
+    );
+  },
+);

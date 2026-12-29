@@ -112,6 +112,8 @@ const start = async function (this: ScreenWorld) {
 };
 When('画面を押す', start);
 const watch = async function (this: ScreenWorld) {
+  // 静止画を比べる間に、実時間で次の場面に進まないようにする。
+  if (this.isCalm) this.pauseClock = true;
   await openFresh(this);
   await start.call(this);
 };
@@ -170,8 +172,12 @@ Then(
     await this.page.clock.runFor(CUT_TIME);
     assert.equal(await caption.textContent(), CUTS[1]?.line);
     const before = await frame();
+    const startTime = await this.page.evaluate(() => performance.now());
     await this.page.clock.runFor(1000);
-    assert.equal(await frame(), before);
+    const endTime = await this.page.evaluate(() => performance.now());
+    assert.equal(endTime - startTime, 1000);
+    assert.equal(await caption.textContent(), CUTS[1]?.line);
+    assert.ok((await frame()) === before, '同じ場面の中で絵が変わった');
   },
 );
 

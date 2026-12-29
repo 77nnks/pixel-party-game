@@ -8,6 +8,7 @@ import {
   chooseGoal,
   reconsider,
   settleShowdown,
+  startMatch,
 } from '../../src/domain/match/match.ts';
 import type {
   Answer,
@@ -34,6 +35,7 @@ import {
 } from '../../tests/match-fixture.ts';
 
 interface MatchWorld extends World {
+  startDuplicate: () => MatchState;
   context: MatchContext;
   state: MatchState;
   /** 比べるための、少し前の状態。 */
@@ -1076,6 +1078,49 @@ Then(
     );
     assert.doesNotThrow(() =>
       answerRequest(this.state, name, from, 'refuse', this.context),
+    );
+  },
+);
+
+When(
+  '同じ識別子のきょうだい2人で対戦を始めようとする',
+  function (this: MatchWorld) {
+    this.startDuplicate = () =>
+      startMatch(
+        {
+          lifeLength: 'short',
+          siblings: [
+            { id: 'p1', name: 'あき' },
+            { id: 'p1', name: 'はる' },
+          ],
+        },
+        contextOf(),
+      );
+  },
+);
+Then('識別子の重複で開始を断られる', function (this: MatchWorld) {
+  assert.throws(this.startDuplicate, /識別子/);
+});
+
+Given(
+  '{string} には {string} への30歳の恩も残っている',
+  function (this: MatchWorld, receiver: string, giver: string) {
+    this.state = {
+      ...this.state,
+      gratitudes: [
+        ...this.state.gratitudes,
+        { receiver, giver, milestone: 30, status: 'open' },
+      ],
+    };
+  },
+);
+Then(
+  '{string} の {string} への恩は30歳の分だけが残る',
+  function (this: MatchWorld, receiver: string, giver: string) {
+    const owed = gratitudeOf(this.state, receiver, giver);
+    assert.deepEqual(
+      owed.filter((g) => g.status === 'open').map((g) => g.milestone),
+      [30],
     );
   },
 );

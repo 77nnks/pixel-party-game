@@ -1,3 +1,4 @@
+import { startContest } from '../minigame/contest.ts';
 import { describe, expect, it } from 'vitest';
 import {
   advanceTo,
@@ -25,6 +26,7 @@ import {
   reconsider,
   settleShowdown,
   startMatch,
+  submitScore,
 } from './match.ts';
 import { type MatchState, RuleViolation } from './match-state.ts';
 import { pickAftermath } from './scenes.ts';
@@ -354,4 +356,47 @@ describe('困ったとき', () => {
       'answeringHelp',
     );
   });
+});
+
+it('同名でも別の識別子で参加でき、同じ識別子は拒否する', () => {
+  const siblings = [
+    { id: 'p1', name: 'あき' },
+    { id: 'p2', name: 'あき' },
+  ];
+  expect(
+    startMatch({ lifeLength: 'short', siblings }, context).siblings,
+  ).toHaveLength(2);
+  expect(() =>
+    startMatch(
+      {
+        lifeLength: 'short',
+        siblings: siblings.map((s) => ({ ...s, id: 'p1' })),
+      },
+      context,
+    ),
+  ).toThrow(RuleViolation);
+});
+
+it('中位だけが同点なら、再挑戦した2人だけに両方の記録を残す', () => {
+  const ids = ['あき', 'はる', 'なつ', 'ふゆ'];
+  let state: MatchState = {
+    ...begin(4),
+    milestoneIndex: 1,
+    phase: { kind: 'familyEvent', contest: startContest('運動会', ids) },
+  };
+  for (const [id, score] of [
+    ['あき', -10],
+    ['はる', -100],
+    ['なつ', -100],
+    ['ふゆ', -200],
+    ['はる', -250],
+    ['なつ', 0],
+  ] as const)
+    state = submitScore(state, id, score, context);
+  expect(state.records.find((r) => r.type === 'contested')?.ranking).toEqual([
+    { id: 'あき', score: -10 },
+    { id: 'なつ', score: -100, replayScore: 0 },
+    { id: 'はる', score: -100, replayScore: -250 },
+    { id: 'ふゆ', score: -200 },
+  ]);
 });
