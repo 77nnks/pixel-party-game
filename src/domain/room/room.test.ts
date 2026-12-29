@@ -274,3 +274,46 @@ describe('もう一度', () => {
     expect(closedTo(room)).toBeNull();
   });
 });
+
+describe('退室と開始の順序', () => {
+  it.each([PATIENCE - 1, PATIENCE, PATIENCE + 1])(
+    '切断から%iミリ秒で開始する',
+    (now) => {
+      const initial = lobby(3);
+      const ready = initial.members.reduce(
+        (room, { id }) => setReady(room, id, true),
+        initial,
+      );
+      const away = disconnect(ready, 'p3', at(0));
+      for (const room of [away, tick(away, at(now))]) {
+        const result = start(room, 'p1', at(now));
+        expect(stateOf(result).siblings.map(({ id }) => id)).toEqual(
+          now < PATIENCE ? ['p1', 'p2', 'p3'] : ['p1', 'p2'],
+        );
+      }
+    },
+  );
+});
+
+describe('表示の遅れ', () => {
+  it.each([5 * MINUTE - 1, 5 * MINUTE, 5 * MINUTE + 1, 6 * MINUTE])(
+    '%iミリ秒で届いても猶予を超えない',
+    (now) => {
+      const room = playing(2);
+      const shown = arrive(room, 'p1', taskMark(room, 'p1'), at(now));
+      expect(timeLeft(shown, 'p1', now)).toBe(
+        Math.min(2 * MINUTE, 7 * MINUTE - now),
+      );
+    },
+  );
+  it('期限ちょうどに届いた表示で次の選択の時計を始めない', () => {
+    const room = playing(2);
+    const next = arrive(room, 'p1', taskMark(room, 'p1'), at(7 * MINUTE));
+    expect(stateOf(next).phase.kind).toBe('choosingFocus');
+    expect(timeLeft(next, 'p1', 7 * MINUTE)).toBeNull();
+  });
+  it('猶予後の切断でも期限を延ばさない', () => {
+    const away = disconnect(playing(2), 'p1', at(6 * MINUTE));
+    expect(timeLeft(away, 'p1', 6 * MINUTE)).toBe(MINUTE);
+  });
+});

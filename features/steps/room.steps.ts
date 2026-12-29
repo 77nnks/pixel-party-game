@@ -1195,3 +1195,51 @@ Then('拍手が、ほかの全員に見える', function (this: RoomWorld) {
 Then('順位は変わらない', function (this: RoomWorld) {
   assert.equal(JSON.stringify(stateOf(this)), this.before);
 });
+
+Given(
+  '{string} の切断からちょうど1分で、まだ退室処理が届いていない',
+  function (this: RoomWorld, name: string) {
+    drop(this, name);
+    this.now += MINUTE;
+  },
+);
+Then(
+  '部屋に残っているのは {string} だけである',
+  function (this: RoomWorld, name: string) {
+    assert.deepEqual(
+      roomOf(this, name).members.map(({ id }) => id),
+      [idOf(this, name)],
+    );
+  },
+);
+When(
+  '{string} が引き継いで開始を求める',
+  function (this: RoomWorld, name: string) {
+    send(this, name, { type: 'start' });
+  },
+);
+Then(
+  '{string} と {string} だけで目標を選び始める',
+  function (this: RoomWorld, one: string, two: string) {
+    assert.deepEqual(
+      stateOf(this).siblings.map(({ id }) => id),
+      [idOf(this, one), idOf(this, two)],
+    );
+    for (const name of [one, two])
+      assert.equal(viewOf(this, name).task.kind, 'chooseGoal');
+  },
+);
+When(
+  '対戦開始から6分後に {string} の目標の表示が初めて届く',
+  function (this: RoomWorld, name: string) {
+    pass(this, 6 * MINUTE);
+    send(this, name, { type: 'arrive', mark: playOf(this, name).mark });
+  },
+);
+Then(
+  'さらに1分で全員が今年がんばることを選び始める',
+  function (this: RoomWorld) {
+    pass(this, MINUTE);
+    assert.equal(stateOf(this).phase.kind, 'choosingFocus');
+  },
+);

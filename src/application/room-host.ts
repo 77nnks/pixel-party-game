@@ -224,6 +224,8 @@ export function hostRoom(
         return tell({ type: 'reacted', from, reaction: message.reaction });
       }
       try {
+        // 操作を断る場合にも、待合中の退室と役目の引き継ぎは保存する。
+        if (!saved.room.play) update(tick(saved.room, at(now)));
         update(change(saved.room, from, message, now));
       } catch (error) {
         if (!(error instanceof RuleViolation)) throw error;
