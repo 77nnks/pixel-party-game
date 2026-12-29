@@ -36,7 +36,7 @@ jobs:
         run: npm run test:bdd
       - name: ビルド
         run: npm run build
-      - name: 画面の受け入れテスト（Chrome）
+      - name: 画面と部屋の再接続テスト（Chrome・ローカルWorker）
         env:
           SCREENS: '1'
         run: npm run test:bdd
