@@ -1,4 +1,8 @@
-import type { LifePillar, LifePillars } from '../life-catalog/types.ts';
+import {
+  LIFE_PILLARS,
+  type LifePillar,
+  type LifePillars,
+} from '../life-catalog/types.ts';
 import type { Milestone, SiblingId } from '../shared/types.ts';
 import { changePillar } from './happiness.ts';
 import type {
@@ -17,6 +21,8 @@ const AMOUNT = {
   apartWhenOwed: 2,
   recoveredBySibling: 2,
   recoveredByOutsider: 1,
+  recoveredAlone: 2,
+  aloneCost: 1,
 } as const;
 
 /** 助けるために使う柱。多く残っているほうを使い、どちらもなければ助けられない。 */
@@ -26,6 +32,28 @@ export const payingPillar = (
   if (pillars.money === 0 && pillars.freeTime === 0) return null;
   return pillars.money >= pillars.freeTime ? 'money' : 'freeTime';
 };
+
+/** 自分で立て直すときに使う柱。困っていない柱のうち、いちばん余裕のあるもの。 */
+export const sparePillar = (
+  pillars: LifePillars,
+  troubled: LifePillar,
+): LifePillar | null => {
+  const [most] = LIFE_PILLARS.filter((pillar) => pillar !== troubled).sort(
+    (a, b) => pillars[b] - pillars[a],
+  );
+  return most && pillars[most] > 0 ? most : null;
+};
+
+/** 動いた柱と、その量。 */
+export const movedPillars = (
+  before: LifePillars,
+  after: LifePillars,
+): Partial<Record<LifePillar, number>> =>
+  Object.fromEntries(
+    LIFE_PILLARS.filter((pillar) => after[pillar] !== before[pillar]).map(
+      (pillar) => [pillar, after[pillar] - before[pillar]],
+    ),
+  );
 
 export const owes = (
   gratitudes: readonly Gratitude[],
@@ -76,6 +104,53 @@ const change = (
       : sibling,
   );
 
+const recovered = (
+  before: readonly Sibling[],
+  after: readonly Sibling[],
+  milestone: Milestone,
+  id: SiblingId,
+  by: SiblingId | 'outsider' | 'self',
+  { sceneId }: Trouble,
+): LifeRecord => {
+  const [from, to] = [before, after].map(
+    (siblings) => siblings.find((sibling) => sibling.id === id)?.pillars,
+  );
+  return {
+    milestone,
+    sibling: id,
+    type: 'recovered',
+    by,
+    sceneId,
+    changes: from && to ? movedPillars(from, to) : {},
+  };
+};
+
+/** ほかの柱を少し使って、自分で立て直す。 */
+export function recoverAlone(
+  outcome: HelpOutcome,
+  milestone: Milestone,
+  id: SiblingId,
+  trouble: Trouble,
+): HelpOutcome {
+  const own = outcome.siblings.find((sibling) => sibling.id === id);
+  const spare = own && sparePillar(own.pillars, trouble.pillar);
+  if (!spare) return recoverByOutsider(outcome, milestone, id, trouble);
+  const siblings = change(
+    change(outcome.siblings, id, spare, -AMOUNT.aloneCost),
+    id,
+    trouble.pillar,
+    AMOUNT.recoveredAlone,
+  );
+  return {
+    ...outcome,
+    siblings,
+    records: [
+      ...outcome.records,
+      recovered(outcome.siblings, siblings, milestone, id, 'self', trouble),
+    ],
+  };
+}
+
 /** きょうだい以外からの助けで立ち直る。 */
 export function recoverByOutsider(
   outcome: HelpOutcome,
@@ -83,22 +158,26 @@ export function recoverByOutsider(
   id: SiblingId,
   trouble: Trouble,
 ): HelpOutcome {
+  const siblings = change(
+    outcome.siblings,
+    id,
+    trouble.pillar,
+    AMOUNT.recoveredByOutsider,
+  );
   return {
     ...outcome,
-    siblings: change(
-      outcome.siblings,
-      id,
-      trouble.pillar,
-      AMOUNT.recoveredByOutsider,
-    ),
+    siblings,
     records: [
       ...outcome.records,
-      { milestone, sibling: id, type: 'recovered', by: 'outsider' },
+      recovered(outcome.siblings, siblings, milestone, id, 'outsider', trouble),
     ],
   };
 }
 
-/** 頼みへの答え1つを、2人の人生に反映する。恩は、答えたときに1つ終わる。 */
+/**
+ * 頼みへの答え1つを、2人の人生に反映する。恩は、答えたときに1つ終わる。
+ * 恩返しではなく助けたときは、新しい恩ができる。
+ */
 export function settleRequest(
   outcome: HelpOutcome,
   milestone: Milestone,
@@ -134,11 +213,16 @@ export function settleRequest(
     );
     return {
       siblings,
-      gratitudes,
+      gratitudes: owed
+        ? gratitudes
+        : [
+            ...gratitudes,
+            { giver: to, receiver: from, milestone, status: 'open' as const },
+          ],
       records: [
         ...outcome.records,
         { milestone, sibling: to, type: 'helped', to: from, owed },
-        { milestone, sibling: from, type: 'recovered', by: to },
+        recovered(outcome.siblings, siblings, milestone, from, to, trouble),
       ],
     };
   }

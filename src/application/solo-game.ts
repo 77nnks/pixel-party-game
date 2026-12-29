@@ -24,10 +24,10 @@ const COMPUTER_NAMES = ['はる', 'なつ', 'ふゆ', 'あき'];
 const COMPUTERS = 2;
 const THINK_FROM = 2000;
 const THINK_TO = 5000;
-/** 賭けるか、応援するかは、流れを止めないように短く決める（仮）。 */
+/** 恋を応援するかは、流れを止めないように短く決める（仮）。 */
 const QUICK_FROM = 800;
 const QUICK_TO = 1800;
-const SAVE_VERSION = 7;
+const SAVE_VERSION = 8;
 
 export interface Computer {
   readonly id: SiblingId;
@@ -87,7 +87,7 @@ function run(
       const { task } = viewFor(state, id);
       const busy = task.kind === 'wait' || task.kind === 'finished';
       if (busy || thinking.has(id)) continue;
-      const isQuick = ['gamble', 'cheer', 'cheerLove'].includes(task.kind);
+      const isQuick = task.kind === 'cheerLove';
       const [from, to] = isQuick
         ? [QUICK_FROM, QUICK_TO]
         : [THINK_FROM, THINK_TO];

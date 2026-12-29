@@ -23,7 +23,7 @@ export function turnGuideOf(
   beat: Beat,
   catalog: LifeCatalog,
 ): TurnGuide {
-  const { me, others, task, turn, gambler, contest } = view;
+  const { me, others, task, turn, inTrouble, contest } = view;
   const nameOf = (id: SiblingId) =>
     id === me.id
       ? 'あなた'
@@ -82,12 +82,7 @@ export function turnGuideOf(
       const record = view.records[beat.record];
       if (!record) return everyone('');
       if (record.type === 'contested') return everyone('みんなの順位');
-      const what =
-        record.type === 'gambled'
-          ? '賭け'
-          : record.type === 'loved'
-            ? '恋'
-            : 'その後';
+      const what = record.type === 'loved' ? '恋' : 'その後';
       return {
         ...turnOf(record.sibling),
         title: `${nameOf(record.sibling)}の${what}`,
@@ -146,37 +141,22 @@ export function turnGuideOf(
     case 'reconsider':
       return mine('あなたの答え', '勝負するか、ゆずるか選んでください');
     case 'askForHelp':
-      return mine('あなたの困りごと', '頼る人を選んでください');
+      return mine('あなたのピンチ', 'どう立ち直るか選んでください');
     case 'answerRequests':
       return mine('あなたへのお願い', '助けるか選んでください');
     case 'love':
       return mine('あなたの恋', 'どうするか選んでください');
-    case 'gamble':
-      return mine('あなたの結果', '受け入れるか、賭けるか選んでください');
-    case 'cheer':
-      return {
-        ...mine(
-          `${nameOf(task.gambler)}の賭け`,
-          'あなたは、応援するか選んでください',
-        ),
-        who: task.gambler,
-      };
     case 'cheerLove':
       return {
         ...everyone('きょうだいの恋', 'あなたは、応援するか選んでください'),
         isMyMove: true,
       };
     case 'wait':
-      if (gambler) {
+      if (inTrouble.length > 0) {
+        const [who = null] = inTrouble;
         return {
-          ...turnOf(
-            gambler,
-            gambler === me.id
-              ? 'きょうだいの応援を待っています'
-              : '結果を受け止めています',
-          ),
-          title: `${nameOf(gambler)}の結果`,
-          isTurn: false,
+          ...everyone(`${names(inTrouble)}のピンチ`, waitFor(waiting)),
+          who: inTrouble.length === 1 ? who : null,
         };
       }
       return turn

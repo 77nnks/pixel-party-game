@@ -750,7 +750,9 @@ const SITUATIONS: Readonly<Record<string, (world: RoomWorld) => void>> = {
     replaceState(world, {
       phase: {
         kind: 'answeringHelp',
-        troubles: { [from]: { text: '店が苦しい', pillar: 'work' } },
+        troubles: {
+          [from]: { sceneId: 'savings-18', text: '店が苦しい', pillar: 'work' },
+        },
         requests: [{ from, to: idOf(world, 'なつ') }],
       },
     });
@@ -830,7 +832,6 @@ Given(
 
 // ---- 018 番と会話 ----
 
-const NATSU = 'なつ';
 /** その人の番で、まだ選んでいない所まで進める。 */
 const waitForTurn = (world: RoomWorld, name: string, age: Milestone) => {
   begin(world, NAMES.slice(0, 3));
@@ -852,7 +853,7 @@ const talkSeenBy = (world: RoomWorld, name: string) => {
       beat.kind === 'now' ||
       (beat.kind === 'talk' && beat.sceneId === view.turn?.sceneId);
     if (isNow) return beat;
-    progress = finishBeat(progress, beat, view);
+    progress = finishBeat(progress, beat);
   }
 };
 const present = (world: RoomWorld) => Object.values(world.ids);
@@ -957,51 +958,6 @@ Then(
     assert.equal(playOf(this, name).left, 2 * MINUTE);
   },
 );
-
-// ---- 017 応援を待つ時間、おまかせ ----
-
-Given(
-  '{string} が賭けて、{string} は応援するかを決めていない',
-  function (this: RoomWorld, gambler: string, late: string) {
-    begin(this, NAMES.slice(0, 3));
-    playUntil(this, () => viewOf(this, gambler).task.kind === 'gamble');
-    perform(this, gambler, { kind: 'gamble', gambles: true });
-    playUntil(this, () => viewOf(this, 'はる').task.kind === 'wait', [late]);
-    const { mark } = playOf(this, late);
-    send(this, late, { type: 'arrive', mark });
-  },
-);
-When('10 秒たつ', function (this: RoomWorld) {
-  assert.equal(viewOf(this, NATSU).task.kind, 'cheer');
-  pass(this, 10 * SECOND);
-});
-Then(
-  '{string} は応援しないことになり、賭けの結果が出る',
-  function (this: RoomWorld, name: string) {
-    const gambled = stateOf(this).records.find(
-      ({ type }) => type === 'gambled',
-    );
-    assert.ok(gambled?.type === 'gambled');
-    assert.ok(!gambled.cheeredBy.includes(idOf(this, name)));
-  },
-);
-Given(
-  '{string} は通信が切れて、おまかせになっている',
-  function (this: RoomWorld, name: string) {
-    begin(this, NAMES.slice(0, 3));
-    drop(this, name);
-    pass(this, MINUTE);
-    const absentee = this.ids[name] ?? '';
-    send(this, 'あき', { type: 'vote', absentee, vote: 'entrust' });
-  },
-);
-When('{string} の結果が出る', function (this: RoomWorld, name: string) {
-  playUntil(this, () => hasChosen(this, name, 5));
-});
-Then('賭けずに、次へ進む', function (this: RoomWorld) {
-  playUntil(this, () => ageOf(this) > 5);
-  assert.ok(stateOf(this).records.every(({ type }) => type !== 'gambled'));
-});
 
 // ---- 016 ひとりの対戦との違い ----
 
@@ -1117,7 +1073,7 @@ const resultsSeenBy = (world: RoomWorld, name: string) => {
     if (beat.kind === 'result') {
       results.push(beat.records.flatMap((i) => view.records[i] ?? []));
     }
-    progress = finishBeat(progress, beat, view);
+    progress = finishBeat(progress, beat);
   }
 };
 const ownersOf = (
@@ -1135,11 +1091,7 @@ When('3 人が家族の場面を選び終える', function (this: RoomWorld) {
   openSavings(this);
   chooseSavings(this, {});
 });
-/** 賭けるかを決める間も、結果は順に見える。 */
-const acceptEveryone = (world: RoomWorld) =>
-  playUntil(world, () => stateOf(world).phase.kind !== 'gambling');
 Then('3 人の結果が、1 人ずつ大きく見える', function (this: RoomWorld) {
-  acceptEveryone(this);
   const owners = ownersOf(this, resultsSeenBy(this, 'あき'));
   assert.deepEqual([...owners].sort(), NAMES.slice(0, 3).sort());
 });
@@ -1153,7 +1105,6 @@ Then('どの人の画面でも順番は同じである', function (this: RoomWor
 Given('{string} の結果が見えている', function (this: RoomWorld, name: string) {
   openSavings(this);
   chooseSavings(this, {});
-  acceptEveryone(this);
   assert.ok(ownersOf(this, resultsSeenBy(this, name)).includes(name));
 });
 When(
@@ -1189,9 +1140,7 @@ Given(
     });
   },
 );
-When('18 歳のみんなの結果が始まる', function (this: RoomWorld) {
-  acceptEveryone(this);
-});
+When('18 歳のみんなの結果が始まる', function (this: RoomWorld) {});
 Then(
   '{string} の結果の次に {string} の結果が見える',
   function (this: RoomWorld, giver: string, receiver: string) {

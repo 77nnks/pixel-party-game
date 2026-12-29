@@ -22,7 +22,7 @@ import {
   thinker,
 } from '../../tests/computer-match.ts';
 import {
-  acceptAll,
+  finishEvent,
   advanceTo,
   ageOf,
   begin,
@@ -295,7 +295,7 @@ Given(
     this.state = holding(reach(15), id, cardOf(card));
     while (viewFor(this.state, id).turn?.sibling !== owner) {
       const turn = viewFor(this.state, id).turn?.sibling ?? '';
-      this.state = acceptAll(
+      this.state = finishEvent(
         skipReads(choose(this.state, turn, '就職', lucky), lucky),
         lucky,
       );
@@ -399,7 +399,7 @@ Given(
     this.state = reach(15);
     while (viewFor(this.state, hit).turn?.sibling !== owner) {
       const turn = viewFor(this.state, hit).turn?.sibling ?? '';
-      this.state = acceptAll(
+      this.state = finishEvent(
         skipReads(choose(this.state, turn, '就職', lucky), lucky),
         lucky,
       );

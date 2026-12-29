@@ -28,6 +28,7 @@ import {
 } from './match.ts';
 import { type MatchState, RuleViolation } from './match-state.ts';
 import { pickAftermath } from './scenes.ts';
+import { viewFor } from './view.ts';
 
 const context = contextOf();
 const owed = (state: MatchState) =>
@@ -311,12 +312,17 @@ describe('困ったとき', () => {
     expect(answers[0]).not.toHaveProperty('forced');
   });
 
-  it('全員が困ると、だれにも頼めず、外からの助けが届く', () => {
-    const state = chooseAll(at45(), {
+  it('全員が困ると、だれにも頼めず、受け入れると外からの助けが届く', () => {
+    let state = chooseAll(at45(), {
       あき: '困る',
       はる: '困る',
       なつ: '困る',
     });
+    for (const id of ['あき', 'はる', 'なつ']) {
+      expect(viewFor(state, id).task).toMatchObject({ candidates: [] });
+      state = askForHelp(state, id, null, context);
+    }
+    state = finishEvent(state, context);
     expect(ageOf(state)).toBe(65);
     expect(
       ['あき', 'はる', 'なつ'].map((id) => pillars(state, id).work),

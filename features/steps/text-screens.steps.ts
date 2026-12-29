@@ -83,7 +83,18 @@ Given(
           record.milestone === 15 &&
           Object.keys(record.changes?.pillars ?? {}).length > 0,
       );
-    const game = savedAt((state) => isMine(state) >= 0);
+    // 全力の円は出さず、すぐに文章から始める。
+    const game = savedAt(
+      (state) => isMine(state) >= 0,
+      (state) => ({
+        ...state,
+        records: state.records.map((record) => {
+          const shown = { ...record };
+          if (shown.type === 'chose') delete shown.wheel;
+          return shown;
+        }),
+      }),
+    );
     const mine = isMine(game.state);
     const record = game.state.records[mine];
     assert.ok(record?.type === 'chose');

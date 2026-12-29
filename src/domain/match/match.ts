@@ -44,22 +44,26 @@ import {
   isForOther,
   type Play,
 } from './cards.ts';
-import { ALL_OUT, type Effort, failChance, wheelOf } from './effort.ts';
-import { priceOf } from './price.ts';
 import {
+  ALL_OUT,
   centralPillar,
-  GAMBLES,
-  TURN,
-  TURN_FINALE,
-  turn,
-  oddsOf,
-} from './gamble.ts';
+  type Effort,
+  failChance,
+  wheelOf,
+} from './effort.ts';
+import { priceOf } from './price.ts';
 import { progressOf } from './goal-progress.ts';
 import { changePillar, scoreLife } from './happiness.ts';
-import { askableSiblings, recoverByOutsider, settleRequest } from './help.ts';
+import {
+  askableSiblings,
+  recoverByOutsider,
+  settleRequest,
+  movedPillars,
+  recoverAlone,
+  sparePillar,
+} from './help.ts';
 import {
   type Answer,
-  type GambleChance,
   type Gratitude,
   type LastMatch,
   type LifeRecord,
@@ -177,7 +181,6 @@ export function startMatch(
       skills,
       pillars: STARTING_PILLARS,
       memories: [],
-      gamblesLeft: GAMBLES,
       hand: [],
       bond: null,
       pastLoves: [],
@@ -880,17 +883,6 @@ export function settleShowdown(
   );
 }
 
-/** 動いた柱と、その量。 */
-const movedPillars = (
-  before: LifePillars,
-  after: LifePillars,
-): Partial<Record<LifePillar, number>> =>
-  Object.fromEntries(
-    LIFE_PILLARS.filter((pillar) => after[pillar] !== before[pillar]).map(
-      (pillar) => [pillar, after[pillar] - before[pillar]],
-    ),
-  );
-
 const grow = (skills: Skills, grown: readonly Skill[]): Skills =>
   grown.reduce((all, skill) => ({ ...all, [skill]: all[skill] + 1 }), skills);
 
@@ -1134,7 +1126,6 @@ function reflect(
     ],
   };
   const troubles: Record<SiblingId, Trouble> = {};
-  const chances: GambleChance[] = [];
   const centers: Record<SiblingId, Center> = {};
   for (const id of order) {
     const { scene, choice } = chosen(context, round, id);
@@ -1144,10 +1135,18 @@ function reflect(
     const effort = round.efforts[id] ?? 'steady';
     const own = round.plays[id];
     const outcome = settleOutcome(path, sibling, effort, own?.card, context);
-    const { aftermath, pillar, skill, failed } = outcome;
-    if (aftermath.trouble && !failed) troubles[id] = aftermath.trouble;
-    if (sibling.gamblesLeft > 0) {
-      chances.push({ sibling: id, sceneId: scene.id, pillar, skill });
+    const { aftermath, pillar, failed } = outcome;
+    const tone = failed ? 'bad' : aftermath.tone;
+    const text = failed ? pick(FAILURES, context.random) : aftermath.text;
+    if (tone === 'bad') {
+      troubles[id] = {
+        sceneId: scene.id,
+        pillar,
+        // 「どうする？」と続けて読めるように、終わりの句点を除く。
+        text:
+          (failed ? undefined : aftermath.trouble?.text) ??
+          text.replace(/。$/, ''),
+      };
     }
     const changes = withTrend(
       failed
@@ -1190,8 +1189,8 @@ function reflect(
           sceneId: scene.id,
           choiceId: choice.id,
           path: path.label,
-          tone: failed ? 'bad' : aftermath.tone,
-          text: failed ? pick(FAILURES, context.random) : aftermath.text,
+          tone,
+          text,
           support: missed ? 'missed' : choice.claim ? 'used' : 'none',
           effort,
           ...(failed && { failed }),
@@ -1232,7 +1231,7 @@ function reflect(
         : each,
     ),
   };
-  return offerGamble(next, chances, troubles, context);
+  return faceTroubles(next, troubles, context);
 }
 
 const changeSibling = (
@@ -1246,126 +1245,18 @@ const changeSibling = (
   ),
 });
 
-/** 結果が出た人から順に、賭けるかを聞く。全員が終わると、困りごとへ進む。 */
-function offerGamble(
-  state: MatchState,
-  [first, ...rest]: readonly GambleChance[],
-  troubles: Readonly<Record<SiblingId, Trouble>>,
-  context: MatchContext,
-): MatchState {
-  return first
-    ? {
-        ...state,
-        phase: {
-          kind: 'gambling',
-          chances: [first, ...rest],
-          cheers: null,
-          troubles,
-        },
-      }
-    : faceTroubles(state, troubles, context);
-}
-
-/** 自分の結果を、受け入れるか、賭けるかを決める。 */
-export function decideGamble(
-  state: MatchState,
-  id: SiblingId,
-  gambles: boolean,
-  context: MatchContext,
-): MatchState {
-  const phase = phaseOf(state, 'gambling');
-  const [chance, ...rest] = phase.chances;
-  if (chance.sibling !== id) {
-    throw new RuleViolation('今は、ほかの人の結果です');
-  }
-  if (phase.cheers) throw new RuleViolation('もう決めています');
-  return gambles
-    ? { ...state, phase: { ...phase, cheers: {} } }
-    : offerGamble(state, rest, phase.troubles, context);
-}
-
-/** 賭けた人を応援するかを決める。全員が決めると、好転か悪化かが出る。 */
-export function decideCheer(
-  state: MatchState,
-  id: SiblingId,
-  cheers: boolean,
-  context: MatchContext,
-): MatchState {
-  const phase = phaseOf(state, 'gambling');
-  const [{ sibling: gambler, sceneId, pillar, skill }, ...rest] = phase.chances;
-  if (!phase.cheers || id === gambler) {
-    throw new RuleViolation('応援する相手がいません');
-  }
-  siblingOf(state, id);
-  once(phase.cheers, id);
-  const answers = { ...phase.cheers, [id]: cheers };
-  const others = state.siblings
-    .map((other) => other.id)
-    .filter((other) => other !== gambler);
-  if (others.some((other) => !Object.hasOwn(answers, other))) {
-    return { ...state, phase: { ...phase, cheers: answers } };
-  }
-
-  const cheeredBy = others.filter((other) => answers[other]);
-  const turned = turn(skill, cheeredBy.length, context.random());
-  const settled = turned === 'better' && Object.hasOwn(phase.troubles, gambler);
-  const next = changeSibling(state, gambler, (sibling) => ({
-    ...sibling,
-    pillars: changePillar(
-      sibling.pillars,
-      pillar,
-      TURN[turned] +
-        (turned === 'better' && milestoneOf(state) === 65 ? TURN_FINALE : 0),
-    ),
-    gamblesLeft: sibling.gamblesLeft - 1,
-  }));
-  return offerGamble(
-    {
-      ...next,
-      records: [
-        ...next.records,
-        {
-          milestone: milestoneOf(state),
-          sibling: gambler,
-          type: 'gambled',
-          sceneId,
-          pillar,
-          turned,
-          odds: oddsOf(skill, cheeredBy.length),
-          cheeredBy,
-          ...(settled ? { settled } : {}),
-        },
-      ],
-    },
-    rest,
-    settled
-      ? Object.fromEntries(
-          Object.entries(phase.troubles).filter(([other]) => other !== gambler),
-        )
-      : phase.troubles,
-    context,
-  );
-}
-
+/** 困った人がいれば、だれに頼るかを聞く。いなければ、そのまま次へ進む。 */
 function faceTroubles(
   state: MatchState,
   troubles: Readonly<Record<SiblingId, Trouble>>,
   context: MatchContext,
 ): MatchState {
-  const troubled = Object.keys(troubles);
-  if (troubled.length === 0) return proceed(state, context);
-
-  // 頼める人がいなければ、だれにも頼らないときと同じになる。
-  const asked = Object.fromEntries(
-    troubled
-      .filter(
-        (id) =>
-          askableSiblings(id, state.siblings, troubled, state.gratitudes)
-            .length === 0,
-      )
-      .map((id) => [id, null]),
-  );
-  return deliverRequests(state, troubles, asked, context);
+  return Object.keys(troubles).length === 0
+    ? proceed(state, context)
+    : {
+        ...state,
+        phase: { kind: 'askingHelp', troubles, asked: {}, alone: [] },
+      };
 }
 
 /** だれに頼むか、だれにも頼らないか（null）を決める。 */
@@ -1375,7 +1266,7 @@ export function askForHelp(
   to: SiblingId | null,
   context: MatchContext,
 ): MatchState {
-  const { troubles, asked } = phaseOf(state, 'askingHelp');
+  const { troubles, asked, alone } = phaseOf(state, 'askingHelp');
   if (!Object.hasOwn(troubles, id)) throw new RuleViolation('困っていません');
   once(asked, id);
   const askable = askableSiblings(
@@ -1387,24 +1278,52 @@ export function askForHelp(
   if (to !== null && !askable.includes(to)) {
     throw new RuleViolation('この相手には頼めません');
   }
-  return deliverRequests(state, troubles, { ...asked, [id]: to }, context);
+  return deliverRequests(
+    state,
+    { troubles, asked: { ...asked, [id]: to }, alone },
+    context,
+  );
+}
+
+/** だれにも頼らず、ほかの柱を使って自分で立て直す。仕様026。 */
+export function standAlone(
+  state: MatchState,
+  id: SiblingId,
+  context: MatchContext,
+): MatchState {
+  const { troubles, asked, alone } = phaseOf(state, 'askingHelp');
+  const trouble = troubles[id];
+  if (!trouble) throw new RuleViolation('困っていません');
+  once(asked, id);
+  if (!sparePillar(siblingOf(state, id).pillars, trouble.pillar)) {
+    throw new RuleViolation('自分で立て直す余裕がありません');
+  }
+  return deliverRequests(
+    state,
+    { troubles, asked: { ...asked, [id]: null }, alone: [...alone, id] },
+    context,
+  );
 }
 
 function deliverRequests(
   state: MatchState,
-  troubles: Readonly<Record<SiblingId, Trouble>>,
-  asked: Readonly<Record<SiblingId, SiblingId | null>>,
+  { troubles, asked, alone }: Omit<PhaseOf<'askingHelp'>, 'kind'>,
   context: MatchContext,
 ): MatchState {
   if (Object.keys(troubles).some((id) => !Object.hasOwn(asked, id))) {
-    return { ...state, phase: { kind: 'askingHelp', troubles, asked } };
+    return { ...state, phase: { kind: 'askingHelp', troubles, asked, alone } };
   }
   let next = state;
   for (const [id, trouble] of Object.entries(troubles)) {
     if (asked[id] === null) {
       next = {
         ...next,
-        ...recoverByOutsider(next, milestoneOf(next), id, trouble),
+        ...(alone.includes(id) ? recoverAlone : recoverByOutsider)(
+          next,
+          milestoneOf(next),
+          id,
+          trouble,
+        ),
       };
     }
   }

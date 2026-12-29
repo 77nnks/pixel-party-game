@@ -231,10 +231,10 @@ describe('いなくなった人', () => {
     expect(stateOf(end).phase.kind).toBe('finished');
     expect(presenceOf(end, 'p2')).toBe('quit');
     expect(end.play?.entrusted).toHaveLength(8 * 3);
-    // おまかせの人は、一生に1回も賭けない。
+    // おまかせの人は、だれにも頼らない。
     expect(
       stateOf(end).records.filter(
-        ({ type, sibling }) => type === 'gambled' && sibling !== 'p1',
+        ({ type, sibling }) => type === 'helped' && sibling === 'p1',
       ),
     ).toEqual([]);
   });

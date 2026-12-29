@@ -12,11 +12,7 @@ import {
 import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
 import { laterSeason } from '../../src/domain/life-catalog/script.ts';
 import { scripts } from '../../src/domain/life-catalog/scripts.ts';
-import {
-  decideCheer,
-  decideGamble,
-  settleShowdown,
-} from '../../src/domain/match/match.ts';
+import { settleShowdown } from '../../src/domain/match/match.ts';
 import type { MatchState } from '../../src/domain/match/match-state.ts';
 import { findScene } from '../../src/domain/match/scenes.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
@@ -62,17 +58,6 @@ const step = (state: MatchState): MatchState => {
         ) ?? assert.fail('選べる道がない');
       return choose(state, id, pick.id, context);
     }
-    case 'gambling': {
-      if (phase.cheers) {
-        const cheerer =
-          state.siblings.find(
-            ({ id }) =>
-              id !== phase.chances[0].sibling && !(id in (phase.cheers ?? {})),
-          ) ?? assert.fail('応援する人がいない');
-        return decideCheer(state, cheerer.id, false, context);
-      }
-      return decideGamble(state, phase.chances[0].sibling, false, context);
-    }
     case 'showdown':
       return settleShowdown(state, phase.contenders, context);
     case 'romance':
@@ -107,7 +92,7 @@ const watch = (state: MatchState, viewer: SiblingId, from = nothingSeen) => {
     const beat = nextBeat(view, progress, lifeCatalog);
     if (beat.kind === 'now') return { beats, progress };
     beats.push(beat);
-    progress = finishBeat(progress, beat, view);
+    progress = finishBeat(progress, beat);
   }
 };
 const turnOf = (state: MatchState) => viewFor(state, 'あき').turn?.sibling;
@@ -124,7 +109,7 @@ When('次の節目へ進む', function (this: StageWorld) {
   for (;;) {
     const beat = nextBeat(view, this.progress, lifeCatalog);
     assert.notEqual(beat.kind, 'now');
-    this.progress = finishBeat(this.progress, beat, view);
+    this.progress = finishBeat(this.progress, beat);
     if (beat.kind === 'years') {
       this.years = yearsBetween(beat.from, beat.to);
       return;
@@ -207,14 +192,14 @@ Given(
   },
 );
 
-When(
-  '{string} が選び、結果を受け入れる',
-  function (this: StageWorld, name: string) {
-    this.state = step(this.state);
-    assert.equal(viewFor(this.state, name).task.kind, 'gamble');
-    this.state = decideGamble(this.state, name, false, context);
-  },
-);
+When('{string} が選び、結果が出る', function (this: StageWorld, name: string) {
+  this.state = step(this.state);
+  assert.ok(
+    this.state.records.some(
+      (record) => record.type === 'chose' && record.sibling === name,
+    ),
+  );
+});
 
 Then('{string} の番になる', function (this: StageWorld, name: string) {
   assert.equal(turnOf(this.state), name);
@@ -280,7 +265,7 @@ Then('会話は同じ所で止まっている', function (this: StageWorld) {
       return;
     }
     assert.notEqual(beat.kind, 'now');
-    progress = finishBeat(progress, beat, view);
+    progress = finishBeat(progress, beat);
   }
 });
 
@@ -303,7 +288,7 @@ Given(
       )
         break;
       assert.notEqual(beat.kind, 'now');
-      progress = finishBeat(progress, beat, view);
+      progress = finishBeat(progress, beat);
     }
     this.progress = progress;
   },
@@ -314,7 +299,7 @@ When(
   function (this: StageWorld, name: string) {
     const view = viewFor(this.state, name);
     const talk = nextBeat(view, this.progress, lifeCatalog);
-    this.progress = finishBeat(this.progress, talk, view);
+    this.progress = finishBeat(this.progress, talk);
     this.seen = { [name]: watch(this.state, name, this.progress).beats };
   },
 );
@@ -324,7 +309,7 @@ Then(
   function (this: StageWorld, name: string) {
     const beats = Object.values(this.seen)[0] ?? [];
     assert.deepEqual(
-      beats.map(({ kind }) => kind),
+      beats.slice(0, 2).map(({ kind }) => kind),
       ['answer', 'result'],
     );
     const [answer] = beats;
@@ -346,7 +331,11 @@ Given(
 );
 
 When('よい結果が出る', function (this: StageWorld) {
-  this.state = runUntil(this.state, (state) => state.phase.kind === 'gambling');
+  this.state = runUntil(this.state, (state) =>
+    state.records.some(
+      (record) => record.type === 'chose' && record.sceneId === SAVINGS,
+    ),
+  );
 });
 
 Then(

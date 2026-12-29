@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseUnread as choose,
-  acceptAll,
+  finishEvent,
   begin,
   catalogOf,
   chooseAll,
@@ -10,12 +10,14 @@ import {
   familyScene,
   fullScenes,
   choice,
+  troubleChoice,
+  withPillars,
   advanceTo,
 } from '../../tests/match-fixture.ts';
 import { decide } from '../domain/computer/computer.ts';
 import { PERSONALITIES } from '../domain/computer/personality.ts';
 import { act } from '../domain/match/action.ts';
-import { decideCheer, decideGamble } from '../domain/match/match.ts';
+import { standAlone } from '../domain/match/match.ts';
 import type { MatchState } from '../domain/match/match-state.ts';
 import { viewFor } from '../domain/match/view.ts';
 import { seededRandom } from '../domain/shared/seeded-random.ts';
@@ -29,7 +31,7 @@ import {
 } from './playback.ts';
 
 const catalog = catalogOf([
-  familyScene(5, [choice('はい'), choice('就職')]),
+  familyScene(5, [choice('はい'), choice('就職'), troubleChoice()]),
   familyScene(18),
   ...fullScenes,
 ]);
@@ -44,7 +46,7 @@ const watch = (state: MatchState, viewer: string, from = nothingSeen) => {
     const beat = nextBeat(view, progress, catalog);
     beats.push(beat);
     if (beat.kind === 'now') return { beats, progress };
-    progress = finishBeat(progress, beat, view);
+    progress = finishBeat(progress, beat);
   }
 };
 const kinds = (beats: readonly Beat[]) => beats.map(({ kind }) => kind);
@@ -63,35 +65,39 @@ describe('見せる順番', () => {
     ]);
   });
 
-  it('家族の場面では、全員の選択を公開してから、1人ずつ結果と賭けを見る', () => {
+  it('家族の場面では、全員の選択を公開してから、1人ずつの結果と、立ち直りを見る', () => {
     const start = chooseGoals(begin(3, context), context);
     const { progress } = watch(start, 'はる');
     let state = start;
-    for (const id of ['あき', 'はる', 'なつ']) {
-      state = choose(state, id, 'はい', context);
+    for (const [id, pick] of [
+      ['あき', '困る'],
+      ['はる', 'はい'],
+      ['なつ', 'はい'],
+    ] as const) {
+      state = choose(state, id, pick, context);
     }
     let seen = watch(state, 'はる', progress);
     expect(seen.beats).toEqual([
       { kind: 'reveal', records: [0, 1, 2] },
       { kind: 'result', records: [0] },
+      { kind: 'result', records: [1] },
+      { kind: 'result', records: [2] },
       { kind: 'now' },
     ]);
 
-    state = decideGamble(state, 'あき', true, context);
-    state = decideCheer(state, 'はる', true, context);
-    state = decideCheer(state, 'なつ', true, context);
+    state = standAlone(
+      withPillars(state, 'あき', { love: 1 }),
+      'あき',
+      context,
+    );
     seen = watch(state, 'はる', seen.progress);
-    expect(seen.beats).toEqual([
-      { kind: 'event', record: 3 },
-      { kind: 'result', records: [1] },
-      { kind: 'now' },
-    ]);
+    expect(seen.beats[0]).toEqual({ kind: 'event', record: 3 });
   });
 
   it('1人ずつの場面では、ほかの人の会話、答え、結果を見てから、次の番になる', () => {
     const at10 = advanceTo(begin(3, context), 10, context);
     const { progress } = watch(at10, 'はる');
-    const state = acceptAll(choose(at10, 'あき', 'はい', context), context);
+    const state = finishEvent(choose(at10, 'あき', 'はい', context), context);
     const { beats } = watch(state, 'はる', progress);
     expect(kinds(beats)).toEqual(['answer', 'result', 'talk', 'now']);
     expect(beats[2]).toMatchObject({ owner: 'はる' });

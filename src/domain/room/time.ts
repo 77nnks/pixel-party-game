@@ -19,12 +19,10 @@ export const limitOf = ({ kind }: Task): number | null => {
       return 2 * MINUTE;
     case 'read':
     case 'reconsider':
-    case 'gamble':
     case 'askForHelp':
     case 'answerRequests':
     case 'playMinigame':
       return MINUTE;
-    case 'cheer':
     case 'cheerLove':
       return 10 * SECOND;
     case 'wait':
@@ -35,4 +33,4 @@ export const limitOf = ({ kind }: Task): number | null => {
 
 /** 選択肢が出たという知らせが届かなくても、数え始めるまでの時間（仮）。 */
 export const graceOf = ({ kind }: Task): number =>
-  kind === 'cheer' || kind === 'cheerLove' ? 30 * SECOND : 5 * MINUTE;
+  kind === 'cheerLove' ? 30 * SECOND : 5 * MINUTE;

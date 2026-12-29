@@ -16,11 +16,7 @@ import {
   LIFE_PILLARS,
   type LifeLength,
 } from '../../src/domain/life-catalog/types.ts';
-import {
-  decideGamble,
-  reconsider,
-  submitScore,
-} from '../../src/domain/match/match.ts';
+import { reconsider, submitScore } from '../../src/domain/match/match.ts';
 import type { MatchState } from '../../src/domain/match/match-state.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
 import { round } from '../../src/ui/minigame/round.ts';
@@ -246,10 +242,6 @@ When(
     let state = chooseGoals(begin(3, context), context);
     while (state.phase.kind !== 'familyEvent') {
       const { phase } = state;
-      if (phase.kind === 'gambling') {
-        state = decideGamble(state, phase.chances[0].sibling, false, context);
-        continue;
-      }
       assert.ok(phase.kind === 'choosing');
       const id = Object.keys(phase.scenes).find(
         (key) => !(key in phase.choices),

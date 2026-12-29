@@ -28,18 +28,7 @@ const science = {
   sceneId: 'club-15',
   choiceId: 'science',
 } as const;
-const gamble = {
-  sibling: 'はる',
-  milestone: 15,
-  type: 'gambled',
-  odds: 0.5,
-  sceneId: 'club-15',
-  pillar: 'work',
-  turned: 'better',
-  cheeredBy: ['なつ'],
-} as const;
-
-it('本人の選択を古い順に返し、賭けも応援も評価を変えない', () => {
+it('本人の選択を古い順に返し、立ち直ったことは評価を変えない', () => {
   const records: LifeRecord[] = [drawing, science, trip];
   const reviews = reviewLives(records, ['はる', 'なつ']);
   expect(reviews[0]).toMatchObject({
@@ -53,8 +42,13 @@ it('本人の選択を古い順に返し、賭けも応援も評価を変えな�
       [
         drawing,
         science,
-        gamble,
-        { type: 'recovered', milestone: 15, sibling: 'はる', by: 'outsider' },
+        {
+          type: 'recovered',
+          milestone: 15,
+          sibling: 'はる',
+          by: 'outsider',
+          sceneId: 'club-15',
+        },
         trip,
       ],
       ['はる', 'なつ'],

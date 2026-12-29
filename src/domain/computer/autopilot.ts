@@ -49,10 +49,6 @@ export function entrust(
       return { kind: 'read', choiceId: null };
     case 'reconsider':
       return { kind: 'reconsider', answer: 'yield' };
-    case 'gamble':
-      return { kind: 'gamble', gambles: false };
-    case 'cheer':
-      return { kind: 'cheer', cheers: false };
     case 'love': {
       const quiet = QUIET_LOVE.find((choice) => task.options.includes(choice));
       return { kind: 'love', choice: quiet ?? 'own' };

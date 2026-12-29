@@ -134,10 +134,8 @@ const isAction = (value: unknown): value is Action => {
       return isTextOrNull(value.choiceId) && isPlay(value.play);
     case 'reconsider':
       return value.answer === 'compete' || value.answer === 'yield';
-    case 'gamble':
-      return typeof value.gambles === 'boolean';
-    case 'cheer':
-      return typeof value.cheers === 'boolean';
+    case 'standAlone':
+      return true;
     case 'love':
       return LOVE_CHOICES.some((choice) => choice === value.choice);
     case 'cheerLove':

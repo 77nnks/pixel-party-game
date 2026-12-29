@@ -12,7 +12,6 @@ import type { Bond, LoveChoice } from '../romance/bond.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
 import type { Card, Play } from './cards.ts';
 import type { Effort, Wheel } from './effort.ts';
-import type { Turned } from './gamble.ts';
 
 export interface MatchContext {
   readonly catalog: LifeCatalog;
@@ -27,8 +26,6 @@ export interface Sibling {
   readonly skills: Skills;
   readonly pillars: LifePillars;
   readonly memories: readonly string[];
-  /** 賭けられる残りの回数。 */
-  readonly gamblesLeft: number;
   /** 持っているとっておき。本人だけに見せる。 */
   readonly hand: readonly Card[];
   /** 今の縁。ひとりなら、出会う前だけnull。 */
@@ -46,8 +43,9 @@ export interface Gratitude {
   readonly status: 'open' | 'repaid' | 'refused';
 }
 
-/** きょうだいに助けを頼めるほど困ったこと。 */
+/** 悪い結果か、全力の失敗。きょうだいに助けを頼める。仕様026。 */
 export interface Trouble {
+  readonly sceneId: string;
   readonly text: string;
   readonly pillar: LifePillar;
 }
@@ -98,18 +96,11 @@ export type LifeRecord = {
     }
   | {
       readonly type: 'recovered';
-      readonly by: SiblingId | 'outsider';
-    }
-  | {
-      readonly type: 'gambled';
+      /** selfは、自分で立て直したこと。 */
+      readonly by: SiblingId | 'outsider' | 'self';
       readonly sceneId: string;
-      readonly pillar: LifePillar;
-      readonly turned: Turned;
-      /** 好転する割合。 */
-      readonly odds: number;
-      readonly cheeredBy: readonly SiblingId[];
-      /** 好転して、困りごとがなくなった。 */
-      readonly settled?: true;
+      /** 実際に動いた柱。本人だけに見せる。 */
+      readonly changes?: Partial<Readonly<Record<LifePillar, number>>>;
     }
   /** 恋の場面で起きたこと。 */
   | {
@@ -159,15 +150,6 @@ export interface HelpRequest {
 
 type BySibling<T> = Readonly<Record<SiblingId, T>>;
 
-/** 結果が出て、賭けるかどうかを決める人。 */
-export interface GambleChance {
-  readonly sibling: SiblingId;
-  readonly sceneId: string;
-  readonly pillar: LifePillar;
-  /** 選んだときの、役立つ得意の段階。 */
-  readonly skill: number;
-}
-
 export interface Turn {
   readonly sibling: SiblingId;
   readonly sceneId: string;
@@ -214,18 +196,12 @@ export type Phase =
   /** 家族の行事。全員で参加する。 */
   | { readonly kind: 'familyEvent'; readonly contest: Contest }
   | {
-      readonly kind: 'gambling';
-      /** 先頭の人が、今決めている。空にはならない。 */
-      readonly chances: readonly [GambleChance, ...GambleChance[]];
-      /** 先頭の人が賭けると、ほかの人の応援を待つ。まだならnull。 */
-      readonly cheers: BySibling<boolean> | null;
-      readonly troubles: BySibling<Trouble>;
-    }
-  | {
       readonly kind: 'askingHelp';
       readonly troubles: BySibling<Trouble>;
       /** nullは、だれにも頼らないこと。 */
       readonly asked: BySibling<SiblingId | null>;
+      /** だれにも頼らない人のうち、自分で立て直す人。 */
+      readonly alone: readonly SiblingId[];
     }
   | {
       readonly kind: 'answeringHelp';
