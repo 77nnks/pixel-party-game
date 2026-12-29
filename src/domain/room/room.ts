@@ -10,7 +10,7 @@ import {
 } from '../match/match-state.ts';
 import { type Task, viewFor } from '../match/view.ts';
 import type { SiblingId } from '../shared/types.ts';
-import { graceOf, KEEP, limitOf, PATIENCE } from './time.ts';
+import { deadlineFor, KEEP, limitOf, PATIENCE } from './time.ts';
 
 export const SEATS = 4;
 const NAMES = ['あき', 'はる', 'なつ', 'ふゆ'];
@@ -232,10 +232,11 @@ const startPlay = (room: Room, context: RoomContext): Room => {
 };
 
 export function start(room: Room, id: SiblingId, context: RoomContext): Room {
-  assertHost(room, id);
-  if (!canStart(room))
+  const current = room.play ? room : tick(room, context);
+  assertHost(current, id);
+  if (!canStart(current))
     throw new RuleViolation('まだ、全員の準備がそろっていません');
-  return startPlay(room, context);
+  return startPlay(current, context);
 }
 
 /** 今することを見分ける値。同じことをしている間は変わらない。 */
@@ -247,7 +248,7 @@ export const taskMark = ({ play }: Room, id: SiblingId): string =>
 
 const deadlineOf = (state: MatchState, id: SiblingId, clock: Clock) => {
   const { task } = viewFor(state, id);
-  return (clock.from ?? clock.given + graceOf(task)) + (limitOf(task) ?? 0);
+  return deadlineFor(task, clock.given, clock.from);
 };
 
 /** 残り時間。まだ数え始めていないか、することがないときはnull。 */
@@ -529,8 +530,15 @@ export const arrive = (
   room: Room,
   id: SiblingId,
   mark: string,
-  { now }: RoomContext,
-): Room => (taskMark(room, id) === mark ? startClock(room, id, now) : room);
+  context: RoomContext,
+): Room => {
+  if (taskMark(room, id) !== mark) return room;
+  const current = tick(room, context);
+  // 期限で次の選択に移ったら、前の表示通知は使わない。
+  return taskMark(current, id) === mark
+    ? startClock(current, id, context.now)
+    : current;
+};
 
 export function vote(
   room: Room,

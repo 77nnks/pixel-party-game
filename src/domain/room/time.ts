@@ -36,3 +36,13 @@ export const limitOf = ({ kind }: Task): number | null => {
 /** 選択肢が出たという知らせが届かなくても、数え始めるまでの時間（仮）。 */
 export const graceOf = ({ kind }: Task): number =>
   kind === 'cheerLove' ? 30 * SECOND : 5 * MINUTE;
+
+/** 表示や切断の知らせが遅れても、猶予が終われば選ぶ時間を数える。 */
+export const deadlineFor = (
+  task: Task,
+  given: number,
+  from: number | null,
+): number => {
+  const latest = given + graceOf(task);
+  return Math.min(from ?? latest, latest) + (limitOf(task) ?? 0);
+};
