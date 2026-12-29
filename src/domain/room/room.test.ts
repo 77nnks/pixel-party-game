@@ -317,3 +317,23 @@ describe('表示の遅れ', () => {
     expect(timeLeft(away, 'p1', 6 * MINUTE)).toBe(MINUTE);
   });
 });
+
+it('保存した部屋で再戦しても前の対戦の印で表示や選択はできない', () => {
+  const first = playing(2);
+  const old = taskMark(first, 'p1');
+  const finished = finish(first, ['p1', 'p2']);
+  const again = playAgain(playAgain(finished, 'p1', at(0)), 'p2', at(0));
+  const current = taskMark(again, 'p1');
+  const restored = structuredClone(again);
+  const back = comeBack(disconnect(restored, 'p1', at(1)), 'p1', at(2));
+  expect(taskMark(back, 'p1')).toBe(current);
+  expect(timeLeft(arrive(back, 'p1', old, at(3)), 'p1', 3)).toBeNull();
+  const goalId = stateOf(back).siblings[0]?.goalCandidates[0] ?? '';
+  const action = { kind: 'chooseGoal', goalId } as const;
+  expect(
+    stateOf(choose(back, 'p1', action, old, at(4))).siblings[0]?.goalId,
+  ).toBeNull();
+  expect(
+    stateOf(choose(back, 'p1', action, current, at(4))).siblings[0]?.goalId,
+  ).toBe(goalId);
+});
