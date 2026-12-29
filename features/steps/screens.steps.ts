@@ -359,6 +359,8 @@ Given('端末で「動きを減らす」を設定している', function (this: 
 When('次の年齢へ進む', SLOW, async function (this: ScreenWorld) {
   const game = savings();
   await open(this, game, seenAll(game.state, 15, []));
+  // 年が進む前に、途中の順位が出る。仕様029。
+  await this.page.getByRole('button', { name: '次へ' }).click();
   await this.page.locator('.year').waitFor();
 });
 Then(

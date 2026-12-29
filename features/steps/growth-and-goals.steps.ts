@@ -358,7 +358,7 @@ Then(
   },
 );
 Then(
-  '{string} の幸せ点、柱の段階、順位は見えない',
+  '{string} の柱の段階、目標、目標の点は見えない',
   function (this: GrowthWorld, name: string) {
     const other = this.view.others.find(({ id }) => id === name);
     assert.deepEqual(Object.keys(other ?? {}).sort(), [

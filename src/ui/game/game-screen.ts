@@ -104,6 +104,10 @@ import {
 import { focusText } from '../../application/focus-texts.ts';
 import { PLACE_NAMES, stopsOf, whereabouts } from '../../application/town.ts';
 import { CARD_TEXTS, deedsOf, swaysOf } from '../../application/stakes.ts';
+import {
+  announceStandings,
+  standingsNow,
+} from '../../application/standings.ts';
 import { type TurnGuide, turnGuideOf } from '../../application/turn-guide.ts';
 import { display } from '../display.ts';
 import { instructionOf } from '../minigame/round.ts';
@@ -185,6 +189,8 @@ const CALM_TIME = 4000;
 const REACTION_TIME = 2600;
 /** 番の始まりを、大きく見せる時間（仮）。CSSの動きと合わせる。 */
 const CUT_IN_TIME = 1400;
+/** 動いた点を、右の欄に見せる時間（仮）。 */
+const GAIN_TIME = 3000;
 const REACTION_WORDS: Readonly<Record<Reaction, string>> = {
   笑う: 'あははっ',
   驚く: 'えーっ！？',
@@ -326,6 +332,10 @@ export function mountGame(root: HTMLElement): void {
   /** 友達の進みぐあいが変わったときに、することがあればする。 */
   let followPace = (): void => undefined;
   const reactions = new Map<SiblingId, Reaction>();
+  /** 右の欄に、最後に出した点と、今見せている動いた点。仕様029。 */
+  let shownPoints: Readonly<Record<SiblingId, number>> = {};
+  let gains: Readonly<Record<SiblingId, number>> = {};
+  let gainTimer: ReturnType<typeof setTimeout> | undefined;
   let finaleRow: HTMLElement | null = null;
   let selected: string | null = null;
   /** 選ぶときに、一緒に出すとっておき。相手を選ぶ前は、toがない。 */
@@ -398,6 +408,9 @@ export function mountGame(root: HTMLElement): void {
     opened = null;
     lineAt = 0;
     reactions.clear();
+    clearTimeout(gainTimer);
+    shownPoints = {};
+    gains = {};
     finaleRow = null;
     openShell();
     next.onChange(() => {
@@ -809,6 +822,42 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
+  const signed = (points: number) => (points > 0 ? `+${points}` : `${points}`);
+
+  /** 見終わった分の点が動いていたら、少しの間、動いた分も出す。 */
+  const noticeGains = (view: MatchView) => {
+    const rows = standingsNow(view, progress);
+    const moved = rows.flatMap(({ id, points }) => {
+      const gain = points - (shownPoints[id] ?? points);
+      return gain === 0 ? [] : [[id, gain] as const];
+    });
+    shownPoints = Object.fromEntries(
+      rows.map(({ id, points }) => [id, points]),
+    );
+    if (moved.length === 0) return;
+    gains = Object.fromEntries(moved);
+    clearTimeout(gainTimer);
+    gainTimer = setTimeout(() => {
+      gains = {};
+      render();
+    }, GAIN_TIME);
+  };
+
+  /** 今の順位と幸せ点。目標の点は入っていない。 */
+  const scoreTag = (view: MatchView, id: SiblingId) => {
+    const row = standingsNow(view, progress).find((each) => each.id === id);
+    if (!row) return false;
+    const gain = gains[id] ?? 0;
+    return el(
+      'span',
+      { className: row.rank === 1 ? 'score first' : 'score' },
+      el('b', {}, row.rank ? `${row.rank}位` : '同点'),
+      el('span', {}, `${row.points}点`),
+      gain !== 0 &&
+        el('i', { className: gain > 0 ? 'up' : 'down' }, signed(gain)),
+    );
+  };
+
   const paintAside = (
     { aside }: Shell,
     view: MatchView,
@@ -831,6 +880,7 @@ export function mountGame(root: HTMLElement): void {
             el('span', { className: 'turn-tag' }, guide.isTurn ? '番' : '今'),
           face(avatarOf(id), ageNow()),
           el('span', {}, nameOf(view, id)),
+          scoreTag(view, id),
           el('small', {}, computerNote(id)),
           focusTag(view, id),
           cardBadge(cardsOf(view, id)),
@@ -2395,6 +2445,82 @@ export function mountGame(root: HTMLElement): void {
     });
   };
 
+  /** 節目の終わりに、順位と、追い抜いたことを見せる。仕様029。 */
+  const showStanding = (
+    parts: Shell,
+    view: MatchView,
+    beat: Extract<Beat, { kind: 'standing' }>,
+  ) => {
+    const news = announceStandings(view, beat.age, (id) => nameOf(view, id));
+    if (!news) return;
+    const { headline, rows } = news;
+    const leaders = rows.flatMap(({ id, rank }) => (rank === 1 ? [id] : []));
+    const setting = gathering(view, view.order);
+    parts.place.textContent = `${beat.age}歳の終わり 途中の順位`;
+    parts.stage.show(
+      {
+        ...setting,
+        actors: setting.actors.map((actor) => ({
+          ...actor,
+          ...(leaders.includes(actor.key) && {
+            pose: '喜ぶ' as const,
+            bubble: '♪',
+          }),
+        })),
+      },
+      headline,
+    );
+    parts.stage.hop(...leaders);
+    sound.play(leaders.length > 0 ? 'win' : 'item');
+    const most = Math.max(1, ...rows.map(({ points }) => points));
+    const controls = pager(view, beat, 1, () => finish(beat));
+    const nodes = [
+      el('p', { className: 'line' }, headline),
+      el(
+        'ol',
+        { className: 'revealed standings' },
+        ...rows.map(({ id, points, rank, gain, climbed }) => {
+          const bar = el('span', { className: 'bar' }, el('i'));
+          bar.style.setProperty('--share', `${(points / most) * 100}%`);
+          bar.style.setProperty('--own', ownColors[avatarOf(id).own]);
+          return el(
+            'li',
+            { className: rank === 1 ? 'first' : '' },
+            el('b', {}, rank ? `${rank}位` : '同点'),
+            nameTag(avatarOf(id)),
+            bar,
+            el('b', {}, `${points}点`),
+            el(
+              'small',
+              { className: gain < 0 ? 'down' : 'up' },
+              gain === 0 ? '±0' : signed(gain),
+            ),
+            el(
+              'small',
+              {},
+              climbed > 0 ? '▲ 上がった' : climbed < 0 ? '▼ 下がった' : '',
+            ),
+          );
+        }),
+      ),
+      el(
+        'div',
+        { className: 'row' },
+        el(
+          'small',
+          { className: 'secret' },
+          '秘密の目標の点は、まだ入っていません。最後に逆転があるかも。',
+        ),
+        controls.control,
+      ),
+    ];
+    controls.listen();
+    ask(parts, `standing:${beat.age}`, nodes, () => {
+      controls.start();
+      controls.focus();
+    });
+  };
+
   const playContest = (
     { main }: Shell,
     contest: ContestView,
@@ -2646,6 +2772,9 @@ export function mountGame(root: HTMLElement): void {
     switch (beat.kind) {
       case 'years':
         showYears(parts, view, beat);
+        break;
+      case 'standing':
+        showStanding(parts, view, beat);
         break;
       case 'talk':
         showTalk(parts, view, beat);
@@ -2925,6 +3054,7 @@ export function mountGame(root: HTMLElement): void {
     paintRoad(shell);
     const guide = turnGuideOf(view, beat, lifeCatalog);
     paintGuide(shell, view, guide);
+    noticeGains(view);
     paintAside(shell, view, beat, guide);
     paintNotice(shell, view);
     paintReactions(shell, view, beat);

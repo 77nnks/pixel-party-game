@@ -66,6 +66,8 @@ export function turnGuideOf(
             beat.owner === me.id ? 'あなたの出来事です' : '見守っています',
             beat.sceneId,
           );
+    case 'standing':
+      return everyone('途中の順位', `${beat.age}歳の終わり`);
     case 'reveal':
       return everyone('みんなの答え');
     case 'loves':

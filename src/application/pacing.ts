@@ -9,6 +9,8 @@ const TALK = 8 * SECOND;
 const RESULT = 5 * SECOND;
 /** 全員分を並べて見せるときは、読む量が多いので長くする（仮）。 */
 const LIST = 12 * SECOND;
+/** 節目の順位の発表が、押さなくても進むまで（仮）。仕様029。 */
+const STANDING = 8 * SECOND;
 /** 番の人が押さないとき、会話が進むまで（仮）。 */
 const OWNER = 60 * SECOND;
 
@@ -43,6 +45,8 @@ export function pacingOf(
     case 'reveal':
     case 'loves':
       return { lead: 'everyone', after: LIST };
+    case 'standing':
+      return { lead: 'everyone', after: STANDING };
     case 'event': {
       const isList = view.records[beat.record]?.type === 'contested';
       return { lead: 'everyone', after: isList ? LIST : RESULT };
@@ -70,6 +74,7 @@ export const beatKey = (age: number, beat: Beat): string => {
       return `${age}:${beat.kind}:${beat.records.join()}`;
     // 恋の進みぐあいは、本人には1人ずつ見せるので、まとめ方が人によって違う。
     case 'loves':
+    case 'standing':
     case 'years':
     case 'now':
       return `${age}:${beat.kind}`;
