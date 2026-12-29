@@ -85,7 +85,17 @@ const describePlay = (
 
 /** 1つの結果に、全力、とっておき、読みがどう効いたか。 */
 export const deedsOf = (
-  { sibling: owner, effort, failed, wheel, plays = [], read, changes }: Chose,
+  {
+    sibling: owner,
+    effort,
+    failed,
+    wheel,
+    plays = [],
+    read,
+    changes,
+    focused,
+    met = [],
+  }: Chose,
   me: SiblingId,
   nameOf: (id: SiblingId) => string,
 ): LifeChange[] => {
@@ -102,6 +112,17 @@ export const deedsOf = (
                     : '全力で、やりきった！',
                 direction: 'up' as const,
               },
+        ]
+      : []),
+    ...(focused
+      ? [{ text: '今年のがんばりが、実った！', direction: 'up' as const }]
+      : []),
+    ...(met.length > 0
+      ? [
+          {
+            text: `${names(met)}と、ばったり！ 仲が深まった`,
+            direction: 'up' as const,
+          },
         ]
       : []),
     ...(changes?.sprang

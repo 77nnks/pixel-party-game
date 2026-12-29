@@ -1,4 +1,4 @@
-import type { Keepsake } from '../../domain/life-catalog/types.ts';
+import type { Keepsake, LifePillar } from '../../domain/life-catalog/types.ts';
 
 /** 居間に置く、1人分の品。色はきょうだいの色。 */
 export interface Shelf {
@@ -91,11 +91,11 @@ const PICTURES: Readonly<Record<Keepsake['picture'], readonly string[]>> = {
 
 const stamp = (
   context: CanvasRenderingContext2D,
-  picture: Keepsake['picture'],
+  rows: readonly string[],
   left: number,
   top: number,
 ) =>
-  PICTURES[picture].forEach((row, y) =>
+  rows.forEach((row, y) =>
     [...row].forEach((code, x) => {
       const color = INK[code];
       if (!color) return;
@@ -118,19 +118,32 @@ export function drawShelves(
     context.fillStyle = color;
     context.fillRect(left, top + 1, SHELF_WIDTH - 1, 1);
     pictures.forEach((picture, at) =>
-      stamp(context, picture, left + at * gap, top - 7),
+      stamp(context, PICTURES[picture], left + at * gap, top - 7),
     );
   });
 }
 
-/** 1つの品だけを描いた、小さな絵。 */
-export function keepsakeIcon(picture: Keepsake['picture']): HTMLCanvasElement {
+const icon = (rows: readonly string[]): HTMLCanvasElement => {
   const canvas = document.createElement('canvas');
   canvas.width = ITEM;
   canvas.height = 7;
   canvas.className = 'pixels icon';
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('2d');
-  if (context) stamp(context, picture, 0, 0);
+  if (context) stamp(context, rows, 0, 0);
   return canvas;
-}
+};
+
+/** 1つの品だけを描いた、小さな絵。 */
+export const keepsakeIcon = (picture: Keepsake['picture']) =>
+  icon(PICTURES[picture]);
+
+const PILLAR_ROWS: Readonly<Record<LifePillar, readonly string[]>> = {
+  work: PICTURES.bag,
+  money: ['.oooo.', 'oyyyyo', 'oykkyo', 'oykkyo', 'oykkyo', 'oyyyyo', '.oooo.'],
+  love: ['......', 'oo..oo', 'orooro', 'orrrro', 'orrrro', '.orro.', '..oo..'],
+  siblings: PICTURES.photo,
+  freeTime: PICTURES.ball,
+};
+/** 暮らしの柱を表す、小さな絵。 */
+export const pillarIcon = (pillar: LifePillar) => icon(PILLAR_ROWS[pillar]);

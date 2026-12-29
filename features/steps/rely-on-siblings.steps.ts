@@ -24,6 +24,7 @@ import {
   find,
   fullScenes,
   plainScene,
+  setOut,
   skipReads,
   troubleChoice,
   withPillars,
@@ -59,7 +60,13 @@ const PLENTY: LifePillars = {
   freeTime: 3,
 };
 
-const reach = (age: Milestone) => advanceTo(begin(3, lucky), age, lucky);
+/** 22歳の番は、いつも「あき」から始まるようにする。 */
+const reach = (age: Milestone) =>
+  advanceTo(
+    { ...advanceTo(begin(3, lucky), 15, lucky), turnRounds: 0 },
+    age,
+    lucky,
+  );
 const perform = (world: PinchWorld, name: string, action: Action) => {
   world.before = world.state;
   world.state = act(world.state, name, action, lucky);
@@ -88,8 +95,7 @@ When('{string} によい結果が出る', function (this: PinchWorld, name: stri
   assert.ok(last?.type === 'chose' && last.tone === 'good');
 });
 const assertTurn = (world: PinchWorld, name: string) => {
-  assert.equal(world.state.phase.kind, 'choosing');
-  assert.equal(viewFor(world.state, name).turn?.sibling, name);
+  assert.equal(viewFor(world.state, name).onMap, name);
 };
 Then(
   '何も聞かれず、{string} の番になる',
@@ -229,6 +235,7 @@ Then(
 When(
   '後の節目で、ピンチの {string} を {string} が助ける',
   function (this: PinchWorld, name: string, helper: string) {
+    this.state = setOut(this.state, lucky);
     // 22歳の残りの人の番を終えてから、先へ進む。
     while (ageOf(this.state) === 22) {
       const { turn } = viewFor(this.state, name);

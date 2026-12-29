@@ -46,7 +46,7 @@ export const laterSeason = (season: Season): Season =>
       ? 'summer'
       : 'autumn';
 
-/** 台本。対戦のルールはこれを読まないので、直しても勝敗は変わらない。仕様018。 */
+/** 台本。対戦のルールが読むのは場所だけなので、せりふを直しても勝敗は変わらない。仕様018。 */
 export interface Script {
   readonly place: Place;
   readonly season: Season;

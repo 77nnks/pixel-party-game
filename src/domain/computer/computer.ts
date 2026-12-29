@@ -6,11 +6,13 @@ import {
   type LifeCatalog,
   type LifeGoal,
   LIFE_PILLARS,
+  type LifePillar,
   type Path,
 } from '../life-catalog/types.ts';
 import type { Action } from '../match/action.ts';
 import { loveProspect } from '../match/match.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
+import type { Spot } from '../match/spots.ts';
 import type { MatchView } from '../match/view.ts';
 import { TOPICS } from '../minigame/topics.ts';
 import { LOVE_REWARDS, type LoveChoice } from '../romance/bond.ts';
@@ -21,6 +23,10 @@ import type { Personality } from './personality.ts';
 const FOCUS = 1.2;
 const GOAL_PILLAR = 0.6;
 const GOAL_SKILL = 0.8;
+/** 今年がんばる柱に合う道、前の続き、きょうだいに会えることの、うれしさ（仮）。 */
+const FOCUS_PILLAR = 0.8;
+const FOLLOW_UP = 1;
+const MEETING = 0.8;
 
 /** 「止める」で、目標からずれる時間（仮、ミリ秒）。 */
 const MISS = { from: 60, to: 700 } as const;
@@ -59,13 +65,16 @@ const attraction = (
   way: Path,
   personality: Pick<Personality, 'likes'>,
   goal: LifeGoal | undefined,
+  focus: LifePillar | null = null,
 ): number => {
   const price = priceOf(way);
   const total = way.aftermaths.reduce(
     (sum, { pillars }) =>
       sum +
       LIFE_PILLARS.reduce((inner, pillar) => {
-        const wish = goal?.pillar === pillar ? GOAL_PILLAR : 0;
+        const wish =
+          (goal?.pillar === pillar ? GOAL_PILLAR : 0) +
+          (focus === pillar ? FOCUS_PILLAR : 0);
         return (
           inner +
           ((pillars[pillar] ?? 0) + (price[pillar] ?? 0)) *
@@ -160,13 +169,39 @@ export function decide(
       );
       return { kind: 'chooseGoal', goalId: goal.id };
     }
+    case 'chooseFocus': {
+      const goal = catalog.goals.find(({ id }) => id === me.goalId);
+      const pillar = weightedPick(
+        task.options,
+        (option) =>
+          personality.likes[option] +
+          (goal?.pillar === option ? GOAL_PILLAR : 0),
+        random,
+      );
+      return { kind: 'chooseFocus', pillar };
+    }
+    case 'chooseSpot': {
+      const goal = catalog.goals.find(({ id }) => id === me.goalId);
+      const appeal = ({ sceneId, follows, meets }: Spot) => {
+        const ways = findScene(catalog, sceneId)
+          .choices.filter((choice) => isAvailable(choice, me, view.support))
+          .map((choice) => attraction(choice, personality, goal, me.focus));
+        return (
+          Math.max(...ways) +
+          (follows ? FOLLOW_UP : 0) +
+          (meets.length > 0 ? MEETING * personality.likes.siblings : 0)
+        );
+      };
+      const spot = weightedPick(task.spots, appeal, random);
+      return { kind: 'go', sceneId: spot.sceneId };
+    }
     case 'chooseScene': {
       const goal = catalog.goals.find(({ id }) => id === me.goalId);
       const choices = findScene(catalog, task.sceneId).choices.filter(
         (choice) => isAvailable(choice, me, view.support),
       );
       const score = (choice: Choice) =>
-        attraction(choice, personality, goal) +
+        attraction(choice, personality, goal, me.focus) +
         (choice.claim ? personality.claim : 0) +
         (choice.yields ? personality.yield : 0);
       const choice = weightedPick(choices, score, random);

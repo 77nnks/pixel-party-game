@@ -346,7 +346,8 @@ describe('困ったとき', () => {
     state = chooseAll(advanceTo(state, 30, ctx), { なつ: '困る' }, ctx);
     state = askForHelp(state, 'なつ', 'はる', ctx);
     state = answerRequest(state, 'はる', 'なつ', 'refuse', ctx);
-    state = chooseAll(finishEvent(state, ctx), { はる: '困る' }, ctx);
+    state = advanceTo(finishEvent(state, ctx), 45, ctx);
+    state = chooseAll(state, { はる: '困る' }, ctx);
 
     expect(() => askForHelp(state, 'はる', 'なつ', ctx)).toThrow(RuleViolation);
     expect(askForHelp(state, 'はる', 'あき', ctx).phase.kind).toBe(

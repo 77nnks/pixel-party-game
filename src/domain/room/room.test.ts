@@ -155,7 +155,7 @@ describe('選ぶ時間', () => {
     expect(stateOf(tick(room, at(deadline - 1))).phase.kind).toBe(
       'choosingGoals',
     );
-    expect(stateOf(tick(room, at(deadline))).phase.kind).toBe('choosing');
+    expect(stateOf(tick(room, at(deadline))).phase.kind).toBe('choosingFocus');
   });
 
   it('知らせてから数え、2回目の知らせでは延びない', () => {
@@ -221,7 +221,7 @@ describe('いなくなった人', () => {
     expect(stateOf(left).siblings[1]?.goalId).toBeNull();
     const chosen = step(left, ['p1'], 0);
     expect(stateOf(chosen).siblings[1]?.goalId).not.toBeNull();
-    expect(stateOf(chosen).phase.kind).toBe('choosing');
+    expect(stateOf(chosen).phase.kind).toBe('choosingFocus');
   });
 
   it('1人が残れば、ほかの人がやめても最後まで進む', () => {
@@ -230,7 +230,7 @@ describe('いなくなった人', () => {
     const end = finish(room, ['p1']);
     expect(stateOf(end).phase.kind).toBe('finished');
     expect(presenceOf(end, 'p2')).toBe('quit');
-    expect(end.play?.entrusted).toHaveLength(8 * 3);
+    expect(end.play?.entrusted).toHaveLength(10 * 3);
     // おまかせの人は、だれにも頼らない。
     expect(
       stateOf(end).records.filter(

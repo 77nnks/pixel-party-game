@@ -3,6 +3,7 @@ import { lastOf, playMatch, thinker } from '../../../tests/computer-match.ts';
 import { PERSONALITIES } from '../computer/personality.ts';
 import { lifeCatalog } from '../life-catalog/catalog.ts';
 import type { LifeLength } from '../life-catalog/types.ts';
+import { MILESTONES } from '../shared/types.ts';
 import type { MatchState } from './match-state.ts';
 
 const playAll = (
@@ -47,29 +48,32 @@ describe.each([2, 3, 4])(
       }
     });
 
-    it('全員が、すべての節目で1つずつ選んでいる', () => {
+    it('全員が、すべての節目で選び、10歳と30歳では2つずつ選んでいる', () => {
       for (const states of matches) {
         const last = states.at(-1);
         const chose = last?.records.filter(({ type }) => type === 'chose');
-        expect(chose).toHaveLength(8 * count);
+        expect(chose).toHaveLength(10 * count);
       }
     });
 
-    it('5歳の思い出が、大人になってから必ず1回返ってくる', () => {
+    it('5歳の思い出の続きに、大人になってから必ず会いに行ける', () => {
       for (const states of matches) {
-        const last = states.at(-1);
-        for (const { id } of last?.siblings ?? []) {
-          const sequels = (last?.records ?? []).filter(
-            (record) =>
-              record.type === 'chose' &&
-              record.sibling === id &&
-              record.milestone >= 22 &&
-              childhood.includes(
-                lifeCatalog.scenes.find((s) => s.id === record.sceneId)
-                  ?.followsMemory ?? 'なし',
-              ),
+        for (const { id } of states.at(-1)?.siblings ?? []) {
+          const offered = states.flatMap(({ phase, milestoneIndex }) =>
+            phase.kind === 'choosingSpot' &&
+            phase.sibling === id &&
+            (MILESTONES[milestoneIndex] ?? 0) >= 22
+              ? phase.spots
+              : [],
           );
-          expect(sequels).toHaveLength(1);
+          const sequels = offered.filter(({ sceneId }) =>
+            childhood.includes(
+              lifeCatalog.scenes.find((scene) => scene.id === sceneId)
+                ?.followsMemory ?? 'なし',
+            ),
+          );
+          expect(sequels.length).toBeGreaterThan(0);
+          expect(sequels.every(({ follows }) => follows)).toBe(true);
         }
       }
     });

@@ -27,7 +27,10 @@ const THINK_TO = 5000;
 /** 恋を応援するかは、流れを止めないように短く決める（仮）。 */
 const QUICK_FROM = 800;
 const QUICK_TO = 1800;
-const SAVE_VERSION = 8;
+/** 行き先は、待たせないように、少し早く決める（仮）。 */
+const ROAM_FROM = 1200;
+const ROAM_TO = 2400;
+const SAVE_VERSION = 9;
 
 export interface Computer {
   readonly id: SiblingId;
@@ -87,10 +90,12 @@ function run(
       const { task } = viewFor(state, id);
       const busy = task.kind === 'wait' || task.kind === 'finished';
       if (busy || thinking.has(id)) continue;
-      const isQuick = task.kind === 'cheerLove';
-      const [from, to] = isQuick
-        ? [QUICK_FROM, QUICK_TO]
-        : [THINK_FROM, THINK_TO];
+      const [from, to] =
+        task.kind === 'cheerLove'
+          ? [QUICK_FROM, QUICK_TO]
+          : task.kind === 'chooseSpot'
+            ? [ROAM_FROM, ROAM_TO]
+            : [THINK_FROM, THINK_TO];
       const delay = from + random() * (to - from);
       const timer = setTimeout(() => {
         thinking.delete(id);

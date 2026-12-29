@@ -49,7 +49,7 @@ const ADULT = 22;
  * 大人になってから、まだ続きが届いていない思い出。1つの思い出が、大人に何度も返らないようにする。
  * 子どものうちに届いた続きは数えない。
  */
-const waitingMemories = (
+export const waitingMemories = (
   catalog: LifeCatalog,
   sibling: Sibling,
   records: readonly LifeRecord[],
@@ -69,7 +69,7 @@ type Dealt = Record<SiblingId, string>;
 type PickScene = (scenes: readonly Scene[]) => Scene;
 
 /** 直前の対戦で見ていない場面から先に選ぶ。 */
-const pickUnseen =
+export const pickUnseen =
   (seen: readonly string[], random: Random): PickScene =>
   (scenes) => {
     const unseen = scenes.filter(({ id }) => !seen.includes(id));

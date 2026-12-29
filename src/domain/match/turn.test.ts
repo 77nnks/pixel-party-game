@@ -54,7 +54,12 @@ describe('番', () => {
       state = choose(state, id, 'はい', context);
       state = finishEvent(state, context);
     }
-    expect(order).toEqual(['あき', 'はる', 'なつ', 'はる', 'なつ', 'あき']);
+    // 「短め」でも、10歳だけは2回ずつ番が来る。
+    expect(order).toEqual([
+      ...['あき', 'はる', 'なつ'],
+      ...['はる', 'なつ', 'あき'],
+      ...['なつ', 'あき', 'はる'],
+    ]);
   });
 
   it('家族の場面では、番がない', () => {

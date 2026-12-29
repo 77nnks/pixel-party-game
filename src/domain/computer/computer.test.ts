@@ -4,6 +4,7 @@ import {
   begin,
   chooseAll,
   contextOf,
+  setOut,
   withPillars,
 } from '../../../tests/match-fixture.ts';
 import { lifeCatalog } from '../life-catalog/catalog.ts';
@@ -43,7 +44,7 @@ const atCake = (): MatchState => {
     const goalId = goalCandidates[0] ?? '';
     state = act(state, id, { kind: 'chooseGoal', goalId }, real);
   }
-  return state;
+  return setOut(state, real);
 };
 
 const count = (state: MatchState, id: PersonalityId) => {

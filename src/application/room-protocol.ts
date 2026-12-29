@@ -1,5 +1,5 @@
 import { type Avatar, isAvatar } from '../domain/avatar/index.ts';
-import type { LifeLength } from '../domain/life-catalog/types.ts';
+import { LIFE_PILLARS, type LifeLength } from '../domain/life-catalog/types.ts';
 import type { Action } from '../domain/match/action.ts';
 import { CARDS } from '../domain/match/cards.ts';
 import type { MatchView } from '../domain/match/view.ts';
@@ -124,6 +124,10 @@ const isAction = (value: unknown): value is Action => {
   switch (value.kind) {
     case 'chooseGoal':
       return isText(value.goalId);
+    case 'chooseFocus':
+      return LIFE_PILLARS.some((pillar) => pillar === value.pillar);
+    case 'go':
+      return isText(value.sceneId);
     case 'choose':
       return (
         isText(value.choiceId) &&

@@ -92,6 +92,10 @@ export const wanderer = (id = '無作為'): Player => ({
     switch (task.kind) {
       case 'chooseGoal':
         return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };
+      case 'chooseFocus':
+        return { kind: 'chooseFocus', pillar: pick(task.options, random) };
+      case 'chooseSpot':
+        return { kind: 'go', sceneId: pick(task.spots, random).sceneId };
       case 'chooseScene': {
         const open = findScene(lifeCatalog, task.sceneId).choices.filter(
           (choice) => isAvailable(choice, me, support),

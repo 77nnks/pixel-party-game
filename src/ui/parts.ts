@@ -8,7 +8,7 @@ import { drawFace, FACE } from './game/character.ts';
 export const LENGTHS: Readonly<
   Record<LifeLength, readonly [name: string, note: string]>
 > = {
-  short: ['短め', '節目ごとに、出来事が1つ'],
+  short: ['短め', '節目ごとに、出来事が1つか2つ'],
   normal: ['ふつう', '節目ごとに、出来事が2つ'],
   long: ['じっくり', '節目ごとに、出来事が4つ'],
 };

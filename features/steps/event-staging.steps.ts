@@ -177,9 +177,9 @@ Then(
 );
 
 Given(
-  '15 歳の節目で、{string}、{string}、{string} の順に番が来る',
+  '10 歳の節目で、{string}、{string}、{string} の順に番が来る',
   function (this: StageWorld, first: string, second: string, third: string) {
-    const start = reach(15);
+    const start = reach(10);
     const order = [first, second, third];
     this.state = runUntil(
       start,
@@ -206,17 +206,17 @@ Then('{string} の番になる', function (this: StageWorld, name: string) {
 });
 
 Given(
-  '15 歳の節目は {string} の番から始まった',
+  '10 歳の節目は {string} の番から始まった',
   function (this: StageWorld, name: string) {
-    this.state = reach(15);
+    this.state = runUntil(reach(10), (state) => turnOf(state) !== undefined);
     assert.equal(turnOf(this.state), name);
   },
 );
 
-When('22 歳の節目になる', function (this: StageWorld) {
+When('15 歳の節目になる', function (this: StageWorld) {
   this.state = runUntil(
     this.state,
-    (state) => ageOf(state) === 22 && state.phase.kind === 'choosing',
+    (state) => ageOf(state) === 15 && state.phase.kind === 'choosing',
   );
 });
 

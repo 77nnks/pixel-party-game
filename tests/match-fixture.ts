@@ -12,7 +12,9 @@ import type {
 } from '../src/domain/life-catalog/types.ts';
 import {
   choose,
+  chooseFocus,
   chooseGoal,
+  go,
   love,
   read,
   startMatch,
@@ -159,12 +161,38 @@ export const begin = (
 export const chooseGoals = (
   state: MatchState,
   context = contextOf(),
+): MatchState => setOut(chooseGoalsOnly(state, context), context);
+
+/** 目標だけを選び、今年がんばることは、まだ選ばない。 */
+export const chooseGoalsOnly = (
+  state: MatchState,
+  context = contextOf(),
 ): MatchState =>
   state.siblings.reduce(
     (next, { id, goalCandidates }) =>
       chooseGoal(next, id, goalCandidates[0] ?? '', context),
     state,
   );
+
+/** 今年がんばることと行き先を、どれかに決めて、出来事が始まるところまで進める。 */
+export const setOut = (
+  state: MatchState,
+  context = contextOf(),
+): MatchState => {
+  let next = state;
+  for (;;) {
+    const { phase } = next;
+    if (phase.kind === 'choosingFocus') {
+      for (const { id, focus } of next.siblings) {
+        if (Object.hasOwn(phase.focuses, id)) continue;
+        const pillar = focus === 'freeTime' ? 'money' : 'freeTime';
+        next = chooseFocus(next, id, pillar, context);
+      }
+    } else if (phase.kind === 'choosingSpot') {
+      next = go(next, phase.sibling, phase.spots[0]?.sceneId ?? '');
+    } else return next;
+  }
+};
 
 export const ageOf = (state: MatchState) => MILESTONES[state.milestoneIndex];
 
@@ -196,7 +224,7 @@ export const finishEvent = (
     const place = state.siblings.findIndex((sibling) => sibling.id === id);
     next = submitScore(next, id, -place, context);
   }
-  return next;
+  return setOut(next, context);
 };
 
 /** 番を見ている人が、だれも読まない。 */
@@ -216,7 +244,7 @@ export const skipReads = (
 
 /** 1人が選び、番を見ている人は読まずに進める。 */
 export const chooseUnread: typeof choose = (state, id, choiceId, context) =>
-  skipReads(choose(state, id, choiceId, context), context);
+  setOut(skipReads(choose(state, id, choiceId, context), context), context);
 
 /**
  * 1つの場面を、全員が選び終えるまで進める。1人ずつの場面では、番の順に選ぶ。

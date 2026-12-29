@@ -200,8 +200,8 @@ Given(
           ? {
               ...sibling,
               goalId: 'own-shop',
-              pillars: { ...sibling.pillars, work: 7 },
-              skills: { ...sibling.skills, craft: 3 },
+              pillars: { ...sibling.pillars, work: 8 },
+              skills: { ...sibling.skills, craft: 4 },
             }
           : sibling,
       ),
@@ -566,17 +566,36 @@ Given('前回の対戦で、10 歳の場面を 3 つ見ている', function (thi
 When('次の対戦で 10 歳の節目を迎える', function (this: LifeWorld) {
   const previous = { familyId: 'bakery', scenes: this.siblings };
   this.games = Array.from({ length: 100 }, (_, seed) =>
-    lastOf(playMatch(family(), seed, 'normal', previous)),
-  );
+    playMatch(family(), seed, 'normal', previous),
+  )
+    .flat()
+    .filter(({ milestoneIndex }) => milestoneIndex === MILESTONES.indexOf(10));
 });
-Then('その 3 つより先に、見ていない場面が届く', function (this: LifeWorld) {
-  const dealt = this.games
-    .flatMap(choicesIn)
-    .filter(({ milestone }) => milestone === 10)
-    .map(({ sceneId }) => sceneId);
-  assert.ok(dealt.length > 0);
-  assert.ok(dealt.every((id) => !this.siblings.includes(id)));
-});
+Then(
+  'その 3 つより先に、同じ場所の見ていない場面が届く',
+  function (this: LifeWorld) {
+    const isSeen = (id: string) => this.siblings.includes(id);
+    let count = 0;
+    for (const { phase, dealtScenes } of this.games) {
+      if (phase.kind !== 'choosingSpot') continue;
+      for (const { sceneId } of phase.spots) {
+        count += 1;
+        if (!isSeen(sceneId)) continue;
+        const { place, milestone } = findScene(lifeCatalog, sceneId);
+        const left = lifeCatalog.scenes.filter(
+          (scene) =>
+            scene.milestone === milestone &&
+            scene.place === place &&
+            !scene.family &&
+            !scene.followsMemory &&
+            !dealtScenes.includes(scene.id),
+        );
+        assert.ok(left.every(({ id }) => isSeen(id)));
+      }
+    }
+    assert.ok(count > 0);
+  },
+);
 
 /** 選び方がきょうだいの柱を動かすか、家の力や品を分け合う場面。 */
 const touchesSiblings = (sceneId: string): boolean => {

@@ -90,6 +90,7 @@ import {
   drawShelves,
   type Shelf,
   keepsakeIcon,
+  pillarIcon,
   SHELF_WIDTH,
   SHELVES,
 } from './mementos.ts';
@@ -100,6 +101,8 @@ import {
   type LifeChange,
   PILLAR_NAMES,
 } from '../../application/life-change.ts';
+import { focusText } from '../../application/focus-texts.ts';
+import { PLACE_NAMES, stopsOf, whereabouts } from '../../application/town.ts';
 import { CARD_TEXTS, deedsOf, swaysOf } from '../../application/stakes.ts';
 import { type TurnGuide, turnGuideOf } from '../../application/turn-guide.ts';
 import { display } from '../display.ts';
@@ -110,6 +113,7 @@ import { sound } from '../sound/index.ts';
 import { storage } from '../storage.ts';
 import { mountTitle } from '../title/index.ts';
 import { playOpening, showGate, type Trio } from '../title/opening.ts';
+import { createTown } from './town-map.ts';
 import { createWheel, type WheelPart } from './wheel.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
@@ -309,6 +313,7 @@ interface Shell {
   readonly talk: HTMLElement;
   readonly guide: HTMLElement;
   readonly cutIn: HTMLElement;
+  readonly town: ReturnType<typeof createTown>;
 }
 
 export function mountGame(root: HTMLElement): void {
@@ -615,6 +620,7 @@ export function mountGame(root: HTMLElement): void {
     const reacting = el('div', { className: 'reactions' });
     const shelves = el('div', { className: 'shelves' });
     const guide = el('div', { className: 'guide-bar' });
+    const town = createTown();
     const cutIn = el('div', { className: 'cut-in', hidden: true });
     const main = el(
       'main',
@@ -624,6 +630,7 @@ export function mountGame(root: HTMLElement): void {
         { className: 'stage' },
         stage.canvas,
         shelves,
+        town.element,
         year,
         road,
         place,
@@ -650,6 +657,7 @@ export function mountGame(root: HTMLElement): void {
       shelves,
       guide,
       cutIn,
+      town,
     };
     // ボタンの処理より先に見る。押して出た次の文字まで、飛ばさないため。
     main.addEventListener(
@@ -711,7 +719,7 @@ export function mountGame(root: HTMLElement): void {
 
   const markOf = (view: MatchView, id: SiblingId, beat: Beat) => {
     if (beat.kind !== 'now') return '';
-    if (view.turn) return '';
+    if (view.turn || view.onMap) return '';
     if (view.inTrouble.length > 0 && !view.contest)
       return view.inTrouble.includes(id) ? 'ピンチ' : '';
     const decided =
@@ -751,7 +759,10 @@ export function mountGame(root: HTMLElement): void {
     stage.point(who, own);
     const key = isTurn && who ? `${progress.age}:${who}:${sceneId ?? ''}` : '';
     if (!key || key === turnKey) return;
+    // 行き先を選んだ後は、同じ番の続きなので、もう一度は知らせない。
+    const isSameTurn = turnKey === `${progress.age}:${who}:`;
     turnKey = key;
+    if (isSameTurn) return;
     // 前の番の合図が残っていても、始めから見せ直す。
     cutIn.hidden = true;
     void cutIn.offsetWidth;
@@ -785,6 +796,19 @@ export function mountGame(root: HTMLElement): void {
       ? me.hand.length
       : (others.find((other) => other.id === id)?.cards ?? 0);
 
+  /** 今年がんばること。全員が決めてから見せる。 */
+  const focusTag = ({ me, others, age }: MatchView, id: SiblingId) => {
+    const focus =
+      id === me.id
+        ? me.focus
+        : (others.find((other) => other.id === id)?.focus ?? null);
+    return (
+      focus &&
+      progress.age === age &&
+      el('small', { className: 'focus' }, `★${PILLAR_NAMES[focus]}`)
+    );
+  };
+
   const paintAside = (
     { aside }: Shell,
     view: MatchView,
@@ -808,6 +832,7 @@ export function mountGame(root: HTMLElement): void {
           face(avatarOf(id), ageNow()),
           el('span', {}, nameOf(view, id)),
           el('small', {}, computerNote(id)),
+          focusTag(view, id),
           cardBadge(cardsOf(view, id)),
           el('span', { className: 'mark' }, markOf(view, id, beat)),
           reactions.has(id) &&
@@ -1463,6 +1488,64 @@ export function mountGame(root: HTMLElement): void {
           ),
         ];
       }
+      case 'chooseFocus':
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            `${view.age}歳。これから、何をがんばる？`,
+          ),
+          el(
+            'p',
+            { className: 'note' },
+            task.options.length < LIFE_PILLARS.length
+              ? 'がんばることが伸びると、さらに伸びる。前と同じことは選べない。'
+              : 'がんばることが伸びると、さらに伸びる。',
+          ),
+          el(
+            'div',
+            { className: 'choices focuses' },
+            ...task.options.map((pillar) => {
+              const item = confirmable(
+                pillar,
+                PILLAR_NAMES[pillar],
+                focusText(pillar, view.age),
+                () => current.act({ kind: 'chooseFocus', pillar }),
+              );
+              item.prepend(pillarIcon(pillar));
+              return item;
+            }),
+          ),
+        ];
+      case 'chooseSpot': {
+        const stop = stopsOf(view, lifeCatalog).find(
+          ({ sceneId }) => sceneId === selected,
+        );
+        const go = button(
+          'ここへ行く',
+          () => {
+            putDown();
+            current.act({ kind: 'go', sceneId: stop?.sceneId ?? '' });
+          },
+          'primary',
+        );
+        go.disabled = !stop;
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            stop
+              ? `${PLACE_NAMES[stop.place]}で、「${stop.title}」。ここへ行く？`
+              : 'さあ、どこへ行こう。',
+          ),
+          el(
+            'div',
+            { className: 'row' },
+            el('span', { className: 'note' }, '★は、今年がんばること'),
+            go,
+          ),
+        ];
+      }
       case 'chooseScene': {
         const scene = findScene(lifeCatalog, task.sceneId);
         const shared = usesSupport(scene);
@@ -1699,6 +1782,9 @@ export function mountGame(root: HTMLElement): void {
       return inTrouble.includes(view.me.id)
         ? 'きょうだいの答えを、待っている……。'
         : `${names}は、どう立ち直るか、考えている……。`;
+    }
+    if (view.onMap) {
+      return `${nameOf(view, view.onMap)}が、地図を見ている。どこへ行くのかな。`;
     }
     if (view.turn) {
       return `${nameOf(view, view.turn.sibling)}が、考えている……。`;
@@ -2417,6 +2503,38 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
+  /** 自分の番か、ほかの人が行き先を選んでいる間だけ、地図を広げる。 */
+  const paintTown = ({ main, town, place }: Shell, view: MatchView) => {
+    if (!view.onMap) return;
+    place.textContent = '';
+    main.classList.add('map');
+    const stops = stopsOf(view, lifeCatalog);
+    const picked = stops.find(({ sceneId }) => sceneId === selected);
+    town.show({
+      stops,
+      selected,
+      focus: view.me.focus,
+      walkers: whereabouts(view, lifeCatalog).map((walker) => ({
+        ...walker,
+        place:
+          (walker.id === view.me.id ? picked?.place : null) ?? walker.place,
+        own: ownColors[avatarOf(walker.id).own],
+        face: () => face(avatarOf(walker.id), ageNow()),
+      })),
+      nameOf: (id) => nameOf(view, id),
+      onPick: (sceneId) => {
+        if (selected === sceneId) {
+          putDown();
+          game?.act({ kind: 'go', sceneId });
+        } else {
+          selected = sceneId;
+          sound.play('item');
+          render();
+        }
+      },
+    });
+  };
+
   const showNow = (parts: Shell, view: MatchView) => {
     const { task } = view;
     if (view.contest) {
@@ -2472,18 +2590,35 @@ export function mountGame(root: HTMLElement): void {
         },
         script.when,
       );
+    } else if (task.kind === 'chooseFocus') {
+      parts.place.textContent = `${ageNow()}歳 節目の始まり`;
+      parts.stage.show(
+        {
+          place: 'living-room',
+          season: 'spring',
+          night: false,
+          actors: lineUp(castOf(view, null), view.order),
+          prop: null,
+        },
+        '家の居間にいる、きょうだい',
+      );
     }
+    paintTown(parts, view);
     const isMine = !['wait', 'read', 'love', 'cheerLove'].includes(task.kind);
     const speaker = isMine
       ? view.me.id
-      : (view.turn?.sibling ?? view.inTrouble[0]);
-    ask(parts, JSON.stringify([ageNow(), task, view.turn, view.inTrouble]), [
-      ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
-      ...taskBody(view, task),
-    ]);
+      : (view.onMap ?? view.turn?.sibling ?? view.inTrouble[0]);
+    ask(
+      parts,
+      JSON.stringify([ageNow(), task, view.turn, view.onMap, view.inTrouble]),
+      [
+        ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
+        ...taskBody(view, task),
+      ],
+    );
     if (selected) {
       parts.stage.hop(view.me.id);
-      parts.talk.querySelector<HTMLElement>('.active')?.focus();
+      parts.main.querySelector<HTMLElement>('.choice.active')?.focus();
     }
   };
 
@@ -2798,6 +2933,7 @@ export function mountGame(root: HTMLElement): void {
         selected,
         hold,
         view.turn,
+        view.onMap,
         view.inTrouble,
         view.revealed,
         view.contest?.topic,
@@ -2813,6 +2949,8 @@ export function mountGame(root: HTMLElement): void {
     clearTimers();
     closeContest();
     shell.year.hidden = true;
+    shell.town.hide();
+    shell.main.classList.remove('map');
     wheel?.remove();
     wheel = null;
     shell.talk.classList.remove('telling', 'popping');

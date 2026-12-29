@@ -519,7 +519,7 @@ Then(
   '{string} の選択が自動で決まり、対戦が進む',
   function (this: RoomWorld, name: string) {
     assert.ok(memberOf(this, 'あき', name)?.entrusted);
-    assert.equal(stateOf(this).phase.kind, 'choosing');
+    assert.equal(stateOf(this).phase.kind, 'choosingFocus');
   },
 );
 When(
@@ -537,7 +537,7 @@ Then(
     assert.equal(stateOf(this).phase.kind, 'choosingGoals');
     assert.equal(memberOf(this, 'あき', name)?.entrusted, false);
     pass(this, SECOND);
-    assert.equal(stateOf(this).phase.kind, 'choosing');
+    assert.equal(stateOf(this).phase.kind, 'choosingFocus');
   },
 );
 When(
@@ -553,7 +553,7 @@ When(
 Then(/^対戦は (進む|進まない)$/, function (this: RoomWorld, how: string) {
   assert.equal(
     stateOf(this).phase.kind,
-    how === '進む' ? 'choosing' : 'choosingGoals',
+    how === '進む' ? 'choosingFocus' : 'choosingGoals',
   );
 });
 
@@ -819,9 +819,7 @@ Given(
   function (this: RoomWorld, name: string) {
     begin(this, NAMES.slice(0, 3));
     reach(this, 18);
-    playUntil(this, () => viewOf(this, name).task.kind === 'chooseScene', [
-      name,
-    ]);
+    playUntil(this, () => viewOf(this, name).task.kind === 'chooseScene');
     send(this, name, { type: 'arrive', mark: playOf(this, name).mark });
     playUntil(this, () => viewOf(this, 'あき').task.kind === 'wait', [name]);
     playUntil(this, () => viewOf(this, 'はる').task.kind === 'wait', [name]);
