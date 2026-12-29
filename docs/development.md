@@ -71,3 +71,5 @@
 | `CLOUDFLARE_ACCOUNT_ID` | 公開先のCloudflareアカウントのID                     |
 
 部屋の同期は、同じWorkerのDurable Objectsで行う（`src/worker/`）。1つの部屋が1つのオブジェクトになる。手元では `npm run build` の後に `npm run dev:room` で動かす。
+
+- [依存関係の更新と main の保護](repository-settings.md)
