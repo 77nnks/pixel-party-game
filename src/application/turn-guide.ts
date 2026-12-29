@@ -134,6 +134,15 @@ export function turnGuideOf(
             ...everyone('みんなで選ぶ', 'あなたも、こっそり選んでください'),
             isMyMove: true,
           };
+    case 'read':
+      return {
+        ...turnOf(
+          task.sibling,
+          `${nameOf(task.sibling)}が何を選ぶか、読んでください`,
+          task.sceneId,
+        ),
+        isMyMove: true,
+      };
     case 'reconsider':
       return mine('あなたの答え', '勝負するか、ゆずるか選んでください');
     case 'askForHelp':

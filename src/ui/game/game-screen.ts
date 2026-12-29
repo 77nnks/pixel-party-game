@@ -37,6 +37,7 @@ import {
 } from '../../domain/avatar/index.ts';
 import { lifeCatalog } from '../../domain/life-catalog/catalog.ts';
 import {
+  type Choice,
   LIFE_PILLARS,
   type LifeLength,
   type Skill,
@@ -53,6 +54,8 @@ import {
   type Memento,
 } from '../../domain/living-room/living-room.ts';
 import type { Outlook } from '../../domain/match/gamble.ts';
+import { type Card, isForOther, type Play } from '../../domain/match/cards.ts';
+import type { Effort } from '../../domain/match/effort.ts';
 import type { AxisMark } from '../../domain/life-review/axes.ts';
 import {
   knownValue,
@@ -93,7 +96,12 @@ import {
 } from './mementos.ts';
 import type { TuneName } from '../sound/tunes.ts';
 import { button, face, LENGTHS, picture } from '../parts.ts';
-import { changesOf, PILLAR_NAMES } from '../../application/life-change.ts';
+import {
+  changesOf,
+  type LifeChange,
+  PILLAR_NAMES,
+} from '../../application/life-change.ts';
+import { CARD_TEXTS, deedsOf, swaysOf } from '../../application/stakes.ts';
 import { type TurnGuide, turnGuideOf } from '../../application/turn-guide.ts';
 import { display } from '../display.ts';
 import { instructionOf } from '../minigame/round.ts';
@@ -103,6 +111,7 @@ import { sound } from '../sound/index.ts';
 import { storage } from '../storage.ts';
 import { mountTitle } from '../title/index.ts';
 import { playOpening, showGate, type Trio } from '../title/opening.ts';
+import { createWheel, type WheelPart } from './wheel.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
 const SAVE_KEY = 'solo-game';
@@ -158,9 +167,18 @@ const OUTLOOKS: Readonly<Record<Outlook, string>> = {
   fair: '得意が生きて、好転するかは五分五分。応援があれば、もっと',
   bright: '得意が大きく生きて、好転の見込みは明るい',
 };
+const EFFORTS: Readonly<Record<Effort, string>> = {
+  steady: '堅実に',
+  all: '全力で',
+};
+/** 円の切れ目の名前と見た目。 */
+const SLICES = {
+  great: { name: '大成功', look: 'best' },
+  good: { name: '成功', look: 'fine' },
+  fail: { name: '失敗', look: 'worst' },
+} as const;
 /** 1つの季節を見せる時間。速く点滅しないようにする。 */
 const SEASON_TIME = 380;
-const SUSPENSE_TIME = 1600;
 const RECORD_TIME = 1500;
 /** 友達が待っているときに、ミニゲームを自動で始めるまでの時間（仮）。 */
 const START_TIME = 20_000;
@@ -311,6 +329,11 @@ export function mountGame(root: HTMLElement): void {
   const reactions = new Map<SiblingId, Reaction>();
   let finaleRow: HTMLElement | null = null;
   let selected: string | null = null;
+  /** 選ぶときに、一緒に出すとっておき。相手を選ぶ前は、toがない。 */
+  let hold: Play | null = null;
+  /** 円を見せ終えた記録。 */
+  let spun = new Set<number>();
+  let wheel: HTMLElement | null = null;
   let opened: SiblingId | null = null;
   let shell: Shell | null = null;
   /** 今出している内容。同じ間は、作り直さない。 */
@@ -373,6 +396,8 @@ export function mountGame(root: HTMLElement): void {
     progress = seen;
     save = keep;
     selected = null;
+    hold = null;
+    spun = new Set();
     opened = null;
     lineAt = 0;
     reactions.clear();
@@ -717,6 +742,15 @@ export function mountGame(root: HTMLElement): void {
     guide.replaceChildren(
       el('b', {}, isMyMove ? `▶ ${title}` : title),
       el('span', { role: 'status' }, action),
+      ...(view.trend && progress.age === view.age
+        ? [
+            el(
+              'small',
+              { className: 'trend' },
+              `追い風: ${PILLAR_NAMES[view.trend]}`,
+            ),
+          ]
+        : []),
       ...(goal
         ? [el('small', { className: 'my-goal' }, `目標: ${goal.name}`)]
         : []),
@@ -742,6 +776,22 @@ export function mountGame(root: HTMLElement): void {
   };
   let cutInTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** とっておきの枚数を、札の形で見せる。 */
+  const cardBadge = (count: number) => {
+    const badge = el(
+      'span',
+      { className: 'cards', role: 'img' },
+      ...Array.from({ length: count }, () => el('i', {})),
+    );
+    badge.ariaLabel = `とっておき ${count}枚`;
+    return badge;
+  };
+
+  const cardsOf = ({ me, others }: MatchView, id: SiblingId) =>
+    id === me.id
+      ? me.hand.length
+      : (others.find((other) => other.id === id)?.cards ?? 0);
+
   const paintAside = (
     { aside }: Shell,
     view: MatchView,
@@ -765,6 +815,7 @@ export function mountGame(root: HTMLElement): void {
           face(avatarOf(id), ageNow()),
           el('span', {}, nameOf(view, id)),
           el('small', {}, computerNote(id)),
+          cardBadge(cardsOf(view, id)),
           el('span', { className: 'mark' }, markOf(view, id, beat)),
           reactions.has(id) &&
             el(
@@ -1226,7 +1277,11 @@ export function mountGame(root: HTMLElement): void {
     label: string,
     note: string,
     onclick: () => void,
-    { disabled = false, active = false } = {},
+    {
+      disabled = false,
+      active = false,
+      sways = [] as readonly LifeChange[],
+    } = {},
   ) => {
     const item = el(
       'button',
@@ -1237,7 +1292,14 @@ export function mountGame(root: HTMLElement): void {
         onclick,
       },
       el('b', {}, label),
-      el('small', {}, note),
+      el(
+        'small',
+        {},
+        ...sways.map(({ text, direction }) =>
+          el('span', { className: `sway ${direction}` }, text),
+        ),
+        note,
+      ),
     );
     item.setAttribute('aria-pressed', String(active));
     return item;
@@ -1266,6 +1328,123 @@ export function mountGame(root: HTMLElement): void {
       },
       { disabled, active },
     );
+  };
+
+  /** 手元のとっておき。押すと出し、もう一度押すと戻す。使う相手が何人もいれば、続けて選ぶ。 */
+  const handRow = (
+    view: MatchView,
+    targets: readonly SiblingId[],
+    ...more: readonly HTMLElement[]
+  ) => {
+    const pickCard = (next: Play | null) => {
+      hold = next;
+      render();
+    };
+    const target = targets.length === 1 ? targets[0] : undefined;
+    const isUsable = (held: Card) =>
+      isForOther(held) ? targets.length > 0 : view.task.kind !== 'read';
+    const cards = view.me.hand.map((held) => {
+      const { name, hint } = CARD_TEXTS[held];
+      const isHeld = hold?.card === held;
+      const item = el(
+        'button',
+        {
+          type: 'button',
+          className: isHeld ? 'held active' : 'held',
+          disabled: !isUsable(held),
+          onclick: () => {
+            if (isHeld) pickCard(null);
+            else if (isForOther(held) && target !== undefined) {
+              pickCard({ card: held, to: target });
+            } else pickCard({ card: held });
+          },
+        },
+        el('b', {}, name),
+        el('small', {}, hint),
+      );
+      item.setAttribute('aria-pressed', String(isHeld));
+      return item;
+    });
+    const isAsking = hold && isForOther(hold.card) && target === undefined;
+    const people = isAsking
+      ? targets.map((to) => {
+          const isTo = hold?.to === to;
+          const item = button(
+            `${nameOf(view, to)}に`,
+            () => {
+              if (hold) pickCard({ card: hold.card, to });
+            },
+            isTo ? 'active' : '',
+          );
+          item.setAttribute('aria-pressed', String(isTo));
+          return item;
+        })
+      : [];
+    return el(
+      'div',
+      { className: 'hand' },
+      ...(cards.length > 0
+        ? [el('span', {}, 'とっておき'), ...cards, ...people]
+        : []),
+      ...more,
+    );
+  };
+
+  /** 相手を選び終えたとっておきだけを、一緒に出す。 */
+  const heldPlay = (): { play?: Play } =>
+    hold && (!isForOther(hold.card) || hold.to !== undefined)
+      ? { play: hold }
+      : {};
+  const putDown = () => {
+    selected = null;
+    hold = null;
+  };
+
+  /** 道を選んだ後に、堅実に進むか、全力で挑むかを決める。仕様023。 */
+  const effortBody = (
+    view: MatchView,
+    choice: Choice,
+    isFamily: boolean,
+  ): HTMLElement[] => {
+    const decide = (effort: Effort) => {
+      const extras = { effort, ...heldPlay() };
+      putDown();
+      game?.act({ kind: 'choose', choiceId: choice.id, ...extras });
+    };
+    const isGood =
+      choice.helpfulSkill && view.me.skills[choice.helpfulSkill] > 0;
+    const isWaiting =
+      hold !== null && isForOther(hold.card) && hold.to === undefined;
+    return [
+      handRow(view, isFamily ? view.others.map(({ id }) => id) : []),
+      el(
+        'div',
+        { className: 'choices efforts' },
+        card(
+          choice.label,
+          'ここを押すと、選び直せる',
+          () => {
+            putDown();
+            render();
+          },
+          { active: true, sways: swaysOf(choice) },
+        ),
+        card(
+          EFFORTS.steady,
+          isWaiting ? 'とっておきの相手を選んでください' : '失敗しない',
+          () => decide('steady'),
+          { disabled: isWaiting },
+        ),
+        card(
+          EFFORTS.all,
+          isWaiting
+            ? 'とっておきの相手を選んでください'
+            : `${view.age === 65 ? '最後の大勝負！ ' : ''}成功なら大きく上がり、失敗なら下がる${isGood ? '。得意が生きて、成功しやすい' : ''}`,
+          () => decide('all'),
+          { disabled: isWaiting },
+        ),
+      ),
+    ];
   };
 
   const taskBody = (view: MatchView, task: Task): HTMLElement[] => {
@@ -1300,28 +1479,68 @@ export function mountGame(root: HTMLElement): void {
       case 'chooseScene': {
         const scene = findScene(lifeCatalog, task.sceneId);
         const shared = usesSupport(scene);
+        const picked = scene.choices.find(({ id }) => id === selected);
         return [
           el('p', { className: 'line' }, scripts[scene.id]?.ask ?? scene.title),
-          ...(shared
+          ...(picked ? effortBody(view, picked, scene.family === true) : []),
+          ...(shared && !picked
             ? [
                 el(
                   'p',
-                  { className: 'support' },
+                  { className: 'support power' },
                   `家の力: あと${view.support}人分`,
                 ),
               ]
             : []),
+          ...(picked
+            ? []
+            : [
+                el(
+                  'div',
+                  { className: 'choices' },
+                  ...scene.choices.map((choice) =>
+                    card(
+                      choice.label,
+                      choiceNote(choice, view.me, view.support),
+                      () => {
+                        selected = choice.id;
+                        render();
+                      },
+                      {
+                        disabled: !isAvailable(choice, view.me, view.support),
+                        sways: swaysOf(choice),
+                      },
+                    ),
+                  ),
+                ),
+              ]),
+        ];
+      }
+      case 'read': {
+        const scene = findScene(lifeCatalog, task.sceneId);
+        const guess = (choiceId: string | null) => {
+          const extras = heldPlay();
+          putDown();
+          current.act({ kind: 'read', choiceId, ...extras });
+        };
+        return [
+          el(
+            'p',
+            { className: 'line' },
+            `${nameOf(view, task.sibling)}は、どれを選ぶと思う？ 当たると、仲が深まる。`,
+          ),
+          handRow(
+            view,
+            [task.sibling],
+            button('読まずに見守る', () => guess(null), 'pass'),
+          ),
           el(
             'div',
-            { className: 'choices' },
+            { className: 'choices guesses' },
             ...scene.choices.map((choice) =>
-              confirmable(
-                choice.id,
-                choice.label,
-                choiceNote(choice, view.me, view.support),
-                () => current.act({ kind: 'choose', choiceId: choice.id }),
-                !isAvailable(choice, view.me, view.support),
-              ),
+              card(choice.label, '', () => guess(choice.id), {
+                sways: swaysOf(choice),
+              }),
             ),
           ),
         ];
@@ -1336,7 +1555,13 @@ export function mountGame(root: HTMLElement): void {
             { className: 'line' },
             record?.type === 'chose' ? record.text : '',
           ),
-          ...[changeList(view, record)].filter((item) => item !== false),
+          ...[
+            changeList(view, record),
+            // 結果の場面で見せたことは、もう一度は並べない。
+            !progress.done.includes(
+              `record:${view.records.findLastIndex((each) => each === record)}`,
+            ) && deedList(view, record),
+          ].filter((item) => item !== false),
           el('p', {}, 'この結果を、受け入れる？ それとも、賭けてみる？'),
           el(
             'div',
@@ -1558,7 +1783,7 @@ export function mountGame(root: HTMLElement): void {
   const finish = (beat: Beat, view: MatchView) => {
     progress = finishBeat(progress, beat, view);
     lineAt = 0;
-    selected = null;
+    putDown();
     save();
     render();
   };
@@ -1607,6 +1832,18 @@ export function mountGame(root: HTMLElement): void {
           ? 'きょうだいは、毎日いっしょに大きくなった。'
           : `あれから、${beat.to - beat.from}年がたった。`,
       ),
+      ...(view.trend && view.age === beat.to
+        ? [
+            el(
+              'p',
+              { className: 'thanks' },
+              `時代の追い風！ この節目は、${PILLAR_NAMES[view.trend]}が伸びやすい。`,
+            ),
+          ]
+        : []),
+      ...(beat.to === 65
+        ? [el('p', {}, '最後の大勝負。全力も賭けも、今までより大きく動く。')]
+        : []),
       el('div', { className: 'row' }, go),
     );
     go.focus();
@@ -1629,7 +1866,7 @@ export function mountGame(root: HTMLElement): void {
       paint(beat.to, 'spring');
       stage.hop(...everyone);
     }, total);
-    later(done, total + 1100);
+    later(done, total + (view.trend ? 2600 : 1100));
   };
 
   const showTalk = (
@@ -1672,7 +1909,17 @@ export function mountGame(root: HTMLElement): void {
           },
           isTyping,
         ),
-      canSkip && button('結果まで飛ばす', () => finish(beat, view), 'skip'),
+      canSkip &&
+        button(
+          '結果まで飛ばす',
+          () => {
+            // 話を飛ばす人には、何を選ぶかを読むかどうかも聞かない。
+            if (view.task.kind === 'read')
+              game?.act({ kind: 'read', choiceId: null });
+            finish(beat, game?.view() ?? view);
+          },
+          'skip',
+        ),
     );
   };
 
@@ -1725,6 +1972,98 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
+  /** 全力、とっておき、読みが、結果にどう効いたか。 */
+  const deedList = (view: MatchView, record: LifeRecord | undefined) => {
+    const deeds =
+      record?.type === 'chose'
+        ? deedsOf(record, view.me.id, (id) =>
+            id === view.me.id ? 'あなた' : nameOf(view, id),
+          )
+        : [];
+    return (
+      deeds.length > 0 &&
+      el(
+        'ul',
+        { className: 'deeds', ariaLabel: '全力、とっておき、読みの結果' },
+        ...deeds.map(({ text, direction }) =>
+          el('li', { className: direction }, text),
+        ),
+      )
+    );
+  };
+
+  /** 結果を見せる前に、円の上で針を回す。押すと飛ばせる。仕様023。 */
+  const spinFirst = (
+    parts: Shell,
+    view: MatchView,
+    index: number,
+    slices: readonly WheelPart[],
+    landed: string,
+    notes: readonly HTMLElement[],
+    open: () => void,
+  ) => {
+    const record = view.records[index];
+    if (!record) return;
+    const { sibling } = record;
+    const isBet = record.type === 'gambled';
+    const { element, spin, finish } = createWheel(slices, landed, later, () => {
+      spun.add(index);
+      skipText = null;
+      open();
+      paintSize(parts);
+    });
+    wheel?.remove();
+    wheel = element;
+    parts.stage.canvas.after(element);
+    const waiting = spotlight(view, sibling, familyScript(view, index), 'soso');
+    parts.place.textContent = isBet ? '運命の分かれ道' : '全力で挑んだ結果';
+    parts.stage.show(
+      {
+        ...waiting,
+        actors: waiting.actors.map((actor) => ({ ...actor, bubble: '…' })),
+      },
+      '結果を待っている',
+    );
+    sound.play('suspense');
+    if (display.isCalm()) {
+      finish();
+      return;
+    }
+    const see = button('結果を見る', finish, 'primary');
+    parts.talk.replaceChildren(
+      nameTag(avatarOf(sibling)),
+      el('p', { className: 'line' }, 'さあ、どうなる……？'),
+      ...notes,
+      el('div', { className: 'row' }, see),
+    );
+    see.focus();
+    skipText = finish;
+    spin();
+  };
+
+  /** 全力で挑んだ結果なら、先に円を見せる。見せるものがあれば、trueを返す。 */
+  const spinAllOut = (
+    parts: Shell,
+    view: MatchView,
+    index: number,
+    open: () => void,
+  ) => {
+    const record = view.records[index];
+    if (record?.type !== 'chose' || !record.wheel || spun.has(index))
+      return false;
+    const { slices, landed } = record.wheel;
+    spinFirst(
+      parts,
+      view,
+      index,
+      slices.map(({ kind, share }) => ({ ...SLICES[kind], share })),
+      SLICES[landed].name,
+      [],
+      open,
+    );
+    return true;
+  };
+
   const showResult = (
     parts: Shell,
     view: MatchView,
@@ -1733,6 +2072,8 @@ export function mountGame(root: HTMLElement): void {
     const last = beat.records.at(-1) ?? 0;
     const record = view.records[last];
     if (record?.type !== 'chose') return;
+    if (spinAllOut(parts, view, last, () => showResult(parts, view, beat)))
+      return;
     sound.play(MOOD_SOUNDS[record.tone]);
     const { sibling } = record;
     const gave = beat.records.length > 1 && view.records[beat.records[0] ?? 0];
@@ -1755,6 +2096,7 @@ export function mountGame(root: HTMLElement): void {
       record.text,
       (isTyping) => pager(view, beat, 1, () => finish(beat, view), isTyping),
       changeList(view, record),
+      deedList(view, record),
       gave ? el('p', { className: 'note' }, recordLine(view, gave)) : false,
       record.support === 'missed' &&
         el(
@@ -2138,25 +2480,24 @@ export function mountGame(root: HTMLElement): void {
           el('p', { className: 'thanks' }, '困りごとも、なくなった。'),
       );
     };
-    const waiting = spotlight(view, record.sibling, script, 'soso');
-    parts.stage.show(
-      {
-        ...waiting,
-        actors: waiting.actors.map((actor) => ({ ...actor, bubble: '…' })),
-      },
-      '賭けの結果を待っている',
-    );
-    parts.place.textContent = '運命の分かれ道';
-    parts.talk.replaceChildren(
-      nameTag(who),
-      el('p', { className: 'line' }, 'さあ、どうなる……？'),
-      ...(cheers
+    if (spun.has(beat.record)) {
+      open();
+      return;
+    }
+    spinFirst(
+      parts,
+      view,
+      beat.record,
+      [
+        { name: '好転', look: 'best', share: record.odds },
+        { name: '悪化', look: 'worst', share: 1 - record.odds },
+      ],
+      isBetter ? '好転' : '悪化',
+      cheers
         ? [el('p', { className: 'note' }, `${cheers}が、応援している！`)]
-        : []),
+        : [],
+      open,
     );
-    sound.play('suspense');
-    if (display.isCalm()) open();
-    else later(open, SUSPENSE_TIME);
   };
 
   const showNow = (parts: Shell, view: MatchView) => {
@@ -2164,6 +2505,12 @@ export function mountGame(root: HTMLElement): void {
     if (view.contest) {
       showContest(parts, view, view.contest);
       return;
+    }
+    if (task.kind === 'gamble') {
+      const mine = view.records.findLastIndex(
+        ({ type, sibling }) => type === 'chose' && sibling === view.me.id,
+      );
+      if (spinAllOut(parts, view, mine, () => showNow(parts, view))) return;
     }
     const sceneId =
       task.kind === 'chooseScene' ? task.sceneId : (view.turn?.sceneId ?? null);
@@ -2206,7 +2553,9 @@ export function mountGame(root: HTMLElement): void {
         script.when,
       );
     }
-    const isMine = !['wait', 'cheer', 'love', 'cheerLove'].includes(task.kind);
+    const isMine = !['wait', 'read', 'cheer', 'love', 'cheerLove'].includes(
+      task.kind,
+    );
     const speaker = isMine ? view.me.id : (view.turn?.sibling ?? view.gambler);
     ask(
       parts,
@@ -2226,7 +2575,7 @@ export function mountGame(root: HTMLElement): void {
   const paintSize = ({ main, talk }: Shell) => {
     main.classList.toggle(
       'reading',
-      !talk.querySelector('.choices, .revealed'),
+      !talk.querySelector('.choices, .revealed, .deeds'),
     );
   };
 
@@ -2299,7 +2648,8 @@ export function mountGame(root: HTMLElement): void {
   const choiceLabel = (record: Extract<LifeRecord, { type: 'chose' }>) => {
     const { choices } = findScene(lifeCatalog, record.sceneId);
     const label = choices.find(({ id }) => id === record.choiceId)?.label ?? '';
-    return label.startsWith('「') ? label : `「${label}」`;
+    const words = label.startsWith('「') ? label : `「${label}」`;
+    return record.effort === 'all' ? `${words} 全力で！` : words;
   };
 
   /** 終わった対戦の、全員の一生を並べて見比べる。 */
@@ -2530,6 +2880,7 @@ export function mountGame(root: HTMLElement): void {
       beat.kind === 'now' && [
         view.task,
         selected,
+        hold,
         view.turn,
         view.gambler,
         view.revealed,
@@ -2546,6 +2897,10 @@ export function mountGame(root: HTMLElement): void {
     clearTimers();
     closeContest();
     shell.year.hidden = true;
+    if (view.task.kind !== 'gamble') {
+      wheel?.remove();
+      wheel = null;
+    }
     shell.talk.classList.remove('telling', 'popping');
     if (beat.kind !== 'now') asked = { key: '', count: 0, isDone: false };
     showBeat(shell, view, beat);

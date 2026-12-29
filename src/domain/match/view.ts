@@ -1,5 +1,6 @@
 import { awaited, type Contest } from '../minigame/contest.ts';
 import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
+import type { LifePillar } from '../life-catalog/types.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { type Outlook, outlookOf } from './gamble.ts';
 import { askableSiblings, owes } from './help.ts';
@@ -18,6 +19,12 @@ import {
 export type Task =
   | { readonly kind: 'chooseGoal' }
   | { readonly kind: 'chooseScene'; readonly sceneId: string }
+  /** 番の人が、何を選ぶかを読む。 */
+  | {
+      readonly kind: 'read';
+      readonly sibling: SiblingId;
+      readonly sceneId: string;
+    }
   | { readonly kind: 'reconsider' }
   | { readonly kind: 'playMinigame'; readonly replay: boolean }
   | {
@@ -57,6 +64,8 @@ export interface OtherSibling {
   readonly name: string;
   /** 今することを終えたか。何を選んだかは含めない。 */
   readonly decided: boolean;
+  /** 持っているとっておきの枚数。何かは見せない。 */
+  readonly cards: number;
   readonly bond: Bond | null;
   /** 対戦が終わってからだけ入る。 */
   readonly goalId?: string;
@@ -67,6 +76,8 @@ export interface MatchView {
   readonly familyId: string;
   readonly age: Milestone;
   readonly support: number;
+  /** 今の節目で伸びやすい柱。 */
+  readonly trend: LifePillar | null;
   readonly me: Sibling & { readonly decided: boolean };
   readonly others: readonly OtherSibling[];
   /** 自分も含めた並び順。どの端末でも同じになる。 */
@@ -135,8 +146,13 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
     case 'choosingGoals':
       return me.goalId ? wait : { kind: 'chooseGoal' };
     case 'choosing':
-      return Object.hasOwn(phase.choices, me.id) ||
-        !Object.hasOwn(phase.scenes, me.id)
+      if (!Object.hasOwn(phase.scenes, me.id)) {
+        const [turn] = Object.entries(phase.scenes);
+        return turn && !Object.hasOwn(phase.reads, me.id)
+          ? { kind: 'read', sibling: turn[0], sceneId: turn[1] }
+          : wait;
+      }
+      return Object.hasOwn(phase.choices, me.id)
         ? wait
         : { kind: 'chooseScene', sceneId: phase.scenes[me.id] ?? '' };
     case 'reconsidering':
@@ -229,10 +245,23 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
   if (record.type === 'chose') {
     const shown = { ...record };
     delete shown.changes;
-    return shown;
+    return {
+      ...shown,
+      ...(record.plays && {
+        plays: record.plays.map((play) =>
+          play.by === viewer
+            ? play
+            : { by: play.by, card: play.card, worked: play.worked },
+        ),
+      }),
+    };
   }
   return record;
 };
+
+/** 全員が決めるまでは、出したとっておきも、まだ持っているように見せる。AC-024-2。 */
+const publicCards = ({ phase }: MatchState, { id, hand }: Sibling): number =>
+  hand.length + ('plays' in phase && Object.hasOwn(phase.plays, id) ? 1 : 0);
 
 export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
   const me = state.siblings.find(({ id }) => id === viewer);
@@ -245,12 +274,14 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
     familyId: state.familyId,
     age: MILESTONES[state.milestoneIndex] ?? 65,
     support: state.support,
+    trend: state.trend,
     me: { ...me, decided: decided(me) },
     others: state.siblings
       .filter((sibling) => sibling !== me)
       .map((sibling) => ({
         id: sibling.id,
         name: sibling.name,
+        cards: publicCards(state, sibling),
         bond: sibling.bond,
         decided: decided(sibling),
         ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),

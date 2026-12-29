@@ -13,7 +13,6 @@ import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
 import { laterSeason } from '../../src/domain/life-catalog/script.ts';
 import { scripts } from '../../src/domain/life-catalog/scripts.ts';
 import {
-  choose,
   decideCheer,
   decideGamble,
   settleShowdown,
@@ -27,6 +26,7 @@ import {
   type SiblingId,
 } from '../../src/domain/shared/types.ts';
 import {
+  chooseUnread as choose,
   ageOf,
   begin,
   chooseGoals,

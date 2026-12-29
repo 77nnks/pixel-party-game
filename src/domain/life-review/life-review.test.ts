@@ -32,6 +32,7 @@ const gamble = {
   sibling: 'はる',
   milestone: 15,
   type: 'gambled',
+  odds: 0.5,
   sceneId: 'club-15',
   pillar: 'work',
   turned: 'better',

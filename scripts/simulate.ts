@@ -2,7 +2,7 @@
  * コンピューターどうしの対戦を繰り返し、勝ちやすさの偏りを調べる。
  * 使い方: npx tsx scripts/simulate.ts [回数]
  */
-import { decide } from '../src/domain/computer/computer.ts';
+import { decide, exertion } from '../src/domain/computer/computer.ts';
 import {
   PERSONALITIES,
   type Personality,
@@ -16,6 +16,7 @@ import {
   rankByHappiness,
   scoreLife,
 } from '../src/domain/match/happiness.ts';
+import { priceOf } from '../src/domain/match/price.ts';
 import { startMatch } from '../src/domain/match/match.ts';
 import type { MatchState } from '../src/domain/match/match-state.ts';
 import { findScene, isAvailable, pick } from '../src/domain/match/scenes.ts';
@@ -30,7 +31,14 @@ const wander = (view: MatchView, random: Random): Action | null => {
   if (task.kind === 'chooseScene') {
     const { choices } = findScene(lifeCatalog, task.sceneId);
     const open = choices.filter((c) => isAvailable(c, me, view.support));
-    return { kind: 'choose', choiceId: pick(open, random).id };
+    const choice = pick(open, random);
+    const calm = PERSONALITIES[3];
+    return {
+      kind: 'choose',
+      choiceId: choice.id,
+      ...(calm && exertion(view, choice, calm, random)),
+      effort: random() < 0.5 ? 'all' : 'steady',
+    };
   }
   if (task.kind === 'chooseGoal') {
     return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };
@@ -52,13 +60,18 @@ const plan = (view: MatchView, random: Random): Action | null => {
     const helpful = way.helpfulSkill ? me.skills[way.helpfulSkill] : 0;
     const skills = { ...me.skills };
     for (const skill of way.grows) skills[skill] += 1;
+    const price = priceOf(way);
     let sum = 0;
     let weights = 0;
     for (const { tone, pillars: changes } of way.aftermaths) {
       const weight = tone === 'good' ? 1 + helpful : 1;
       let pillars = me.pillars;
       for (const pillar of LIFE_PILLARS) {
-        pillars = changePillar(pillars, pillar, changes[pillar] ?? 0);
+        pillars = changePillar(
+          pillars,
+          pillar,
+          (changes[pillar] ?? 0) + (price[pillar] ?? 0),
+        );
       }
       const near =
         Math.min(1, pillars[goal.pillar] / goal.pillarLevel.short) +
@@ -71,7 +84,14 @@ const plan = (view: MatchView, random: Random): Action | null => {
   const [best] = findScene(lifeCatalog, task.sceneId)
     .choices.filter((c) => isAvailable(c, me, view.support))
     .sort((a, b) => value(b) - value(a));
-  return best ? { kind: 'choose', choiceId: best.id } : null;
+  const calm = PERSONALITIES[3];
+  return best && calm
+    ? {
+        kind: 'choose',
+        choiceId: best.id,
+        ...exertion(view, best, calm, random),
+      }
+    : null;
 };
 
 const totals = (state: MatchState) =>

@@ -18,13 +18,14 @@ import type {
   Choice,
   LifePillars,
 } from '../../src/domain/life-catalog/types.ts';
-import { choose } from '../../src/domain/match/match.ts';
+import { read } from '../../src/domain/match/match.ts';
 import type {
   MatchContext,
   MatchState,
 } from '../../src/domain/match/match-state.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
 import {
+  chooseUnread as choose,
   acceptAll,
   advanceTo,
   begin,
@@ -125,7 +126,10 @@ Then('ほかの人の帯には、番の人の名前が見える', function (this
     if (id === owner) continue;
     const guide = guideFor(this, id);
     assert.equal(guide.title, `${owner}の番`);
-    assert.equal(guide.isMyMove, false);
+    // 番の人が何を選ぶかを読む間だけ、することがある。仕様024。
+    assert.match(guide.action, new RegExp(owner));
+    this.match = read(this.match, id, null, this.setup);
+    assert.equal(guideFor(this, id).isMyMove, false);
   }
 });
 
@@ -193,7 +197,7 @@ Given(
   '{string} が、仕事が {int} のときに、仕事が {int} 上がる結果になった',
   function (this: GuideWorld, id: string, before: number, work: number) {
     this.owner = id;
-    this.match = afterResult(id, { work }, {}, { work: before });
+    this.match = afterResult(id, { work }, {}, { work: before, love: 0 });
   },
 );
 /** `id` の端末に届く記録から、`owner` の結果の変化を読む。 */

@@ -27,6 +27,9 @@ const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
       game.act({ kind: 'choose', choiceId: choice?.id ?? '' });
       break;
     }
+    case 'read':
+      game.act({ kind: 'read', choiceId: null });
+      break;
     case 'reconsider':
       game.act({ kind: 'reconsider', answer: 'compete' });
       break;

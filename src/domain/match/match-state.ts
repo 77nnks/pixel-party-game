@@ -10,6 +10,8 @@ import type {
 import type { Contest } from '../minigame/contest.ts';
 import type { Bond, LoveChoice } from '../romance/bond.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
+import type { Card, Play } from './cards.ts';
+import type { Effort, Wheel } from './effort.ts';
 import type { Turned } from './gamble.ts';
 
 export interface MatchContext {
@@ -27,6 +29,8 @@ export interface Sibling {
   readonly memories: readonly string[];
   /** 賭けられる残りの回数。 */
   readonly gamblesLeft: number;
+  /** 持っているとっておき。本人だけに見せる。 */
+  readonly hand: readonly Card[];
   /** 今の縁。ひとりなら、出会う前だけnull。 */
   readonly bond: Bond | null;
   /** 友達に戻ったか、告白がうまくいかなかった人。 */
@@ -62,10 +66,25 @@ export type LifeRecord = {
       readonly tone: Aftermath['tone'];
       readonly text: string;
       readonly support: 'used' | 'missed' | 'none';
+      /** なければ、堅実に進んだ。 */
+      readonly effort?: Effort;
+      /** 全力で挑んで、うまくいかなかった。 */
+      readonly failed?: true;
+      /** 結果の決まり方。どう転んでも同じなら入らない。 */
+      readonly wheel?: Wheel;
+      /** この結果に使われた、とっておき。使った順に並ぶ。 */
+      readonly plays?: readonly Played[];
+      /** 1人の番で、ほかの人が読んだこと。 */
+      readonly read?: {
+        readonly hits: readonly SiblingId[];
+        readonly misses: readonly SiblingId[];
+      };
       /** 上限や下限を反映した、実際の変化。本人だけに見せる。 */
       readonly changes?: {
         readonly pillars: Partial<Readonly<Record<LifePillar, number>>>;
         readonly skills: readonly Skill[];
+        /** 最後の節目で、いちばん苦しいところから立ち上がった。 */
+        readonly sprang?: true;
       };
     }
   /** 全員がゆずり合って、だれも使わなかったときは、相手がいない。 */
@@ -86,6 +105,8 @@ export type LifeRecord = {
       readonly sceneId: string;
       readonly pillar: LifePillar;
       readonly turned: Turned;
+      /** 好転する割合。 */
+      readonly odds: number;
       readonly cheeredBy: readonly SiblingId[];
       /** 好転して、困りごとがなくなった。 */
       readonly settled?: true;
@@ -111,6 +132,16 @@ export type LifeRecord = {
       }[];
     }
 );
+
+export interface Played {
+  readonly by: SiblingId;
+  readonly card: Card;
+  /** 効いたか。便乗は、一緒に下がったときもfalse。 */
+  readonly worked: boolean;
+  /** 動いた柱と、使った人にとっての量。関わった2人だけに見せる。 */
+  readonly pillar?: LifePillar;
+  readonly amount?: number;
+}
 
 /** ミニゲームをする理由。望みが重なった勝負か、家族の行事か。 */
 export type Occasion = 'showdown' | 'family';
@@ -146,6 +177,10 @@ interface SceneRound {
   /** この回に選ぶ人と場面。1人の番のときは、1人分だけ。 */
   readonly scenes: BySibling<string>;
   readonly choices: BySibling<string>;
+  readonly efforts: BySibling<Effort>;
+  readonly plays: BySibling<Play>;
+  /** 番の人が何を選ぶかの読み。読まなければnull。家族の場面では使わない。 */
+  readonly reads: BySibling<string | null>;
 }
 
 /** 直前の対戦のうち、次の対戦で重ならないようにするもの。 */
@@ -216,6 +251,8 @@ export interface MatchState {
   /** 家の力の残り。何人分かで表す。 */
   readonly support: number;
   readonly gratitudes: readonly Gratitude[];
+  /** 今の節目で伸びやすい柱。まだ吹いていなければnull。仕様025。 */
+  readonly trend: LifePillar | null;
   /** この対戦で届いた場面。 */
   readonly dealtScenes: readonly string[];
   /** 直前の対戦で届いた場面。ほかにあれば、後回しにする。 */

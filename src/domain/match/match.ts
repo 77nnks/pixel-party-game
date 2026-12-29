@@ -6,6 +6,7 @@ import {
   type LifeLength,
   type LifePillar,
   type LifePillars,
+  type Path,
   SKILLS,
   type Skill,
   type Skills,
@@ -35,8 +36,26 @@ import {
   prospectOf,
   ROMANCE,
 } from '../romance/bond.ts';
-import { centralPillar, GAMBLES, TURN, turn } from './gamble.ts';
-import { changePillar } from './happiness.ts';
+import {
+  type Card,
+  CARD_EFFECT,
+  draw,
+  HAND,
+  isForOther,
+  type Play,
+} from './cards.ts';
+import { ALL_OUT, type Effort, failChance, wheelOf } from './effort.ts';
+import { priceOf } from './price.ts';
+import {
+  centralPillar,
+  GAMBLES,
+  TURN,
+  TURN_FINALE,
+  turn,
+  oddsOf,
+} from './gamble.ts';
+import { progressOf } from './goal-progress.ts';
+import { changePillar, scoreLife } from './happiness.ts';
 import { askableSiblings, recoverByOutsider, settleRequest } from './help.ts';
 import {
   type Answer,
@@ -48,6 +67,7 @@ import {
   type MatchState,
   type Occasion,
   type PhaseOf,
+  type Played,
   type Reconsideration,
   RuleViolation,
   type Sibling,
@@ -76,6 +96,10 @@ const GOAL_CANDIDATES = 3;
 const STARTING_LEVEL = 2;
 /** 全員がゆずり合ったときに、きょうだい仲が深まる量（仮）。 */
 const MUTUAL_YIELD = 1;
+/** 追い風の柱が、余分に上がる量（仮）。 */
+const TREND = 1;
+/** 読みが当たった人に起きること（仮）。 */
+const READ_REWARD = { siblings: 1 } as const;
 
 export interface MatchSetup {
   readonly lifeLength: LifeLength;
@@ -154,6 +178,7 @@ export function startMatch(
       pillars: STARTING_PILLARS,
       memories: [],
       gamblesLeft: GAMBLES,
+      hand: [],
       bond: null,
       pastLoves: [],
     })),
@@ -163,6 +188,7 @@ export function startMatch(
     turnRounds: 0,
     support: 0,
     gratitudes: [],
+    trend: null,
     dealtScenes: [],
     seenBefore: previous?.scenes ?? [],
     records: [],
@@ -223,7 +249,22 @@ function enterMilestone(
     ({ id }) => id === state.familyId,
   );
   const support = state.support + (family?.support[milestone] ?? 0);
-  return deal({ ...state, milestoneIndex, round: 0, support }, context);
+  const { random } = context;
+  const siblings = state.siblings.map((sibling) => ({
+    ...sibling,
+    hand: draw(sibling.hand, random, milestoneIndex === 0 ? HAND.first : 1),
+  }));
+  const trend =
+    milestoneIndex === 0
+      ? null
+      : pick(
+          LIFE_PILLARS.filter((pillar) => pillar !== state.trend),
+          random,
+        );
+  return deal(
+    { ...state, siblings, trend, milestoneIndex, round: 0, support },
+    context,
+  );
 }
 
 /** 次の場面を届ける。届ける場面がなくなったら、節目を終える。 */
@@ -239,7 +280,7 @@ function deal(state: MatchState, context: MatchContext): MatchState {
     (id) => findScene(catalog, id).family,
   );
   if (shared) {
-    return { ...dealt, phase: { kind: 'choosing', scenes, choices: {} } };
+    return { ...dealt, phase: { kind: 'choosing', ...openRound(scenes) } };
   }
 
   const first = state.turnRounds % state.siblings.length;
@@ -250,6 +291,14 @@ function deal(state: MatchState, context: MatchContext): MatchState {
   return startTurn({ ...dealt, turnRounds: state.turnRounds + 1, upcoming });
 }
 
+export const openRound = (scenes: SceneRound['scenes']): SceneRound => ({
+  scenes,
+  choices: {},
+  efforts: {},
+  plays: {},
+  reads: {},
+});
+
 const startTurn = (state: MatchState): MatchState => {
   const [turn, ...upcoming] = state.upcoming;
   if (!turn) throw new RuleViolation('次の番がありません');
@@ -257,7 +306,7 @@ const startTurn = (state: MatchState): MatchState => {
   return {
     ...state,
     upcoming,
-    phase: { kind: 'choosing', scenes, choices: {} },
+    phase: { kind: 'choosing', ...openRound(scenes) },
   };
 };
 
@@ -559,22 +608,68 @@ const holdFamilyEvent = (
   return { ...state, phase: { kind: 'familyEvent', contest } };
 };
 
-type SceneRound = Pick<PhaseOf<'choosing'>, 'scenes' | 'choices'>;
+type SceneRound = Omit<PhaseOf<'choosing'>, 'kind'>;
 
 const chosen = (
   { catalog }: MatchContext,
-  { scenes, choices }: SceneRound,
+  { scenes, choices }: Pick<SceneRound, 'scenes' | 'choices'>,
   id: SiblingId,
 ) => {
   const scene = findScene(catalog, scenes[id] ?? '');
   return { scene, choice: findChoice(scene, choices[id] ?? '') };
 };
 
+const roundOf = ({
+  scenes,
+  choices,
+  efforts,
+  plays,
+  reads,
+}: SceneRound): SceneRound => ({ scenes, choices, efforts, plays, reads });
+
+/** 番を見ている人。家族の場面では、だれもいない。 */
+export const readersOf = (
+  { siblings }: Pick<MatchState, 'siblings'>,
+  scenes: SceneRound['scenes'],
+): SiblingId[] =>
+  siblings.map(({ id }) => id).filter((id) => !Object.hasOwn(scenes, id));
+
+/** とっておきを手札から出す。使えなければ、決まりに合わない。 */
+const playCard = (
+  state: MatchState,
+  id: SiblingId,
+  play: Play | undefined,
+  targets: readonly SiblingId[],
+): MatchState => {
+  if (!play) return state;
+  const { hand } = siblingOf(state, id);
+  if (!hand.includes(play.card)) {
+    throw new RuleViolation('持っていない、とっておきです');
+  }
+  if (
+    isForOther(play.card)
+      ? play.to === undefined || !targets.includes(play.to)
+      : play.to !== undefined
+  ) {
+    throw new RuleViolation('この相手には使えません');
+  }
+  return changeSibling(state, id, (sibling) => ({
+    ...sibling,
+    hand: sibling.hand.filter((card) => card !== play.card),
+  }));
+};
+
+export interface Extras {
+  readonly effort?: Effort | undefined;
+  readonly play?: Play | undefined;
+}
+
 export function choose(
   state: MatchState,
   id: SiblingId,
   choiceId: string,
   context: MatchContext,
+  { effort = 'steady', play }: Extras = {},
 ): MatchState {
   const phase = phaseOf(state, 'choosing');
   const sibling = siblingOf(state, id);
@@ -582,23 +677,74 @@ export function choose(
     throw new RuleViolation('ほかの人の番です');
   }
   once(phase.choices, id);
-  const round = {
-    scenes: phase.scenes,
+  const round: SceneRound = {
+    ...roundOf(phase),
     choices: { ...phase.choices, [id]: choiceId },
+    efforts: { ...phase.efforts, [id]: effort },
+    plays: play ? { ...phase.plays, [id]: play } : phase.plays,
   };
   if (!isAvailable(chosen(context, round, id).choice, sibling, state.support)) {
     throw new RuleViolation('今は選べない道です');
   }
-  const members = state.siblings
-    .map((other) => other.id)
-    .filter((other) => Object.hasOwn(phase.scenes, other));
-  if (members.some((other) => !Object.hasOwn(round.choices, other))) {
+  const others = Object.keys(phase.scenes).filter((other) => other !== id);
+  return settleRound(playCard(state, id, play, others), round, context);
+}
+
+/** 番の人が何を選ぶかを、こっそり読む。読まないならnull。仕様024。 */
+export function read(
+  state: MatchState,
+  id: SiblingId,
+  choiceId: string | null,
+  context: MatchContext,
+  play?: Play,
+): MatchState {
+  const phase = phaseOf(state, 'choosing');
+  siblingOf(state, id);
+  if (Object.hasOwn(phase.scenes, id)) {
+    throw new RuleViolation('自分の番です');
+  }
+  once(phase.reads, id);
+  const owners = Object.keys(phase.scenes);
+  if (choiceId !== null) {
+    const scene = findScene(
+      context.catalog,
+      phase.scenes[owners[0] ?? ''] ?? '',
+    );
+    findChoice(scene, choiceId);
+  }
+  if (play && !isForOther(play.card)) {
+    throw new RuleViolation('ほかの人の番には使えません');
+  }
+  const round: SceneRound = {
+    ...roundOf(phase),
+    reads: { ...phase.reads, [id]: choiceId },
+    plays: play ? { ...phase.plays, [id]: play } : phase.plays,
+  };
+  return settleRound(playCard(state, id, play, owners), round, context);
+}
+
+/** 選ぶ人と読む人が、全員決めたら公開する。 */
+function settleRound(
+  state: MatchState,
+  round: SceneRound,
+  context: MatchContext,
+): MatchState {
+  const members = Object.keys(round.scenes);
+  if (
+    members.some((other) => !Object.hasOwn(round.choices, other)) ||
+    readersOf(state, round.scenes).some(
+      (other) => !Object.hasOwn(round.reads, other),
+    )
+  ) {
     return { ...state, phase: { kind: 'choosing', ...round } };
   }
 
-  const claimants = members.filter(
-    (other) => chosen(context, round, other).choice.claim,
-  );
+  const claimants = state.siblings
+    .map(({ id }) => id)
+    .filter(
+      (other) =>
+        members.includes(other) && chosen(context, round, other).choice.claim,
+    );
   return claimants.length > state.support
     ? {
         ...state,
@@ -623,15 +769,15 @@ export function reconsider(
     return { ...state, phase: { ...phase, answers } };
   }
 
-  const { scenes, choices, claimants } = phase;
+  const { claimants } = phase;
+  const round = roundOf(phase);
   const contenders = claimants.filter((other) => answers[other] === 'compete');
   if (contenders.length > state.support) {
     return {
       ...state,
       phase: {
         kind: 'showdown',
-        scenes,
-        choices,
+        ...round,
         claimants,
         contenders,
         contest: contestOf(state, contenders, context),
@@ -639,7 +785,7 @@ export function reconsider(
     };
   }
   const yielders = claimants.filter((other) => answers[other] === 'yield');
-  return reflect(state, { scenes, choices }, contenders, yielders, context);
+  return reflect(state, round, contenders, yielders, context);
 }
 
 /** ミニゲームの記録を1人分受け取る。順位が決まると、続きへ進む。 */
@@ -717,7 +863,8 @@ export function settleShowdown(
   ranking: Ranking,
   context: MatchContext,
 ): MatchState {
-  const { scenes, choices, claimants, contenders } = phaseOf(state, 'showdown');
+  const phase = phaseOf(state, 'showdown');
+  const { claimants, contenders } = phase;
   if (
     ranking.length !== contenders.length ||
     contenders.some((id) => !ranking.includes(id))
@@ -726,7 +873,7 @@ export function settleShowdown(
   }
   return reflect(
     state,
-    { scenes, choices },
+    roundOf(phase),
     ranking.slice(0, state.support),
     claimants.filter((id) => !contenders.includes(id)),
     context,
@@ -747,6 +894,201 @@ const movedPillars = (
 const grow = (skills: Skills, grown: readonly Skill[]): Skills =>
   grown.reduce((all, skill) => ({ ...all, [skill]: all[skill] + 1 }), skills);
 
+/** 全力で挑んで、うまくいかなかったときの文章。 */
+const FAILURES = [
+  'はりきりすぎて、空回りした。',
+  'あと一歩のところで、つまずいた。',
+  '勢いよく飛び出して、派手に転んだ。',
+  '力が入りすぎて、うまくいかなかった。',
+] as const;
+
+/** 最後の節目で、幸せ点がいちばん低い人が、余分に上がる段階（仮）。仕様023。 */
+const SPRING_BACK = 2;
+
+const weakestOf = (pillars: LifePillars): LifePillar =>
+  LIFE_PILLARS.reduce((low, each) =>
+    pillars[each] < pillars[low] ? each : low,
+  );
+
+/** いちばん苦労している人。並んでいれば、いないことにする。 */
+const underdogOf = (
+  { siblings, lifeLength }: MatchState,
+  { goals }: LifeCatalog,
+): SiblingId | null => {
+  const totals = siblings.map((sibling) => {
+    const goal = goals.find(({ id }) => id === sibling.goalId);
+    const progress = goal ? progressOf(goal, sibling, lifeLength) : 'little';
+    return {
+      id: sibling.id,
+      total: scoreLife(sibling.pillars, progress).total,
+    };
+  });
+  const least = Math.min(...totals.map(({ total }) => total));
+  const [last, ...tied] = totals.filter(({ total }) => total === least);
+  return last && tied.length === 0 ? last.id : null;
+};
+
+/** 結果の中心になった柱と、その動き。 */
+interface Center {
+  readonly pillar: LifePillar;
+  readonly change: number;
+}
+
+type Changes = Partial<Record<LifePillar, number>>;
+
+const sumChanges = (...all: readonly Changes[]): Changes =>
+  Object.fromEntries(
+    LIFE_PILLARS.map((pillar) => [
+      pillar,
+      all.reduce((sum, each) => sum + (each[pillar] ?? 0), 0),
+    ]),
+  );
+
+/** 追い風の柱は、上がるときに1段階多く上がる。仕様025。 */
+const withTrend = (changes: Changes, trend: LifePillar | null): Changes =>
+  trend && (changes[trend] ?? 0) > 0
+    ? sumChanges(changes, { [trend]: TREND })
+    : changes;
+
+/** 堅実か全力か、お守りがあるかを合わせて、起きることを決める。仕様023。 */
+function settleOutcome(
+  path: Path,
+  sibling: Sibling,
+  effort: Effort,
+  card: Card | undefined,
+  { random }: MatchContext,
+) {
+  const skill = path.helpfulSkill ? sibling.skills[path.helpfulSkill] : 0;
+  const safe = path.aftermaths.filter(({ tone }) => tone !== 'bad');
+  const isGuarded = card === 'charm';
+  const way =
+    isGuarded && safe.length > 0 ? { ...path, aftermaths: safe } : path;
+  const fail = effort === 'all' ? (isGuarded ? 0 : failChance(skill)) : null;
+  const failed = fail !== null && fail > 0 && random() < fail;
+  const aftermath = pickAftermath(way, sibling, random);
+  const landed = failed ? 'fail' : aftermath.tone === 'good' ? 'great' : 'good';
+  return {
+    aftermath,
+    skill,
+    failed: failed || undefined,
+    pillar: centralPillar(path, aftermath),
+    wheel: wheelOf(way, skill, fail, landed),
+  };
+}
+
+/** 結果に、使われたとっておきを足す。 */
+const addPlayed = (
+  state: MatchState,
+  to: SiblingId,
+  played: Played,
+): MatchState => {
+  const at = state.records.findLastIndex(
+    ({ type, sibling }) => type === 'chose' && sibling === to,
+  );
+  return {
+    ...state,
+    records: state.records.map((each, i) =>
+      i === at && each.type === 'chose'
+        ? { ...each, plays: [...(each.plays ?? []), played] }
+        : each,
+    ),
+  };
+};
+
+/** ほかの人の結果に使われた、とっておきを効かせる。 */
+const settlePlays = (
+  state: MatchState,
+  { plays }: SceneRound,
+  centers: Readonly<Record<SiblingId, Center>>,
+  { random }: MatchContext,
+): MatchState =>
+  state.siblings.reduce((next, { id: by }) => {
+    const play = plays[by];
+    const to = play?.to;
+    const center = to === undefined ? undefined : centers[to];
+    if (!play || to === undefined || !center) return next;
+    const { pillar, change } = center;
+    const move = (state: MatchState, id: SiblingId, changes: Changes) =>
+      changeSibling(state, id, (sibling) => ({
+        ...sibling,
+        pillars: addPillars(sibling.pillars, changes),
+      }));
+    const done = (state: MatchState, amount: number) =>
+      addPlayed(state, to, {
+        by,
+        card: play.card,
+        worked: amount > 0,
+        pillar,
+        amount,
+      });
+    switch (play.card) {
+      case 'share': {
+        const { up, down } = CARD_EFFECT.share;
+        const amount = change > 0 ? up : change < 0 ? down : 0;
+        return done(move(next, by, { [pillar]: amount }), amount);
+      }
+      case 'yell': {
+        const { siblings } = CARD_EFFECT.yell;
+        const cheered = move(
+          next,
+          to,
+          sumChanges({ [pillar]: CARD_EFFECT.yell.pillar }, { siblings }),
+        );
+        return done(move(cheered, by, { siblings }), siblings);
+      }
+      case 'steal': {
+        if (change <= 0) return done(next, 0);
+        const taken = move(next, to, { [pillar]: -CARD_EFFECT.steal });
+        const got = move(
+          taken,
+          by,
+          sumChanges(
+            { [pillar]: CARD_EFFECT.steal },
+            { siblings: CARD_EFFECT.grudge },
+          ),
+        );
+        // 取られた人には、おわびに1枚届く。
+        return done(
+          changeSibling(got, to, (sibling) => ({
+            ...sibling,
+            hand: draw(sibling.hand, random),
+          })),
+          CARD_EFFECT.steal,
+        );
+      }
+      default:
+        return next;
+    }
+  }, state);
+
+/** 読みが当たった人は、番の人との仲が深まる。仕様024。 */
+const settleReads = (
+  state: MatchState,
+  { reads, choices }: SceneRound,
+): MatchState => {
+  const answers = Object.entries(reads).filter(([, answer]) => answer !== null);
+  const [choice] = Object.values(choices);
+  if (answers.length === 0) return state;
+  const hits = answers.flatMap(([id, answer]) =>
+    answer === choice ? [id] : [],
+  );
+  const misses = answers.flatMap(([id]) => (hits.includes(id) ? [] : [id]));
+  const reward = (next: MatchState, id: SiblingId, changes: Changes) =>
+    changeSibling(next, id, (sibling) => ({
+      ...sibling,
+      pillars: addPillars(sibling.pillars, changes),
+    }));
+  const next = hits.reduce((all, id) => reward(all, id, READ_REWARD), state);
+  return {
+    ...next,
+    records: next.records.map((each, i) =>
+      i === next.records.length - 1 && each.type === 'chose'
+        ? { ...each, read: { hits, misses } }
+        : each,
+    ),
+  };
+};
+
 /** 公開した選択を、選んだ人の人生に反映する。 */
 function reflect(
   state: MatchState,
@@ -756,6 +1098,9 @@ function reflect(
   context: MatchContext,
 ): MatchState {
   const milestone = milestoneOf(state);
+  // 最後の節目では、全力の上がり下がりが大きくなる。
+  const finale = milestone === 65 ? ALL_OUT.finale : 0;
+  const underdog = milestone === 65 ? underdogOf(state, context.catalog) : null;
   const members = state.siblings
     .map(({ id }) => id)
     .filter((id) => Object.hasOwn(round.scenes, id));
@@ -790,35 +1135,44 @@ function reflect(
   };
   const troubles: Record<SiblingId, Trouble> = {};
   const chances: GambleChance[] = [];
+  const centers: Record<SiblingId, Center> = {};
   for (const id of order) {
     const { scene, choice } = chosen(context, round, id);
     const missed = choice.claim !== undefined && !users.includes(id);
     const path = missed && choice.claim ? choice.claim.otherwise : choice;
     const sibling = siblingOf(state, id);
-    const aftermath = pickAftermath(path, sibling, context.random);
-    if (aftermath.trouble) troubles[id] = aftermath.trouble;
+    const effort = round.efforts[id] ?? 'steady';
+    const own = round.plays[id];
+    const outcome = settleOutcome(path, sibling, effort, own?.card, context);
+    const { aftermath, pillar, skill, failed } = outcome;
+    if (aftermath.trouble && !failed) troubles[id] = aftermath.trouble;
     if (sibling.gamblesLeft > 0) {
-      chances.push({
-        sibling: id,
-        sceneId: scene.id,
-        pillar: centralPillar(path, aftermath),
-        skill: path.helpfulSkill ? sibling.skills[path.helpfulSkill] : 0,
-      });
+      chances.push({ sibling: id, sceneId: scene.id, pillar, skill });
     }
-    const pillars = Object.entries({
-      ...aftermath.pillars,
-      ...(mutual.includes(id) && {
-        siblings: (aftermath.pillars.siblings ?? 0) + MUTUAL_YIELD,
-      }),
-    }).reduce(
-      (all, [pillar, amount]) =>
-        changePillar(all, pillar as keyof LifePillars, amount),
-      sibling.pillars,
+    const changes = withTrend(
+      failed
+        ? { [pillar]: ALL_OUT.fail - finale }
+        : sumChanges(
+            aftermath.pillars,
+            effort === 'all' ? { [pillar]: ALL_OUT.up + finale } : {},
+            priceOf(path),
+            id === underdog
+              ? { [weakestOf(sibling.pillars)]: SPRING_BACK }
+              : {},
+            mutual.includes(id) ? { siblings: MUTUAL_YIELD } : {},
+          ),
+      state.trend,
     );
+    // 柱が上限か下限で止まった分は、とっておきの相手にしない。
+    centers[id] = {
+      pillar,
+      change:
+        addPillars(sibling.pillars, changes)[pillar] - sibling.pillars[pillar],
+    };
     next = {
       ...changeSibling(next, id, (lived) => ({
         ...lived,
-        pillars,
+        pillars: addPillars(lived.pillars, changes),
         skills: grow(lived.skills, path.grows),
         memories: path.memory
           ? [...lived.memories, path.memory]
@@ -836,17 +1190,48 @@ function reflect(
           sceneId: scene.id,
           choiceId: choice.id,
           path: path.label,
-          tone: aftermath.tone,
-          text: aftermath.text,
+          tone: failed ? 'bad' : aftermath.tone,
+          text: failed ? pick(FAILURES, context.random) : aftermath.text,
           support: missed ? 'missed' : choice.claim ? 'used' : 'none',
+          effort,
+          ...(failed && { failed }),
+          ...(outcome.wheel && { wheel: outcome.wheel }),
+          ...(own &&
+            !isForOther(own.card) && {
+              plays: [{ by: id, card: own.card, worked: true }],
+            }),
           changes: {
-            pillars: movedPillars(sibling.pillars, pillars),
+            pillars: {},
             skills: [...new Set(path.grows)],
+            ...(id === underdog && !failed && { sprang: true as const }),
           },
         },
       ],
     };
   }
+  next = settlePlays(next, round, centers, context);
+  next = settleReads(next, round);
+  const before = state.siblings;
+  next = {
+    ...next,
+    // ほかの人のとっておきと読みの分まで足した後で、実際に動いた分を残す。
+    records: next.records.map((each, i) =>
+      i >= state.records.length && each.type === 'chose'
+        ? {
+            ...each,
+            changes: {
+              pillars: movedPillars(
+                before.find(({ id }) => id === each.sibling)?.pillars ??
+                  STARTING_PILLARS,
+                siblingOf(next, each.sibling).pillars,
+              ),
+              skills: each.changes?.skills ?? [],
+              ...(each.changes?.sprang && { sprang: true as const }),
+            },
+          }
+        : each,
+    ),
+  };
   return offerGamble(next, chances, troubles, context);
 }
 
@@ -926,7 +1311,12 @@ export function decideCheer(
   const settled = turned === 'better' && Object.hasOwn(phase.troubles, gambler);
   const next = changeSibling(state, gambler, (sibling) => ({
     ...sibling,
-    pillars: changePillar(sibling.pillars, pillar, TURN[turned]),
+    pillars: changePillar(
+      sibling.pillars,
+      pillar,
+      TURN[turned] +
+        (turned === 'better' && milestoneOf(state) === 65 ? TURN_FINALE : 0),
+    ),
     gamblesLeft: sibling.gamblesLeft - 1,
   }));
   return offerGamble(
@@ -941,6 +1331,7 @@ export function decideCheer(
           sceneId,
           pillar,
           turned,
+          odds: oddsOf(skill, cheeredBy.length),
           cheeredBy,
           ...(settled ? { settled } : {}),
         },

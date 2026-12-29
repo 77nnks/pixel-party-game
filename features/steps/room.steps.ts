@@ -1,3 +1,4 @@
+import { openRound } from '../../src/domain/match/match.ts';
 import assert from 'node:assert/strict';
 import { Before, Given, Then, When, World } from '@cucumber/cucumber';
 import { pacingOf } from '../../src/application/pacing.ts';
@@ -731,8 +732,9 @@ const SITUATIONS: Readonly<Record<string, (world: RoomWorld) => void>> = {
       support: 1,
       phase: {
         kind: 'choosing',
-        scenes: Object.fromEntries(everyone.map((id) => [id, 'savings-18'])),
-        choices: {},
+        ...openRound(
+          Object.fromEntries(everyone.map((id) => [id, 'savings-18'])),
+        ),
       },
     });
     const claim =
@@ -880,7 +882,7 @@ Then(
     const view = viewOf(this, name);
     const { lead } = pacingOf(talkSeenBy(this, name), view, present(this));
     assert.equal(lead, 'owner');
-    assert.equal(view.task.kind, 'wait');
+    assert.equal(view.task.kind, 'read');
   },
 );
 Given('{string} の番である', function (this: RoomWorld, name: string) {
@@ -1087,8 +1089,9 @@ const openSavings = (world: RoomWorld) => {
     records: [],
     phase: {
       kind: 'choosing',
-      scenes: Object.fromEntries(everyone.map((id) => [id, 'savings-18'])),
-      choices: {},
+      ...openRound(
+        Object.fromEntries(everyone.map((id) => [id, 'savings-18'])),
+      ),
     },
   });
 };

@@ -1,3 +1,4 @@
+import { openRound } from '../../src/domain/match/match.ts';
 import assert from 'node:assert/strict';
 import { After, AfterAll, Given, Then, When, World } from '@cucumber/cucumber';
 import type { Browser, Locator, Page } from 'playwright-core';
@@ -153,10 +154,9 @@ export const savings = () =>
     support: 1,
     phase: {
       kind: 'choosing',
-      scenes: Object.fromEntries(
-        state.siblings.map(({ id }) => [id, 'savings-18']),
+      ...openRound(
+        Object.fromEntries(state.siblings.map(({ id }) => [id, 'savings-18'])),
       ),
-      choices: {},
     },
   }));
 /** 問いかけの文字が出始めたところで止める。 */
@@ -166,7 +166,7 @@ export const askSavings = async (world: ScreenWorld): Promise<void> => {
 };
 /** 絵を押して、残りの文字を全部出す。 */
 export const skipText = ({ page }: Pick<ScreenWorld, 'page'>) =>
-  page.locator('.stage canvas').click();
+  page.locator('.stage canvas').first().click();
 const openSavings = async (world: ScreenWorld): Promise<void> => {
   await askSavings(world);
   await skipText(world);
@@ -236,11 +236,13 @@ const pressChoice = async function (this: ScreenWorld) {
   await this.page.locator('.choice').last().click();
 };
 When('選択肢を 1 回押す', pressChoice);
-When('同じ選択肢をもう一度押す', pressChoice);
+When('「堅実に」を押す', async function (this: ScreenWorld) {
+  await this.page.locator('.choice', { hasText: '堅実に' }).click();
+});
 Then('まだ決まらず、確認が見える', async function (this: ScreenWorld) {
-  assert.equal(
-    await this.page.locator('.choice.active small').textContent(),
-    'もう一度押すと決まります',
+  assert.match(
+    (await this.page.locator('.choice.active').textContent()) ?? '',
+    /選び直せる/,
   );
 });
 Then(
