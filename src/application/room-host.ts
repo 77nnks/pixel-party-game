@@ -74,10 +74,15 @@ export const openRoom = (code: string, now: number): SavedRoom => ({
   tokens: {},
 });
 
-const viewOf = (room: Room, me: SiblingId, now: number): RoomView => {
+const viewOf = (
+  room: Room,
+  me: SiblingId,
+  now: number,
+  catalog: LifeCatalog,
+): RoomView => {
   const { play } = room;
   const isBorn = play?.state.siblings.some(({ id }) => id === me);
-  const results = play && resultsOf(play.state);
+  const results = play && resultsOf(play.state, catalog);
   return {
     code: room.code,
     me,
@@ -152,7 +157,7 @@ export function hostRoom(
     if (!room) return [];
     return presentIn(room).map((id) => ({
       to: id,
-      message: { type: 'room', room: viewOf(room, id, now) },
+      message: { type: 'room', room: viewOf(room, id, now, catalog) },
     }));
   };
 

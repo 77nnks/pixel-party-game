@@ -476,6 +476,28 @@ Then('30 歳の節目から、全員で続きを遊べる', function (this: Room
   assert.equal(JSON.stringify(stateOf(this)), this.before);
   reach(this, 45);
 });
+When(
+  '別の目標を載せた人生カタログの部屋で2人が最後まで遊ぶ',
+  function (this: RoomWorld) {
+    const catalog = {
+      ...lifeCatalog,
+      goals: lifeCatalog.goals.map((goal) => ({
+        ...goal,
+        id: '別-' + goal.id,
+      })),
+    };
+    this.host = hostRoom(openRoom(CODE, this.now), { ...tools(), catalog });
+    begin(this, NAMES.slice(0, 2));
+    playUntil(this, () => viewOf(this, 'あき').task.kind === 'finished');
+  },
+);
+Then('2人にそのカタログの目標と同じ順位表が届く', function (this: RoomWorld) {
+  const results = playOf(this, 'あき').results;
+  assert.equal(results?.length, 2);
+  assert.ok(results?.every((result) => result.goalId.startsWith('別-')));
+  assert.deepEqual(playOf(this, 'はる').results, results);
+});
+
 Given('結果発表が終わった', function (this: RoomWorld) {
   begin(this, NAMES.slice(0, 2));
   playUntil(this, () => viewOf(this, 'あき').task.kind === 'finished');
