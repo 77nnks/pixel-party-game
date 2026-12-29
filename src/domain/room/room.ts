@@ -243,8 +243,11 @@ export function start(room: Room, id: SiblingId, context: RoomContext): Room {
 const markOf = ({ milestoneIndex, round }: MatchState, task: Task): string =>
   JSON.stringify([milestoneIndex, round, task]);
 
-export const taskMark = ({ play }: Room, id: SiblingId): string =>
-  play?.clocks[id]?.task ?? '';
+/** 保存済みの時計は変えず、端末とやり取りする印で対戦を区別する。 */
+export const taskMark = ({ play }: Room, id: SiblingId): string => {
+  const clock = play?.clocks[id];
+  return play && clock ? `${play.number}:${clock.task}` : '';
+};
 
 const deadlineOf = (state: MatchState, id: SiblingId, clock: Clock) => {
   const { task } = viewFor(state, id);
