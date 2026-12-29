@@ -43,7 +43,25 @@ export const isAvailable = (
   (!choice.claim || support > 0);
 
 /** 大人として数え始める年齢（仮）。仕様004。 */
-const ADULT = 22;
+export const ADULT = 22;
+
+/** 大人になってから、続きへ行った思い出。 */
+const returnedMemories = (
+  catalog: LifeCatalog,
+  { id }: Sibling,
+  records: readonly LifeRecord[],
+): string[] =>
+  records.flatMap((record) =>
+    record.type === 'chose' &&
+    record.sibling === id &&
+    record.milestone >= ADULT
+      ? (findScene(catalog, record.sceneId).followsMemory ?? [])
+      : [],
+  );
+
+export const hasReturned = (
+  ...args: Parameters<typeof returnedMemories>
+): boolean => returnedMemories(...args).length > 0;
 
 /**
  * 大人になってから、まだ続きが届いていない思い出。1つの思い出が、大人に何度も返らないようにする。
@@ -54,13 +72,7 @@ export const waitingMemories = (
   sibling: Sibling,
   records: readonly LifeRecord[],
 ): string[] => {
-  const returned = records.flatMap((record) =>
-    record.type === 'chose' &&
-    record.sibling === sibling.id &&
-    record.milestone >= ADULT
-      ? [findScene(catalog, record.sceneId).followsMemory]
-      : [],
-  );
+  const returned = returnedMemories(catalog, sibling, records);
   return sibling.memories.filter((memory) => !returned.includes(memory));
 };
 

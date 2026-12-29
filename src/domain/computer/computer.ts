@@ -181,6 +181,7 @@ export function decide(
       return { kind: 'chooseFocus', pillar };
     }
     case 'chooseSpot': {
+      if (task.reachable.length === 0) return { kind: 'roll' };
       const goal = catalog.goals.find(({ id }) => id === me.goalId);
       const appeal = ({ sceneId, follows, meets }: Spot) => {
         const ways = findScene(catalog, sceneId)
@@ -192,7 +193,7 @@ export function decide(
           (meets.length > 0 ? MEETING * personality.likes.siblings : 0)
         );
       };
-      const spot = weightedPick(task.spots, appeal, random);
+      const spot = weightedPick(task.reachable, appeal, random);
       return { kind: 'go', sceneId: spot.sceneId };
     }
     case 'chooseScene': {

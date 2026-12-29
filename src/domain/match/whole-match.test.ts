@@ -4,6 +4,7 @@ import { PERSONALITIES } from '../computer/personality.ts';
 import { lifeCatalog } from '../life-catalog/catalog.ts';
 import type { LifeLength } from '../life-catalog/types.ts';
 import { MILESTONES } from '../shared/types.ts';
+import { reachableSpots } from './match.ts';
 import type { MatchState } from './match-state.ts';
 
 const playAll = (
@@ -59,11 +60,11 @@ describe.each([2, 3, 4])(
     it('5歳の思い出の続きに、大人になってから必ず会いに行ける', () => {
       for (const states of matches) {
         for (const { id } of states.at(-1)?.siblings ?? []) {
-          const offered = states.flatMap(({ phase, milestoneIndex }) =>
-            phase.kind === 'choosingSpot' &&
-            phase.sibling === id &&
-            (MILESTONES[milestoneIndex] ?? 0) >= 22
-              ? phase.spots
+          const offered = states.flatMap((state) =>
+            state.phase.kind === 'choosingSpot' &&
+            state.phase.sibling === id &&
+            (MILESTONES[state.milestoneIndex] ?? 0) >= 22
+              ? reachableSpots(state, state.phase)
               : [],
           );
           const sequels = offered.filter(({ sceneId }) =>

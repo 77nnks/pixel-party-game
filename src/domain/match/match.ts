@@ -52,7 +52,8 @@ import {
   wheelOf,
 } from './effort.ts';
 import { priceOf } from './price.ts';
-import { spotsFor } from './spots.ts';
+import { type Spot, spotsFor } from './spots.ts';
+import { type Direction, HOME, landingsOf, rollDie } from './board.ts';
 import { progressOf } from './goal-progress.ts';
 import { changePillar, scoreLife } from './happiness.ts';
 import { standingAt } from './standing.ts';
@@ -383,23 +384,70 @@ function startTurn(state: MatchState, context: MatchContext): MatchState {
   );
   return spots.length === 0
     ? proceed(next, context)
-    : { ...next, phase: { kind: 'choosingSpot', sibling: id, spots } };
+    : {
+        ...next,
+        phase: { kind: 'choosingSpot', sibling: id, spots, roll: null },
+      };
 }
 
-/** 地図から行き先を選ぶ。そこで起きる出来事が始まる。仕様028。 */
+/** 自分の番に、サイコロを振る。仕様031。 */
+export function roll(
+  state: MatchState,
+  id: SiblingId,
+  { random }: MatchContext,
+): MatchState {
+  const phase = phaseOf(state, 'choosingSpot');
+  if (phase.sibling !== id) throw new RuleViolation('ほかの人の番です');
+  if (phase.roll !== null) throw new RuleViolation('もう振っています');
+  return { ...state, phase: { ...phase, roll: rollDie(random) } };
+}
+
+export const squareOf = (
+  { squares }: Pick<MatchState, 'squares'>,
+  id: SiblingId,
+): number => squares?.[id] ?? HOME;
+
+/** 出た目で止まれる所。振る前は空。 */
+export const reachableSpots = (
+  state: Pick<MatchState, 'squares'>,
+  { sibling, spots, roll: rolled }: Omit<PhaseOf<'choosingSpot'>, 'kind'>,
+): Reachable[] => {
+  // 前の版で始めた番は、前のとおり、どこへでも行ける。
+  if (rolled === undefined) return spots.map((spot) => ({ ...spot }));
+  if (rolled === null) return [];
+  const open = spots.flatMap(({ square, follows, calls = false }) =>
+    square === undefined ? [] : [{ square, follows, calls }],
+  );
+  return landingsOf(open, squareOf(state, sibling), rolled).flatMap(
+    ({ square, direction }) => {
+      const spot = spots.find((each) => each.square === square);
+      return spot ? [{ ...spot, direction }] : [];
+    },
+  );
+};
+
+export type Reachable = Spot & { readonly direction?: Direction };
+
+/** 止まるマスを選ぶ。そこで起きる出来事が始まる。仕様028、031。 */
 export function go(
   state: MatchState,
   id: SiblingId,
   sceneId: string,
 ): MatchState {
-  const { sibling, spots } = phaseOf(state, 'choosingSpot');
-  if (sibling !== id) throw new RuleViolation('ほかの人の番です');
-  const spot = spots.find((each) => each.sceneId === sceneId);
+  const phase = phaseOf(state, 'choosingSpot');
+  if (phase.sibling !== id) throw new RuleViolation('ほかの人の番です');
+  if (phase.roll === null) throw new RuleViolation('まだ振っていません');
+  const spot = reachableSpots(state, phase).find(
+    (each) => each.sceneId === sceneId,
+  );
   if (!spot) throw new RuleViolation('行けない場所です');
   return {
     ...state,
     dealtScenes: [...state.dealtScenes, sceneId],
     visited: [...state.visited, { sibling: id, sceneId }],
+    ...(spot.square !== undefined && {
+      squares: { ...state.squares, [id]: spot.square },
+    }),
     phase: { kind: 'choosing', ...openRound({ [id]: sceneId }, spot.meets) },
   };
 }

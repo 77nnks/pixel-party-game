@@ -38,8 +38,10 @@ export function entrust(
     case 'chooseFocus':
       return { kind: 'chooseFocus', pillar: pick(task.options, random) };
     case 'chooseSpot': {
+      if (task.reachable.length === 0) return { kind: 'roll' };
       const spot =
-        task.spots.find(({ follows }) => follows) ?? pick(task.spots, random);
+        task.reachable.find(({ follows }) => follows) ??
+        pick(task.reachable, random);
       return { kind: 'go', sceneId: spot.sceneId };
     }
     case 'chooseScene': {

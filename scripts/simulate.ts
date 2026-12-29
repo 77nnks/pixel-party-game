@@ -50,7 +50,9 @@ const wander = (view: MatchView, random: Random): Action | null => {
     return { kind: 'chooseFocus', pillar: pick(task.options, random) };
   }
   if (task.kind === 'chooseSpot') {
-    return { kind: 'go', sceneId: pick(task.spots, random).sceneId };
+    return task.reachable.length === 0
+      ? { kind: 'roll' }
+      : { kind: 'go', sceneId: pick(task.reachable, random).sceneId };
   }
   if (task.kind === 'chooseGoal') {
     return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };

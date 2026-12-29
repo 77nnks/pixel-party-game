@@ -107,7 +107,13 @@ import {
   PILLAR_NAMES,
 } from '../../application/life-change.ts';
 import { focusText } from '../../application/focus-texts.ts';
-import { PLACE_NAMES, stopsOf, whereabouts } from '../../application/town.ts';
+import {
+  DIRECTIONS,
+  PLACE_NAMES,
+  squaresOf,
+  type Stop,
+  stopsOf,
+} from '../../application/town.ts';
 import { CARD_TEXTS, deedsOf, swaysOf } from '../../application/stakes.ts';
 import {
   announceStandings,
@@ -1417,6 +1423,46 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
+  /** 止まれるマスの札。1回目で選び、2回目で決める。仕様031。 */
+  const stopCard = (view: MatchView, stop: Stop, at: number) => {
+    const { focus } = view.me;
+    const item = confirmable(stop.sceneId, stop.title, '', () =>
+      game?.act({ kind: 'go', sceneId: stop.sceneId }),
+    );
+    item.prepend(
+      el(
+        'span',
+        { className: 'marks' },
+        el(
+          'b',
+          {},
+          `${at + 1} ${stop.direction ? DIRECTIONS[stop.direction] : ''}${PLACE_NAMES[stop.place]}`,
+        ),
+        stop.follows && el('i', { className: 'follows' }, 'あの日の続き'),
+        stop.meets.length > 0 &&
+          el(
+            'i',
+            { className: 'meets' },
+            `${stop.meets.map((id) => nameOf(view, id)).join('と')}がいる`,
+          ),
+      ),
+    );
+    item.append(
+      el(
+        'small',
+        {},
+        ...stop.rises.map((pillar) =>
+          el(
+            'span',
+            { className: pillar === focus ? 'sway up hit' : 'sway up' },
+            `${pillar === focus ? '★' : '▲'}${PILLAR_NAMES[pillar]}`,
+          ),
+        ),
+      ),
+    );
+    return item;
+  };
+
   const stakeRow = (label: string, changes: readonly LifeChange[]) =>
     el(
       'small',
@@ -1603,31 +1649,44 @@ export function mountGame(root: HTMLElement): void {
           ),
         ];
       case 'chooseSpot': {
-        const stop = stopsOf(view, lifeCatalog).find(
-          ({ sceneId }) => sceneId === selected,
-        );
-        const go = button(
-          'ここへ行く',
-          () => {
-            putDown();
-            current.act({ kind: 'go', sceneId: stop?.sceneId ?? '' });
-          },
-          'primary',
-        );
-        go.disabled = !stop;
+        const stops = stopsOf(view, lifeCatalog);
+        if (stops.length === 0) {
+          const start = button(
+            'サイコロを振る',
+            () => {
+              sound.play('surprise');
+              current.act({ kind: 'roll' });
+            },
+            'primary',
+          );
+          return [
+            el('p', { className: 'line' }, 'さあ、サイコロを振ろう。'),
+            el(
+              'div',
+              { className: 'row' },
+              el(
+                'span',
+                { className: 'note' },
+                task.kind === 'chooseSpot' &&
+                  task.spots.some(({ calls }) => calls)
+                  ? '★は「あの日の続き」。いちばん古い思い出へは、必ず行ける'
+                  : '★は「あの日の続き」。通るときに、止まれる',
+              ),
+              start,
+            ),
+          ];
+        }
+        const { roll } = view.board;
         return [
           el(
             'p',
             { className: 'line' },
-            stop
-              ? `${PLACE_NAMES[stop.place]}で、「${stop.title}」。ここへ行く？`
-              : 'さあ、どこへ行こう。',
+            roll ? `${roll}が出た！ どっちへ進む？` : 'さあ、どこへ行こう。',
           ),
           el(
             'div',
-            { className: 'row' },
-            el('span', { className: 'note' }, '★は、今年がんばること'),
-            go,
+            { className: 'choices stops' },
+            ...stops.map((stop, i) => stopCard(view, stop, i)),
           ),
         ];
       }
@@ -1892,7 +1951,11 @@ export function mountGame(root: HTMLElement): void {
         : `${names}は、どう立ち直るか、考えている……。`;
     }
     if (view.onMap) {
-      return `${nameOf(view, view.onMap)}が、地図を見ている。どこへ行くのかな。`;
+      const { roll } = view.board;
+      const name = nameOf(view, view.onMap);
+      return roll
+        ? `${name}は、${roll}を出した！ どっちへ進むのかな。`
+        : `${name}が、サイコロを振ろうとしている。`;
     }
     if (view.turn) {
       return `${nameOf(view, view.turn.sibling)}が、考えている……。`;
@@ -2767,28 +2830,19 @@ export function mountGame(root: HTMLElement): void {
     main.classList.add('map');
     const stops = stopsOf(view, lifeCatalog);
     const picked = stops.find(({ sceneId }) => sceneId === selected);
+    const { squares, roll } = view.board;
     town.show({
+      squares: squaresOf(view),
       stops,
       selected,
-      focus: view.me.focus,
-      walkers: whereabouts(view, lifeCatalog).map((walker) => ({
-        ...walker,
-        place:
-          (walker.id === view.me.id ? picked?.place : null) ?? walker.place,
-        own: ownColors[avatarOf(walker.id).own],
-        face: () => face(avatarOf(walker.id), ageNow()),
+      roll,
+      walkers: view.order.map((id) => ({
+        id,
+        square:
+          (id === view.me.id ? picked?.square : undefined) ?? squares[id] ?? 0,
+        own: ownColors[avatarOf(id).own],
+        face: () => face(avatarOf(id), ageNow()),
       })),
-      nameOf: (id) => nameOf(view, id),
-      onPick: (sceneId) => {
-        if (selected === sceneId) {
-          putDown();
-          game?.act({ kind: 'go', sceneId });
-        } else {
-          selected = sceneId;
-          sound.play('item');
-          render();
-        }
-      },
     });
   };
 
@@ -2884,7 +2938,14 @@ export function mountGame(root: HTMLElement): void {
       : (view.onMap ?? view.turn?.sibling ?? view.inTrouble[0]);
     ask(
       parts,
-      JSON.stringify([ageNow(), task, view.turn, view.onMap, view.inTrouble]),
+      JSON.stringify([
+        ageNow(),
+        task,
+        view.turn,
+        view.onMap,
+        view.board.roll,
+        view.inTrouble,
+      ]),
       [
         ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
         ...taskBody(view, task),
@@ -3212,6 +3273,7 @@ export function mountGame(root: HTMLElement): void {
         hold,
         view.turn,
         view.onMap,
+        view.board.roll,
         view.inTrouble,
         view.revealed,
         view.contest?.topic,

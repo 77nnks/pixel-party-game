@@ -17,6 +17,7 @@ import {
   go,
   love,
   read,
+  roll,
   startMatch,
   submitScore,
 } from '../src/domain/match/match.ts';
@@ -191,7 +192,11 @@ export const setOut = (
         next = chooseFocus(next, id, pillar, context);
       }
     } else if (phase.kind === 'choosingSpot') {
-      next = go(next, phase.sibling, phase.spots[0]?.sceneId ?? '');
+      const { sibling } = phase;
+      next = roll(next, sibling, context);
+      const { task } = viewFor(next, sibling);
+      const [spot] = task.kind === 'chooseSpot' ? task.reachable : [];
+      next = go(next, sibling, spot?.sceneId ?? '');
     } else return next;
   }
 };

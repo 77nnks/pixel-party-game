@@ -79,7 +79,7 @@ Then(
 );
 
 Given(
-  '{int}×{int} の画面に、町の地図が出ている',
+  '{int}×{int} の画面に、町のすごろくが出ている',
   SLOW,
   async function (this: ScreenWorld, width: number, height: number) {
     this.size = { width, height };
@@ -90,28 +90,95 @@ Given(
     await open(this, game, seenAll(game.state, 15, []));
     // 地図の間は、場面の絵が隠れている。
     await this.page.locator('.talk .line').click();
-    await this.page.locator('.spot').first().waitFor();
+    await this.page.locator('.tile').first().waitFor();
     await this.page.clock.runFor(2000);
   },
 );
+Then('マスと全員の顔が、地図の中に見える', async function (this: ScreenWorld) {
+  assert.equal(await this.page.locator('.tile').count(), 12);
+  assert.ok((await this.page.locator('.tile.open').count()) >= 4);
+  assert.equal(await misplaced(this, '.tile'), 0);
+  assert.equal(await this.page.locator('.walker').count(), 3);
+  const map =
+    (await this.page.locator('.board img').boundingBox()) ??
+    assert.fail('地図がない');
+  for (const walker of await this.page.locator('.walker').all()) {
+    const box = (await walker.boundingBox()) ?? assert.fail('顔がない');
+    assert.ok(box.x >= map.x && box.x + box.width <= map.x + map.width);
+    assert.ok(box.y >= map.y && box.y + box.height <= map.y + map.height);
+  }
+});
+Given(
+  '{int}×{int} の画面で、{int} つの行き先から選ぶところである',
+  SLOW,
+  async function (
+    this: ScreenWorld,
+    width: number,
+    height: number,
+    count: number,
+  ) {
+    this.size = { width, height };
+    // どのマスにも続きがあって、札がいちばん大きくなるときで確かめる。
+    const game = savedAt(
+      (state) =>
+        viewFor(state, ME).age === 15 && viewFor(state, ME).onMap === ME,
+      (state) =>
+        state.phase.kind === 'choosingSpot'
+          ? {
+              ...state,
+              phase: {
+                ...state.phase,
+                roll: 1,
+                spots: state.phase.spots
+                  .slice(0, count)
+                  .map((spot) => ({ ...spot, follows: true, calls: true })),
+              },
+            }
+          : state,
+    );
+    const { age } = viewFor(game.state, ME);
+    await open(this, game, seenAll(game.state, age, []));
+    await this.page.locator('.talk .line').click();
+    await this.page.locator('.stops .choice').first().waitFor();
+    await settle(this);
+    assert.equal(await this.page.locator('.stops .choice').count(), count);
+  },
+);
+/** 動きが終わるまで待つ。 */
+const settle = async ({ page }: ScreenWorld) => {
+  await page.clock.runFor(2000);
+  await page.waitForFunction(() =>
+    document.getAnimations().every(({ playState }) => playState !== 'running'),
+  );
+};
+When('サイコロを振る', async function (this: ScreenWorld) {
+  await this.page.getByRole('button', { name: 'サイコロを振る' }).click();
+  await this.page.locator('.stops .choice').first().waitFor();
+  await settle(this);
+});
 Then(
-  '行ける場所の札が、重ならず、スクロールしなくても見える',
+  '出た目と、行き先の札が、スクロールしなくても見える',
   async function (this: ScreenWorld) {
-    assert.ok((await this.page.locator('.spot').count()) >= 3);
-    assert.equal(await misplaced(this, '.spot'), 0);
-    for (const text of await this.page.locator('.spot').allTextContents()) {
+    assert.equal(await misplaced(this, '.die'), 0);
+    const cards = this.page.locator('.stops .choice');
+    assert.ok((await cards.count()) >= 1);
+    assert.equal(
+      await this.page.locator('.tile.landing').count(),
+      await cards.count(),
+    );
+    assert.equal(await misplaced(this, '.stops .choice'), 0);
+    for (const text of await cards.allTextContents()) {
+      assert.match(text, /右回りで|左回りで|動かずに/);
       assert.match(text, /[▲★]/);
       assert.doesNotMatch(text, /[+＋]\d/);
     }
   },
 );
-When('1 つの場所を選んで決める', async function (this: ScreenWorld) {
-  const spot = this.page.locator('.spot').first();
-  this.labels = [(await spot.locator('strong').textContent()) ?? ''];
-  await spot.click();
-  const line = this.page.locator('.talk .line .spoken');
-  assert.ok((await line.textContent())?.includes(this.labels[0] ?? '？'));
-  await this.page.getByRole('button', { name: 'ここへ行く' }).click();
+When('1 つの行き先を選んで決める', async function (this: ScreenWorld) {
+  const card = this.page.locator('.stops .choice').first();
+  await card.click();
+  assert.equal(await this.page.locator('.tile.active').count(), 1);
+  await card.click();
 });
 Then('その場所の出来事の会話が始まる', async function (this: ScreenWorld) {
   await this.page.locator('.talk .line').waitFor();

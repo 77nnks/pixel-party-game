@@ -129,7 +129,12 @@ export function turnGuideOf(
       };
     case 'chooseSpot':
       return {
-        ...turnOf(me.id, '地図から、行き先を選んでください'),
+        ...turnOf(
+          me.id,
+          task.reachable.length === 0
+            ? 'サイコロを振ってください'
+            : 'どちらへ進むか選んでください',
+        ),
         isMyMove: true,
       };
     case 'chooseScene':
@@ -178,7 +183,13 @@ export function turnGuideOf(
           who: inTrouble.length === 1 ? who : null,
         };
       }
-      if (onMap) return turnOf(onMap, '行き先を選んでいます');
+      if (onMap)
+        return turnOf(
+          onMap,
+          view.board.roll === null
+            ? 'サイコロを振っています'
+            : '行き先を選んでいます',
+        );
       return turn
         ? turnOf(turn.sibling, '考えています', turn.sceneId)
         : everyone('みんなで選ぶ', waitFor(waiting));

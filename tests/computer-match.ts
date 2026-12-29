@@ -95,7 +95,9 @@ export const wanderer = (id = '無作為'): Player => ({
       case 'chooseFocus':
         return { kind: 'chooseFocus', pillar: pick(task.options, random) };
       case 'chooseSpot':
-        return { kind: 'go', sceneId: pick(task.spots, random).sceneId };
+        return task.reachable.length === 0
+          ? { kind: 'roll' }
+          : { kind: 'go', sceneId: pick(task.reachable, random).sceneId };
       case 'chooseScene': {
         const open = findScene(lifeCatalog, task.sceneId).choices.filter(
           (choice) => isAvailable(choice, me, support),

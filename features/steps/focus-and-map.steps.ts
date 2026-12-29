@@ -8,9 +8,19 @@ import {
   type LifePillar,
 } from '../../src/domain/life-catalog/types.ts';
 import { act } from '../../src/domain/match/action.ts';
+import {
+  HOME,
+  type Landing,
+  landingsOf,
+  type OpenSquare,
+  rollDie,
+} from '../../src/domain/match/board.ts';
 import type { MatchState } from '../../src/domain/match/match-state.ts';
 import { findScene } from '../../src/domain/match/scenes.ts';
+import { spotsFor } from '../../src/domain/match/spots.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
+import { RuleViolation } from '../../src/domain/match/match-state.ts';
+import { seededRandom } from '../../src/domain/shared/seeded-random.ts';
 import { awaited } from '../../src/domain/minigame/contest.ts';
 import {
   personalityOf,
@@ -39,6 +49,10 @@ interface PlanWorld extends World {
   before: MatchState;
   went: string;
   games: MatchState[];
+  counts: number[];
+  from: number;
+  open: OpenSquare[];
+  landings: Landing[];
 }
 
 const moves = (id: string, work: number) =>
@@ -107,13 +121,34 @@ const openMap = (keepsMemory = false): MatchState => {
   }
   assert.equal(ageOf(state), 15);
   assert.equal(viewFor(state, 'あき').onMap, 'あき');
-  return state;
+  // まだだれも、わが家から動いていないことにする。
+  return { ...state, squares: {} };
 };
 const spotsOf = (state: MatchState, name: string) => {
   const { task } = viewFor(state, name);
   return task.kind === 'chooseSpot' ? task.spots : assert.fail(task.kind);
 };
 const placeOf = (sceneId: string) => findScene(catalog, sceneId).place;
+/** そこに止まれる目が出たことにする。 */
+const rolledFor = (state: MatchState, sceneId: string): MatchState => {
+  const { phase } = state;
+  if (phase.kind !== 'choosingSpot') return assert.fail(phase.kind);
+  const rolled = [1, 2, 3, 4, 5, 6].map((roll) => ({
+    ...state,
+    phase: { ...phase, roll },
+  }));
+  return (
+    rolled.find((each) =>
+      reachableFor(each, phase.sibling).some(
+        (spot) => spot.sceneId === sceneId,
+      ),
+    ) ?? assert.fail('届く目がない')
+  );
+};
+const reachableFor = (state: MatchState, name: string) => {
+  const { task } = viewFor(state, name);
+  return task.kind === 'chooseSpot' ? task.reachable : assert.fail(task.kind);
+};
 const goTo = (world: PlanWorld, name: string, place: string) => {
   const spot =
     spotsOf(world.state, name).find(
@@ -121,7 +156,7 @@ const goTo = (world: PlanWorld, name: string, place: string) => {
     ) ?? assert.fail(place);
   world.went = spot.sceneId;
   world.state = act(
-    world.state,
+    rolledFor(world.state, spot.sceneId),
     name,
     { kind: 'go', sceneId: spot.sceneId },
     context,
@@ -262,7 +297,7 @@ Then(
   function (this: PlanWorld) {
     const spots = spotsOf(this.state, 'あき');
     assert.ok(spots.length >= 4);
-    // 3か所しかないので、1か所だけは2つある。
+    // 3か所に、2つずつある。
     const places = spots.map(({ sceneId }) => placeOf(sceneId));
     assert.equal(new Set(places).size, 3);
     const titles = spots.map(
@@ -321,14 +356,12 @@ Then(
 Then(
   'おまかせの {string} は、続きのある場所へ行く',
   function (this: PlanWorld, name: string) {
-    const view = viewFor(this.state, name);
-    assert.deepEqual(
-      entrust(view, catalog, () => 0),
-      {
-        kind: 'go',
-        sceneId: STORY,
-      },
-    );
+    const next = () =>
+      entrust(viewFor(this.state, name), catalog, () => 0) ??
+      assert.fail('選ばない');
+    assert.deepEqual(next(), { kind: 'roll' });
+    this.state = act(this.state, name, next(), context);
+    assert.deepEqual(next(), { kind: 'go', sceneId: STORY });
   },
 );
 
@@ -378,15 +411,15 @@ Then(
   },
 );
 Then(
-  '{string} の画面には、{string} が行き先を選んでいると出る',
-  function (this: PlanWorld, viewer: string, name: string) {
+  /^"([^"]*)" の画面には、"([^"]*)" が「(.*)」と出る$/,
+  function (this: PlanWorld, viewer: string, name: string, action: string) {
     const guide = turnGuideOf(
       viewFor(this.state, viewer),
       { kind: 'now' },
       catalog,
     );
     assert.equal(guide.title, `${name}の番`);
-    assert.equal(guide.action, '行き先を選んでいます');
+    assert.equal(guide.action, action);
     assert.equal(guide.isMyMove, false);
   },
 );
@@ -408,5 +441,202 @@ Then(
       );
       assert.deepEqual([...new Set(ages)], [10, 15, 22, 30, 45]);
     }
+  },
+);
+
+// ---- 031 町のすごろく ----
+
+Given(
+  '15 歳の節目で、{string} の番が来た',
+  function (this: PlanWorld, name: string) {
+    this.state = openMap();
+    assert.equal(viewFor(this.state, name).onMap, name);
+  },
+);
+Then(
+  '{string} は、サイコロを振ることだけができる',
+  function (this: PlanWorld, name: string) {
+    assert.deepEqual(reachableFor(this.state, name), []);
+    for (const { sceneId } of spotsOf(this.state, name)) {
+      assert.throws(
+        () => act(this.state, name, { kind: 'go', sceneId }, context),
+        RuleViolation,
+      );
+    }
+  },
+);
+Then(
+  '出来事のあるマスと、全員がわが家にいることが見える',
+  function (this: PlanWorld) {
+    const { board } = viewFor(this.state, 'はる');
+    assert.deepEqual(
+      [...board.open].sort((a, b) => a - b),
+      [2, 3, 4, 5, 10, 11],
+    );
+    assert.deepEqual(board.squares, { あき: HOME, はる: HOME, なつ: HOME });
+    assert.equal(board.roll, null);
+  },
+);
+
+When('{int} 回サイコロを振る', function (this: PlanWorld, times: number) {
+  const random = seededRandom(1);
+  this.counts = [0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < times; i += 1) {
+    const roll = rollDie(random);
+    this.counts[roll] = (this.counts[roll] ?? 0) + 1;
+  }
+});
+Then(
+  '1 から 6 の目が、それぞれ {int} 回から {int} 回出る',
+  function (this: PlanWorld, from: number, to: number) {
+    const [never, ...counts] = this.counts;
+    assert.equal(never, 0);
+    assert.equal(counts.length, 6);
+    assert.ok(counts.every((count) => count >= from && count <= to));
+  },
+);
+
+const numbers = (text: string) => (text.match(/\d+/g) ?? []).map(Number);
+Given(
+  /^マス (\d+) にいて、出来事のあるマスは ([\d ]+) である$/,
+  function (this: PlanWorld, from: string, open: string) {
+    this.from = Number(from);
+    this.open = numbers(open).map((square) => ({ square, follows: false }));
+  },
+);
+Given(
+  'マス {int} に「あの日の続き」がある',
+  function (this: PlanWorld, story: number) {
+    this.open = this.open.map(({ square }) => ({
+      square,
+      follows: square === story,
+    }));
+  },
+);
+When('{int} の目が出る', function (this: PlanWorld, roll: number) {
+  this.landings = landingsOf(this.open, this.from, roll);
+});
+Then(/^マス ([\d か]+) に止まれる$/, function (this: PlanWorld, text: string) {
+  assert.deepEqual(
+    this.landings.map(({ square }) => square).sort((a, b) => a - b),
+    numbers(text),
+  );
+});
+
+When('{string} がサイコロを振る', function (this: PlanWorld, name: string) {
+  this.state = act(this.state, name, { kind: 'roll' }, context);
+});
+Then(
+  '{string} は、止まれるマスのほかには行けない',
+  function (this: PlanWorld, name: string) {
+    const reachable = reachableFor(this.state, name);
+    // 目は1。右の隣と、左の隣に止まれる。
+    assert.deepEqual(
+      reachable.map(({ square }) => square),
+      [2, 11],
+    );
+    for (const { sceneId } of spotsOf(this.state, name)) {
+      const go = () => act(this.state, name, { kind: 'go', sceneId }, context);
+      if (reachable.some((spot) => spot.sceneId === sceneId)) go();
+      else assert.throws(go, RuleViolation);
+    }
+    assert.throws(
+      () => act(this.state, name, { kind: 'roll' }, context),
+      /もう振っています/,
+    );
+  },
+);
+When(
+  '{string} がサイコロを振って進む',
+  function (this: PlanWorld, name: string) {
+    this.state = act(this.state, name, { kind: 'roll' }, context);
+    const [spot] = reachableFor(this.state, name);
+    if (spot?.square === undefined) return assert.fail('止まれない');
+    this.from = spot.square;
+    this.state = act(
+      this.state,
+      name,
+      { kind: 'go', sceneId: spot.sceneId },
+      context,
+    );
+  },
+);
+Then(
+  '{string} は、止まったマスにいる',
+  function (this: PlanWorld, name: string) {
+    takePath(this, name);
+    const { squares } = viewFor(this.state, 'はる').board;
+    assert.equal(squares[name], this.from);
+    assert.equal(squares['はる'], HOME);
+  },
+);
+Then(
+  '{string} にも、{string} の出た目と、全員がいるマスが見える',
+  function (this: PlanWorld, viewer: string, name: string) {
+    assert.deepEqual(
+      viewFor(this.state, viewer).board,
+      viewFor(this.state, name).board,
+    );
+    assert.equal(viewFor(this.state, viewer).board.roll, 1);
+  },
+);
+Then(
+  '{string} には、{string} の行き先の出来事は見えない',
+  function (this: PlanWorld, viewer: string, name: string) {
+    const seen = JSON.stringify(viewFor(this.state, viewer));
+    for (const { sceneId } of spotsOf(this.state, name)) {
+      assert.ok(!seen.includes(sceneId));
+    }
+  },
+);
+When(
+  '{string} の番を、おまかせで進める',
+  function (this: PlanWorld, name: string) {
+    for (let i = 0; i < 2; i += 1) {
+      const action =
+        entrust(viewFor(this.state, name), catalog, () => 0) ?? assert.fail();
+      this.state = act(this.state, name, action, context);
+    }
+  },
+);
+Then('{string} の出来事が始まる', function (this: PlanWorld, name: string) {
+  assert.equal(viewFor(this.state, name).task.kind, 'chooseScene');
+});
+
+Given(
+  '{string} には、5 歳と 10 歳の思い出の続きが 22 歳にある',
+  function (this: PlanWorld, name: string) {
+    const state = openMap();
+    const at22 = catalogOf([
+      ...(['classroom', 'shopping-street', 'one-room', 'shop'] as const).map(
+        (place) => plainScene(`${place}22`, 22, { place }),
+      ),
+      plainScene('5歳の続き', 22, { followsMemory: '5歳', place: 'office' }),
+      plainScene('10歳の続き', 22, {
+        followsMemory: '10歳',
+        place: 'one-room',
+      }),
+      ...['はる', 'なつ'].map((id) => plainScene(id, 22)),
+    ]);
+    const sibling = { ...find(state, name), memories: ['5歳', '10歳'] };
+    const spots = spotsFor(at22, 22, state, sibling, () => 0);
+    this.state = {
+      ...state,
+      phase: { kind: 'choosingSpot', sibling: name, spots, roll: null },
+    };
+  },
+);
+When(
+  '22 歳で、{string} がサイコロを振って 1 を出す',
+  function (this: PlanWorld, name: string) {
+    this.state = act(this.state, name, { kind: 'roll' }, context);
+    assert.equal(viewFor(this.state, name).board.roll, 1);
+  },
+);
+Then(
+  /^"([^"]*)" は、遠くにある (5|10) 歳の思い出の続きに(止まれる|は止まれない)$/,
+  function (this: PlanWorld, name: string, age: string, can: string) {
+    const ids = reachableFor(this.state, name).map(({ sceneId }) => sceneId);
+    assert.equal(ids.includes(`${age}歳の続き`), can === '止まれる');
   },
 );

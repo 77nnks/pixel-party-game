@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { catalogOf, choice, plainScene } from '../../tests/match-fixture.ts';
 import type { LifePillars } from '../domain/life-catalog/types.ts';
 import { focusText } from './focus-texts.ts';
-import { stopsOf, whereabouts } from './town.ts';
+import { squaresOf, stopsOf } from './town.ts';
 
 const lifts = (id: string, pillars: Partial<LifePillars>) =>
   choice(id, { aftermaths: [{ tone: 'good', text: id, pillars }] });
@@ -21,8 +21,18 @@ const catalog = catalogOf([
 
 describe('町の地図', () => {
   it('行き先の札に、起きそうなことと、伸びる道が多い柱を2つまで出す', () => {
-    const spot = { sceneId: '祭り', follows: true, meets: ['はる'] };
-    const task = { kind: 'chooseSpot' as const, spots: [spot] };
+    const spot = {
+      sceneId: '祭り',
+      follows: true,
+      meets: ['はる'],
+      square: 4,
+      direction: 'right' as const,
+    };
+    const task = {
+      kind: 'chooseSpot' as const,
+      spots: [spot],
+      reachable: [spot],
+    };
     expect(stopsOf({ task }, catalog)).toEqual([
       {
         ...spot,
@@ -31,29 +41,24 @@ describe('町の地図', () => {
         rises: ['money', 'freeTime'],
       },
     ]);
+    expect(stopsOf({ task: { ...task, reachable: [] } }, catalog)).toEqual([]);
     expect(stopsOf({ task: { kind: 'wait' } }, catalog)).toEqual([]);
   });
 
-  it('出かけた人はその場所に、ほかの人はわが家にいる', () => {
-    const went = {
-      type: 'chose' as const,
-      sibling: 'はる',
-      milestone: 15 as const,
-      sceneId: '祭り',
-      choiceId: '踊る',
-      path: '踊る',
-      text: '',
-      tone: 'good' as const,
-      support: 'none' as const,
-    };
-    const order = ['あき', 'はる'];
-    expect(whereabouts({ records: [went], age: 15, order }, catalog)).toEqual([
-      { id: 'あき', place: 'living-room' },
-      { id: 'はる', place: 'shopping-street' },
+  it('続きの印は、自分の番のときだけ見える', () => {
+    const board = { squares: {}, open: [4, 5], roll: null };
+    const spots = [{ sceneId: '祭り', follows: true, meets: [], square: 4 }];
+    const mine = squaresOf({
+      board,
+      task: { kind: 'chooseSpot', spots, reachable: [] },
+    });
+    expect(mine).toHaveLength(12);
+    expect(mine.filter(({ isOpen }) => isOpen)).toEqual([
+      { square: 4, isOpen: true, follows: true },
+      { square: 5, isOpen: true, follows: false },
     ]);
-    expect(
-      whereabouts({ records: [went], age: 18, order }, catalog)[1]?.place,
-    ).toBe('living-room');
+    const others = squaresOf({ board, task: { kind: 'wait' } });
+    expect(others.some(({ follows }) => follows)).toBe(false);
   });
 });
 

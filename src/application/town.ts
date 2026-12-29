@@ -1,5 +1,6 @@
 import type { LifeCatalog, LifePillar } from '../domain/life-catalog/types.ts';
 import type { Place } from '../domain/life-catalog/script.ts';
+import { type Direction, SQUARES } from '../domain/match/board.ts';
 import { swayOf } from '../domain/match/price.ts';
 import { findScene } from '../domain/match/scenes.ts';
 import type { MatchView } from '../domain/match/view.ts';
@@ -15,7 +16,7 @@ export const PLACE_NAMES: Readonly<Record<Place, string>> = {
   'one-room': 'アパート',
 };
 
-/** 地図に出す、行き先の札。 */
+/** 止まれるマスの札。 */
 export interface Stop {
   readonly sceneId: string;
   readonly place: Place;
@@ -25,7 +26,16 @@ export interface Stop {
   readonly rises: readonly LifePillar[];
   readonly follows: boolean;
   readonly meets: readonly SiblingId[];
+  readonly square?: number;
+  /** どちらへ回るか。前の版で始めた番には、ない。 */
+  readonly direction?: Direction;
 }
+
+export const DIRECTIONS: Readonly<Record<Direction, string>> = {
+  right: '右回りで',
+  left: '左回りで',
+  stay: '動かずに',
+};
 
 export const stopsOf = (
   { task }: Pick<MatchView, 'task'>,
@@ -33,7 +43,8 @@ export const stopsOf = (
 ): Stop[] =>
   task.kind !== 'chooseSpot'
     ? []
-    : task.spots.map(({ sceneId, follows, meets }) => {
+    : task.reachable.map((spot) => {
+        const { sceneId } = spot;
         const {
           title,
           place = 'living-room',
@@ -44,28 +55,29 @@ export const stopsOf = (
           ups.filter((up) => up === pillar).length;
         const rises = [...new Set(ups)].sort((a, b) => waysTo(b) - waysTo(a));
         return {
-          sceneId,
+          ...spot,
           place,
           title,
           rises: rises.slice(0, 2),
-          follows,
-          meets,
         };
       });
 
-/** 今いる場所。この節目に出かけた所か、まだなら、わが家。 */
-export const whereabouts = (
-  { records, age, order }: Pick<MatchView, 'records' | 'age' | 'order'>,
-  catalog: LifeCatalog,
-): { readonly id: SiblingId; readonly place: Place }[] =>
-  order.map((id) => {
-    const last = records.findLast(
-      (record) =>
-        record.type === 'chose' &&
-        record.sibling === id &&
-        record.milestone === age,
-    );
-    const place =
-      last?.type === 'chose' ? findScene(catalog, last.sceneId).place : null;
-    return { id, place: place ?? 'living-room' };
-  });
+/** 地図に並ぶマス。仕様031。 */
+export interface TownSquare {
+  readonly square: number;
+  readonly isOpen: boolean;
+  /** 自分の「あの日の続き」がある。ほかの人の番では、わからない。 */
+  readonly follows: boolean;
+}
+
+export const squaresOf = ({
+  task,
+  board,
+}: Pick<MatchView, 'task' | 'board'>): TownSquare[] =>
+  Array.from({ length: SQUARES }, (_, square) => ({
+    square,
+    isOpen: board.open.includes(square),
+    follows:
+      task.kind === 'chooseSpot' &&
+      task.spots.some((spot) => spot.square === square && spot.follows),
+  }));
