@@ -32,6 +32,7 @@ export interface ScreenWorld extends World {
   isMuted: boolean;
   isCalm: boolean;
   pauseClock?: boolean;
+  preparePage?: (page: Page) => Promise<void>;
   labels: string[];
   /** 開く前から、端末に残っているもの。 */
   stored: Readonly<Record<string, string>>;
@@ -156,6 +157,7 @@ export const openFresh = async (
     },
     Object.entries({ ...world.stored, ...stored }),
   );
+  await world.preparePage?.(page);
   assert.ok(server);
   await page.goto(`http://${server.address}:${server.port}/${query}`);
   await page.clock.runFor(100);
