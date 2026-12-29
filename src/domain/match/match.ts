@@ -1163,7 +1163,12 @@ function reflect(
           ),
       state.trend,
     );
-    centers[id] = { pillar, change: changes[pillar] ?? 0 };
+    // 柱が上限か下限で止まった分は、とっておきの相手にしない。
+    centers[id] = {
+      pillar,
+      change:
+        addPillars(sibling.pillars, changes)[pillar] - sibling.pillars[pillar],
+    };
     next = {
       ...changeSibling(next, id, (lived) => ({
         ...lived,

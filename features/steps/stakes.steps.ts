@@ -303,6 +303,19 @@ Given(
     this.card = cardOf(card);
   },
 );
+Then(
+  '{string} に見える {string} の枚数は {int} のままである',
+  function (this: StakeWorld, viewer: string, id: string, count: number) {
+    const { others } = viewFor(this.state, viewer);
+    assert.equal(others.find((each) => each.id === id)?.cards, count);
+  },
+);
+Given(
+  '{string} の仕事は、もう上がらないところまで来ている',
+  function (this: StakeWorld, id: string) {
+    this.state = withPillars(this.state, id, { work: 10 });
+  },
+);
 const useAndWatch = (
   world: StakeWorld,
   id: string,

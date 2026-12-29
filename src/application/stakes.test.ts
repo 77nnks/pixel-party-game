@@ -56,6 +56,7 @@ describe('結果への効き方', () => {
     expect(seen({ plays }, 'はる')).toEqual([
       'あなたの便乗は、裏目に…… 仕事 ▼',
     ]);
+    expect(seen({ plays }, 'なつ')).toEqual(['はるの便乗は、不発']);
   });
   it('ちゃっかりは、取った人と取られた人に、それぞれの動きが見える', () => {
     const plays = [

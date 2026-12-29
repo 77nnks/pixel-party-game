@@ -58,8 +58,9 @@ const describePlay = (
         const gain = isMine ? moved(amount) : '';
         return { text: `${user}の便乗、大当たり！${gain}`, direction: 'up' };
       }
-      const loss = isMine ? moved(amount) : '';
-      return { text: `${user}の便乗は、裏目に……${loss}`, direction: 'down' };
+      // 転んだのか、動かなかったのかは、使った人にだけわかる。
+      const how = isMine && amount < 0 ? `裏目に……${moved(amount)}` : '不発';
+      return { text: `${user}の便乗は、${how}`, direction: 'down' };
     }
     case 'yell':
       return {

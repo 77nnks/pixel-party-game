@@ -259,6 +259,10 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
   return record;
 };
 
+/** 全員が決めるまでは、出したとっておきも、まだ持っているように見せる。AC-024-2。 */
+const publicCards = ({ phase }: MatchState, { id, hand }: Sibling): number =>
+  hand.length + ('plays' in phase && Object.hasOwn(phase.plays, id) ? 1 : 0);
+
 export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
   const me = state.siblings.find(({ id }) => id === viewer);
   if (!me) throw new RuleViolation(`きょうだいがいません: ${viewer}`);
@@ -277,7 +281,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
       .map((sibling) => ({
         id: sibling.id,
         name: sibling.name,
-        cards: sibling.hand.length,
+        cards: publicCards(state, sibling),
         bond: sibling.bond,
         decided: decided(sibling),
         ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
