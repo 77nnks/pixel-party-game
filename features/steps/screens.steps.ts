@@ -1,8 +1,16 @@
 import { openRound } from '../../src/domain/match/match.ts';
 import assert from 'node:assert/strict';
-import { After, AfterAll, Given, Then, When, World } from '@cucumber/cucumber';
+import {
+  After,
+  AfterAll,
+  Given,
+  Then,
+  When,
+  World,
+  setDefaultTimeout,
+} from '@cucumber/cucumber';
 import type { Browser, Locator, Page } from 'playwright-core';
-import type { PreviewServer } from 'vite';
+import type { Unstable_DevWorker } from 'wrangler';
 import type { Progress } from '../../src/application/playback.ts';
 import { startSoloGame } from '../../src/application/solo-game.ts';
 import { initialAvatar } from '../../src/domain/avatar/index.ts';
@@ -30,16 +38,31 @@ export interface ScreenWorld extends World {
 }
 
 export const SLOW = { timeout: 30_000 };
-const PORT = 4291;
+// 1ステップで複数のブラウザー操作を待つ。通常のBDDの制限時間は変えない。
+if (process.env.SCREENS) setDefaultTimeout(SLOW.timeout);
 let browser: Browser | null = null;
-let server: PreviewServer | null = null;
+let server: Unstable_DevWorker | undefined;
 
 /** Chromeか、CHROMIUM_PATHのブラウザーを使う。 */
 const launch = async (): Promise<Browser> => {
   if (browser) return browser;
   const { chromium } = await import('playwright-core');
-  const { preview } = await import('vite');
-  server = await preview({ preview: { port: PORT, strictPort: true } });
+  // 本番と同じWorkerから画面と部屋を配り、保存はテスト中だけにする。
+  process.env.WRANGLER_SEND_METRICS = 'false';
+  process.env.XDG_CONFIG_HOME ??= process.cwd() + '/.wrangler/test-config';
+  const { unstable_dev } = await import('wrangler');
+  server = await unstable_dev('src/worker/index.ts', {
+    config: 'wrangler.jsonc',
+    local: true,
+    logLevel: 'warn',
+    ip: '127.0.0.1',
+    port: 0,
+    persist: false,
+    experimental: {
+      disableExperimentalWarning: true,
+      disableDevRegistry: true,
+    },
+  });
   const executablePath = process.env.CHROMIUM_PATH;
   browser = await chromium.launch(
     executablePath ? { executablePath } : { channel: 'chrome' },
@@ -47,8 +70,11 @@ const launch = async (): Promise<Browser> => {
   return browser;
 };
 AfterAll(async () => {
-  await browser?.close();
-  await server?.close();
+  try {
+    await browser?.close();
+  } finally {
+    await server?.stop();
+  }
 });
 After(async function (this: ScreenWorld) {
   for (const page of this.pages ?? []) await page.context().close();
@@ -130,7 +156,8 @@ export const openFresh = async (
     },
     Object.entries({ ...world.stored, ...stored }),
   );
-  await page.goto(`http://localhost:${PORT}/${query}`);
+  assert.ok(server);
+  await page.goto(`http://${server.address}:${server.port}/${query}`);
   await page.clock.runFor(100);
   return page;
 };
