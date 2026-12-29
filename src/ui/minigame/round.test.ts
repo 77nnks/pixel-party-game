@@ -19,10 +19,10 @@ it('開始を押した時点から10秒。連打や再度の開始で記録が�
 
 it.each([10, 15, 30, 45])('%i歳の目標と自動開始の境界', (age) => {
   const game = play(age);
-  expect(game.update(4099).phase).toBe('intro');
-  expect(game.update(4100).phase).toBe('stop');
-  expect(game.update(4100 + game.target, 'stop').score).toEqual(-0);
-  expect(play(age).update(19100, 'stop').score).toBe(-Infinity);
+  expect(game.update(3099).phase).toBe('intro');
+  expect(game.update(3100).phase).toBe('stop');
+  expect(game.update(3100 + game.target, 'stop').score).toEqual(-0);
+  expect(play(age).update(18100, 'stop').score).toBe(-Infinity);
 });
 
 it.each([5, 18, 22, 65])('%i歳は暗記中の入力を無視し、3問で終了', (age) => {
@@ -40,8 +40,8 @@ it.each([5, 18, 22, 65])('%i歳は暗記中の入力を無視し、3問で終了
 
 it('描画が遅れても終了時刻以降の回答は数えない', () => {
   const game = play(5);
-  game.update(8100, 0);
-  expect(game.update(19100, 0).score).toBe(1);
+  game.update(7100, 0);
+  expect(game.update(18100, 0).score).toBe(1);
   expect(play(18).update(20000).score).toBe(0);
 });
 
@@ -65,13 +65,13 @@ it.each(['かくれんぼ', '虫とり', '引っ越し', '大掃除'])(
     const topic = TOPICS.find((t) => t.name === name);
     if (!topic) throw Error(name);
     const game = round(topic, () => 0.999, 0);
-    expect(game.update(3999, 11).phase).toBe('intro');
-    expect(game.update(4000, 0).phase).toBe('find');
-    expect(game.update(18500, 0).remaining).toBe(500);
-    expect(game.update(18999, 11).score).toBe(-16999);
-    expect(game.update(19000, 0).score).toBe(-16999);
-    expect(round(topic, () => 0, 0).update(4200, 0).score).toBe(-200);
-    expect(round(topic, () => 0, 0).update(19000, 0).score).toBe(-Infinity);
+    expect(game.update(2999, 11).phase).toBe('intro');
+    expect(game.update(3000, 0).phase).toBe('find');
+    expect(game.update(17500, 0).remaining).toBe(500);
+    expect(game.update(17999, 11).score).toBe(-16999);
+    expect(game.update(18000, 0).score).toBe(-16999);
+    expect(round(topic, () => 0, 0).update(3200, 0).score).toBe(-200);
+    expect(round(topic, () => 0, 0).update(18000, 0).score).toBe(-Infinity);
   },
 );
 

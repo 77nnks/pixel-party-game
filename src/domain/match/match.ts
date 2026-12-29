@@ -1,8 +1,10 @@
 import {
   type Character,
+  LIFE_PILLARS,
   type LifeCatalog,
   type LifeGoal,
   type LifeLength,
+  type LifePillar,
   type LifePillars,
   SKILLS,
   type Skill,
@@ -731,6 +733,17 @@ export function settleShowdown(
   );
 }
 
+/** 動いた柱と、その量。 */
+const movedPillars = (
+  before: LifePillars,
+  after: LifePillars,
+): Partial<Record<LifePillar, number>> =>
+  Object.fromEntries(
+    LIFE_PILLARS.filter((pillar) => after[pillar] !== before[pillar]).map(
+      (pillar) => [pillar, after[pillar] - before[pillar]],
+    ),
+  );
+
 const grow = (skills: Skills, grown: readonly Skill[]): Skills =>
   grown.reduce((all, skill) => ({ ...all, [skill]: all[skill] + 1 }), skills);
 
@@ -792,19 +805,20 @@ function reflect(
         skill: path.helpfulSkill ? sibling.skills[path.helpfulSkill] : 0,
       });
     }
+    const pillars = Object.entries({
+      ...aftermath.pillars,
+      ...(mutual.includes(id) && {
+        siblings: (aftermath.pillars.siblings ?? 0) + MUTUAL_YIELD,
+      }),
+    }).reduce(
+      (all, [pillar, amount]) =>
+        changePillar(all, pillar as keyof LifePillars, amount),
+      sibling.pillars,
+    );
     next = {
       ...changeSibling(next, id, (lived) => ({
         ...lived,
-        pillars: Object.entries({
-          ...aftermath.pillars,
-          ...(mutual.includes(id) && {
-            siblings: (aftermath.pillars.siblings ?? 0) + MUTUAL_YIELD,
-          }),
-        }).reduce(
-          (pillars, [pillar, amount]) =>
-            changePillar(pillars, pillar as keyof LifePillars, amount),
-          lived.pillars,
-        ),
+        pillars,
         skills: grow(lived.skills, path.grows),
         memories: path.memory
           ? [...lived.memories, path.memory]
@@ -825,6 +839,10 @@ function reflect(
           tone: aftermath.tone,
           text: aftermath.text,
           support: missed ? 'missed' : choice.claim ? 'used' : 'none',
+          changes: {
+            pillars: movedPillars(sibling.pillars, pillars),
+            skills: [...new Set(path.grows)],
+          },
         },
       ],
     };

@@ -4,6 +4,7 @@ import type {
   LifeLength,
   LifePillar,
   LifePillars,
+  Skill,
   Skills,
 } from '../life-catalog/types.ts';
 import type { Contest } from '../minigame/contest.ts';
@@ -61,6 +62,11 @@ export type LifeRecord = {
       readonly tone: Aftermath['tone'];
       readonly text: string;
       readonly support: 'used' | 'missed' | 'none';
+      /** 上限や下限を反映した、実際の変化。本人だけに見せる。 */
+      readonly changes?: {
+        readonly pillars: Partial<Readonly<Record<LifePillar, number>>>;
+        readonly skills: readonly Skill[];
+      };
     }
   /** 全員がゆずり合って、だれも使わなかったときは、相手がいない。 */
   | { readonly type: 'yielded'; readonly to: readonly SiblingId[] }

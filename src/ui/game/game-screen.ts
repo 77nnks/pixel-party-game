@@ -39,7 +39,6 @@ import { lifeCatalog } from '../../domain/life-catalog/catalog.ts';
 import {
   LIFE_PILLARS,
   type LifeLength,
-  type LifePillar,
   type Skill,
 } from '../../domain/life-catalog/types.ts';
 import {
@@ -94,7 +93,11 @@ import {
 } from './mementos.ts';
 import type { TuneName } from '../sound/tunes.ts';
 import { button, face, LENGTHS, picture } from '../parts.ts';
+import { changesOf, PILLAR_NAMES } from '../../application/life-change.ts';
+import { type TurnGuide, turnGuideOf } from '../../application/turn-guide.ts';
 import { display } from '../display.ts';
+import { instructionOf } from '../minigame/round.ts';
+import { mountCeremony } from './ceremony.ts';
 import { settingsButton } from '../settings/index.ts';
 import { sound } from '../sound/index.ts';
 import { storage } from '../storage.ts';
@@ -108,13 +111,6 @@ const PAST_KEY = 'past-matches';
 const LAST_KEY = 'last-match';
 const OPENING_KEY = 'opening-seen';
 
-const PILLAR_NAMES: Readonly<Record<LifePillar, string>> = {
-  work: '仕事',
-  money: 'お金',
-  love: '恋愛と家族',
-  siblings: 'きょうだい仲',
-  freeTime: '自分の時間',
-};
 const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
   achieved: 'かなった',
   almost: 'あと一歩だった',
@@ -171,6 +167,8 @@ const START_TIME = 20_000;
 /** 動きを減らす設定の人が、年月の移り変わりを読む時間。 */
 const CALM_TIME = 4000;
 const REACTION_TIME = 2600;
+/** 番の始まりを、大きく見せる時間（仮）。CSSの動きと合わせる。 */
+const CUT_IN_TIME = 1400;
 const REACTION_WORDS: Readonly<Record<Reaction, string>> = {
   笑う: 'あははっ',
   驚く: 'えーっ！？',
@@ -297,6 +295,8 @@ interface Shell {
   readonly road: HTMLElement;
   readonly aside: HTMLElement;
   readonly talk: HTMLElement;
+  readonly guide: HTMLElement;
+  readonly cutIn: HTMLElement;
 }
 
 export function mountGame(root: HTMLElement): void {
@@ -315,6 +315,16 @@ export function mountGame(root: HTMLElement): void {
   let shell: Shell | null = null;
   /** 今出している内容。同じ間は、作り直さない。 */
   let shownKey = '';
+  /** 番の始まりを、もう見せた人。 */
+  let turnKey = '';
+  /** 賭けの応援を、自分は済ませた。 */
+  let hasCheered = false;
+  let stopCeremony = (): void => undefined;
+  let isCeremony = false;
+  const endCeremony = () => {
+    stopCeremony();
+    isCeremony = false;
+  };
   /** 会話の何番目か。 */
   let lineAt = 0;
   /** 選択肢が出ているか。 */
@@ -328,10 +338,16 @@ export function mountGame(root: HTMLElement): void {
   const later = (work: () => void, milliseconds: number) => {
     timers.push(setTimeout(work, milliseconds));
   };
+  /** 出ている途中の文字を、全部出す。出し終えていれば何もしない。 */
+  let skipText: (() => void) | null = null;
+  /** 今の問いかけを、どこまで出したか。描き直しても、続きから出す。 */
+  let asked = { key: '', count: 0, isDone: false };
+
   const clearTimers = () => {
     for (const timer of timers) clearTimeout(timer);
     timers = [];
     followPace = () => undefined;
+    skipText = null;
   };
 
   const show = (...children: readonly HTMLElement[]) => {
@@ -351,6 +367,7 @@ export function mountGame(root: HTMLElement): void {
     game?.avatarOf(id) ?? initialAvatar;
 
   const begin = (next: Game, seen: Progress, keep: () => void) => {
+    endCeremony();
     game?.stop();
     game = next;
     progress = seen;
@@ -426,6 +443,7 @@ export function mountGame(root: HTMLElement): void {
         if (reason !== 'moved') storage.remove(ROOM_KEY);
         game?.stop();
         game = null;
+        endCeremony();
         closeShell();
       },
       onLeave: (isOver) => {
@@ -436,6 +454,7 @@ export function mountGame(root: HTMLElement): void {
   };
 
   const leaveRoom = () => {
+    endCeremony();
     closeRooms();
     closeRooms = () => undefined;
     game?.stop();
@@ -578,6 +597,8 @@ export function mountGame(root: HTMLElement): void {
     const notice = el('div', { className: 'notice', role: 'status' });
     const reacting = el('div', { className: 'reactions' });
     const shelves = el('div', { className: 'shelves' });
+    const guide = el('div', { className: 'guide-bar' });
+    const cutIn = el('div', { className: 'cut-in', hidden: true });
     const main = el(
       'main',
       { className: 'game' },
@@ -592,7 +613,9 @@ export function mountGame(root: HTMLElement): void {
         clock,
         notice,
         reacting,
+        cutIn,
       ),
+      guide,
       aside,
       talk,
     );
@@ -608,7 +631,18 @@ export function mountGame(root: HTMLElement): void {
       notice,
       reactions: reacting,
       shelves,
+      guide,
+      cutIn,
     };
+    // ボタンの処理より先に見る。押して出た次の文字まで、飛ばさないため。
+    main.addEventListener(
+      'click',
+      ({ target }) => {
+        if (target instanceof Element && !target.closest('button'))
+          skipText?.();
+      },
+      { capture: true },
+    );
     ticking = setInterval(paintClock, 250);
     show(main);
   };
@@ -631,6 +665,7 @@ export function mountGame(root: HTMLElement): void {
     shell?.stage.stop();
     shell = null;
     shownKey = '';
+    turnKey = '';
   };
 
   const ageNow = (): Milestone =>
@@ -659,7 +694,7 @@ export function mountGame(root: HTMLElement): void {
 
   const markOf = (view: MatchView, id: SiblingId, beat: Beat) => {
     if (beat.kind !== 'now') return '';
-    if (view.turn) return view.turn.sibling === id ? 'この人の番' : '';
+    if (view.turn) return '';
     if (view.gambler) return view.gambler === id ? '結果が出た' : '';
     const decided =
       id === view.me.id
@@ -668,19 +703,65 @@ export function mountGame(root: HTMLElement): void {
     return decided ? '✓ 決めた' : '…考え中';
   };
 
-  const paintAside = ({ aside }: Shell, view: MatchView, beat: Beat) => {
+  /** 帯に、だれの番かと、自分がすることを出す。仕様021。 */
+  const paintGuide = (
+    { guide, cutIn, stage }: Shell,
+    view: MatchView,
+    now: TurnGuide,
+  ) => {
+    const { who, title, action, isMyMove, isTurn, sceneId } = now;
+    const own = who ? ownColors[avatarOf(who).own] : '';
+    const goal = lifeCatalog.goals.find(({ id }) => id === view.me.goalId);
+    guide.className = isMyMove ? 'guide-bar mine' : 'guide-bar';
+    guide.style.setProperty('--own', own || 'var(--ink)');
+    guide.replaceChildren(
+      el('b', {}, isMyMove ? `▶ ${title}` : title),
+      el('span', { role: 'status' }, action),
+      ...(goal
+        ? [el('small', { className: 'my-goal' }, `目標: ${goal.name}`)]
+        : []),
+    );
+    stage.point(who, own);
+    const key = isTurn && who ? `${progress.age}:${who}:${sceneId ?? ''}` : '';
+    if (!key || key === turnKey) return;
+    turnKey = key;
+    // 前の番の合図が残っていても、始めから見せ直す。
+    cutIn.hidden = true;
+    void cutIn.offsetWidth;
+    cutIn.hidden = false;
+    cutIn.style.setProperty('--own', own);
+    cutIn.replaceChildren(
+      face(avatarOf(who ?? view.me.id), ageNow()),
+      el('strong', {}, title),
+    );
+    sound.play(who === view.me.id ? 'decide' : 'enter');
+    clearTimeout(cutInTimer);
+    cutInTimer = setTimeout(() => {
+      cutIn.hidden = true;
+    }, CUT_IN_TIME);
+  };
+  let cutInTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const paintAside = (
+    { aside }: Shell,
+    view: MatchView,
+    beat: Beat,
+    guide: TurnGuide,
+  ) => {
     aside.replaceChildren(
       ...idsOf(view).map((id) => {
         const item = el(
           'button',
           {
             type: 'button',
-            className: 'sibling',
+            className: guide.who === id ? 'sibling current' : 'sibling',
             onclick: () => {
               opened = id;
               render();
             },
           },
+          guide.who === id &&
+            el('span', { className: 'turn-tag' }, guide.isTurn ? '番' : '今'),
           face(avatarOf(id), ageNow()),
           el('span', {}, nameOf(view, id)),
           el('small', {}, computerNote(id)),
@@ -860,6 +941,62 @@ export function mountGame(root: HTMLElement): void {
     return tag;
   };
 
+  /** 文を順に、1文字ずつ出す。残りの文字は、場所だけ先に取っておく。仕様022。 */
+  const typeOut = (
+    lines: readonly HTMLElement[],
+    done: () => void,
+    from = 0,
+    onCount: (count: number) => void = () => undefined,
+  ) => {
+    const texts = lines.map((line) => {
+      const text = line.textContent ?? '';
+      const letters = el('span', {}, '');
+      const rest = el('span', { className: 'untold' }, text);
+      letters.setAttribute('aria-hidden', 'true');
+      rest.setAttribute('aria-hidden', 'true');
+      line.classList.add('told');
+      // 読み上げでは、全文を1回だけ読めるようにする。
+      line.replaceChildren(
+        el('span', { className: 'spoken' }, text),
+        letters,
+        rest,
+      );
+      return { text, letters, rest };
+    });
+    const total = texts.reduce((sum, { text }) => sum + text.length, 0);
+    const time = display.letterTime();
+    const begun = performance.now() - from * time;
+    const paint = (count: number) => {
+      let left = count;
+      for (const { text, letters, rest } of texts) {
+        letters.textContent = text.slice(0, Math.max(0, left));
+        rest.textContent = text.slice(Math.max(0, left));
+        left -= text.length;
+      }
+      onCount(count);
+    };
+    let isDone = false;
+    const finish = () => {
+      if (isDone) return false;
+      isDone = true;
+      paint(total);
+      done();
+      return true;
+    };
+    const step = () => {
+      if (isDone) return;
+      const count =
+        time === 0 ? total : Math.floor((performance.now() - begun) / time);
+      if (count >= total) {
+        finish();
+        return;
+      }
+      paint(count);
+      later(step, time);
+    };
+    return { start: step, finish };
+  };
+
   /** 1文字ずつ出す。途中で「次へ」を押すと、全部出る。 */
   const tellLine = (
     { talk }: Shell,
@@ -868,46 +1005,83 @@ export function mountGame(root: HTMLElement): void {
     page: Page,
     ...extra: readonly (HTMLElement | false)[]
   ) => {
-    const line = el('p', { className: 'line' });
-    // 読み上げでは、全文を1回だけ読めるようにする。
-    const spoken = el('span', { className: 'spoken' }, text);
-    const letters = el('span', {}, '');
-    letters.setAttribute('aria-hidden', 'true');
-    line.append(spoken, letters);
-    let count =
-      display.isCalm() || display.letterTime() === 0 ? text.length : 0;
-    const type = () => {
-      letters.textContent = text.slice(0, count);
-      if (count >= text.length) {
-        start();
-        return;
-      }
-      count += 1;
-      later(type, display.letterTime());
-    };
-    let isStarted = false;
-    const start = () => {
-      if (isStarted) return;
-      isStarted = true;
+    const line = el('p', { className: 'line' }, text);
+    const more = extra.filter((item) => item !== false);
+    const typing = typeOut([line], () => {
+      talk.classList.remove('telling');
       controls.start();
-    };
-    const controls = page(() => {
-      if (count >= text.length) return false;
-      count = text.length;
-      letters.textContent = text;
-      return true;
     });
+    const controls = page(typing.finish);
+    // 「結果まで飛ばす」は、読んでいる途中でも押せる。
+    for (const item of more) {
+      if (!item.matches('button')) item.classList.add('afterword');
+    }
+    talk.classList.add('telling');
     talk.replaceChildren(
       ...[
         who && nameTag(who),
         line,
-        ...extra.filter((item) => item !== false),
+        ...more,
         el('div', { className: 'row' }, controls.control),
       ].filter((item) => item !== null),
     );
     controls.listen();
-    type();
+    typing.start();
     controls.focus();
+  };
+
+  /** 選ぶ時間を、選択肢が見えてから数え始める。AC-018-9。 */
+  const arrive = () => {
+    if (isChoosing && asked.isDone) game?.friends?.arrive();
+  };
+
+  /** 文字を出し終えてから、選択肢や一覧、ボタンを出す。仕様022。 */
+  const ask = (
+    { talk }: Shell,
+    key: string,
+    nodes: readonly HTMLElement[],
+    ready: () => void = () => undefined,
+  ) => {
+    if (asked.key !== key) asked = { key, count: 0, isDone: false };
+    const isAgain = asked.isDone;
+    talk.replaceChildren(...nodes);
+    const lines: readonly HTMLElement[] = nodes.filter((node) =>
+      node.matches('p'),
+    );
+    for (const node of nodes) {
+      if (!lines.includes(node) && !node.matches('.speaker, h2')) {
+        node.classList.add('afterword');
+      }
+    }
+    // 自分に起きた変化は、結果の文章のすぐ後に出し、それから問いかける。
+    const changes = nodes.find((node) => node.matches('.changes'));
+    const before = nodes
+      .slice(0, changes ? nodes.indexOf(changes) : 0)
+      .filter((node) => lines.includes(node))
+      .reduce((sum, { textContent }) => sum + textContent.length, 0);
+    const typing = typeOut(
+      lines,
+      () => {
+        asked.isDone = true;
+        skipText = null;
+        talk.classList.remove('telling');
+        talk.classList.toggle('popping', !isAgain);
+        arrive();
+        ready();
+      },
+      asked.count,
+      (count) => {
+        asked.count = count;
+        changes?.classList.toggle('afterword', count < before);
+      },
+    );
+    if (isAgain) {
+      typing.finish();
+      return;
+    }
+    talk.classList.add('telling');
+    skipText = typing.finish;
+    typing.start();
   };
 
   /** きょうだいの今の暮らしを、言葉だけで見せる。 */
@@ -1007,6 +1181,7 @@ export function mountGame(root: HTMLElement): void {
       { className: 'sheet', role: 'dialog' },
       el('h2', {}, `${nameOf(view, id)}のこれまで`),
       el('p', {}, about),
+      ...(id === view.me.id ? [pillarBars(view)] : []),
       lived.length > 0
         ? el('ul', {}, ...lived)
         : el('p', {}, 'まだ、人生は始まったばかり。'),
@@ -1029,13 +1204,23 @@ export function mountGame(root: HTMLElement): void {
     return [
       goal ? `目標: ${goal.name}（${goal.description}）` : '',
       `得意: ${skills.join('、') || 'これから'}`,
-      `今の暮らし: ${LIFE_PILLARS.map(
-        (pillar) => `${PILLAR_NAMES[pillar]}${me.pillars[pillar]}`,
-      ).join('、')}`,
     ]
       .filter(Boolean)
       .join(' ／ ');
   };
+
+  /** 自分の5つの柱の今。 */
+  const pillarBars = ({ me }: MatchView) =>
+    el(
+      'dl',
+      { className: 'pillars' },
+      ...LIFE_PILLARS.flatMap((pillar) => {
+        const level = me.pillars[pillar];
+        const bar = el('dd', {}, '■'.repeat(level) + '□'.repeat(10 - level));
+        bar.ariaLabel = `10のうち${level}`;
+        return [el('dt', {}, PILLAR_NAMES[pillar]), bar];
+      }),
+    );
 
   const card = (
     label: string,
@@ -1151,6 +1336,7 @@ export function mountGame(root: HTMLElement): void {
             { className: 'line' },
             record?.type === 'chose' ? record.text : '',
           ),
+          ...[changeList(view, record)].filter((item) => item !== false),
           el('p', {}, 'この結果を、受け入れる？ それとも、賭けてみる？'),
           el(
             'div',
@@ -1223,12 +1409,14 @@ export function mountGame(root: HTMLElement): void {
           el(
             'div',
             { className: 'choices' },
-            card('応援する', '好転しやすくなる。自分は、得も損もしない', () =>
-              current.act({ kind: 'cheer', cheers: true }),
-            ),
-            card('見守る', '何もしない', () =>
-              current.act({ kind: 'cheer', cheers: false }),
-            ),
+            card('応援する', '好転しやすくなる。自分は、得も損もしない', () => {
+              hasCheered = true;
+              current.act({ kind: 'cheer', cheers: true });
+            }),
+            card('見守る', '何もしない', () => {
+              hasCheered = true;
+              current.act({ kind: 'cheer', cheers: false });
+            }),
           ),
         ];
       case 'reconsider':
@@ -1334,7 +1522,10 @@ export function mountGame(root: HTMLElement): void {
     if (view.gambler === view.me.id)
       return 'きょうだいの応援を、待っている……。';
     if (view.gambler) {
-      return `${nameOf(view, view.gambler)}は、自分の結果をじっと見つめている。`;
+      const name = nameOf(view, view.gambler);
+      return hasCheered
+        ? `${name}の賭けの行方を、見守っている……。`
+        : `${name}は、受け入れるか、賭けるか、決めようとしている……。`;
     }
     if (view.turn) {
       return `${nameOf(view, view.turn.sibling)}が、考えている……。`;
@@ -1519,6 +1710,21 @@ export function mountGame(root: HTMLElement): void {
     };
   };
 
+  /** 自分の結果で、何が変わったか。 */
+  const changeList = (view: MatchView, record: LifeRecord | undefined) => {
+    const changes = record ? changesOf(record, view.me.id) : [];
+    return (
+      changes.length > 0 &&
+      el(
+        'ul',
+        { className: 'changes', ariaLabel: 'あなたに起きた変化' },
+        ...changes.map(({ text, direction }) =>
+          el('li', { className: direction }, text),
+        ),
+      )
+    );
+  };
+
   const showResult = (
     parts: Shell,
     view: MatchView,
@@ -1548,6 +1754,7 @@ export function mountGame(root: HTMLElement): void {
       avatarOf(sibling),
       record.text,
       (isTyping) => pager(view, beat, 1, () => finish(beat, view), isTyping),
+      changeList(view, record),
       gave ? el('p', { className: 'note' }, recordLine(view, gave)) : false,
       record.support === 'missed' &&
         el(
@@ -1757,7 +1964,7 @@ export function mountGame(root: HTMLElement): void {
     sound.play('win');
     parts.stage.hop(ids[0] ?? '');
     const controls = page();
-    parts.talk.replaceChildren(
+    const nodes = [
       el(
         'p',
         { className: 'line' },
@@ -1789,10 +1996,12 @@ export function mountGame(root: HTMLElement): void {
         }),
       ),
       el('div', { className: 'row' }, controls.control),
-    );
+    ];
     controls.listen();
-    controls.start();
-    controls.focus();
+    ask(parts, `ranking:${view.records.indexOf(record)}`, nodes, () => {
+      controls.start();
+      controls.focus();
+    });
   };
 
   const playContest = (
@@ -1831,18 +2040,19 @@ export function mountGame(root: HTMLElement): void {
     parts.stage.show(gathering(view, contest.players), contest.topic);
     parts.stage.hop(...contest.players);
     if (!isMine) {
-      parts.talk.replaceChildren(
+      ask(parts, `watch:${ageNow()}:${contest.topic}`, [
         el('p', { className: 'line' }, `「${contest.topic}」の最中……`),
         el('p', {}, reason),
-      );
+      ]);
       return;
     }
     const play = () => {
       clearTimers();
+      start.disabled = true;
       playContest(parts, contest, task.replay);
     };
     const start = button(task.replay ? 'もう1回' : '始める', play, 'primary');
-    parts.talk.replaceChildren(
+    const nodes = [
       el(
         'p',
         { className: 'line' },
@@ -1850,12 +2060,15 @@ export function mountGame(root: HTMLElement): void {
           ? '同じ記録だった！ もう1回だけ勝負。'
           : `${contest.topic}: ${topicOf(contest.topic).description}`,
       ),
-      el('p', {}, reason),
+      el('p', {}, instructionOf(topicOf(contest.topic))),
+      el('p', { className: 'note' }, reason),
       el('div', { className: 'row' }, start),
-    );
-    start.focus();
-    // 友達を待たせすぎないよう、押さなくても始まる。
-    if (game?.friends) later(play, START_TIME);
+    ];
+    ask(parts, `contest:${ageNow()}:${task.replay}`, nodes, () => {
+      start.focus();
+      // 友達を待たせすぎないよう、押さなくても始まる。
+      if (game?.friends) later(play, START_TIME);
+    });
   };
 
   const showEvent = (
@@ -1995,14 +2208,26 @@ export function mountGame(root: HTMLElement): void {
     }
     const isMine = !['wait', 'cheer', 'love', 'cheerLove'].includes(task.kind);
     const speaker = isMine ? view.me.id : (view.turn?.sibling ?? view.gambler);
-    parts.talk.replaceChildren(
-      ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
-      ...taskBody(view, task),
+    ask(
+      parts,
+      JSON.stringify([ageNow(), task, view.turn, view.gambler, hasCheered]),
+      [
+        ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
+        ...taskBody(view, task),
+      ],
     );
     if (selected) {
       parts.stage.hop(view.me.id);
       parts.talk.querySelector<HTMLElement>('.active')?.focus();
     }
+  };
+
+  /** 読む場面では絵を、選ぶ場面と一覧では下の欄を大きくする。 */
+  const paintSize = ({ main, talk }: Shell) => {
+    main.classList.toggle(
+      'reading',
+      !talk.querySelector('.choices, .revealed'),
+    );
   };
 
   const showBeat = (parts: Shell, view: MatchView, beat: Beat) => {
@@ -2021,7 +2246,7 @@ export function mountGame(root: HTMLElement): void {
         sound.play('reveal');
         parts.stage.hop(...view.order);
         const controls = pager(view, beat, 1, () => finish(beat, view));
-        parts.talk.replaceChildren(
+        const nodes = [
           el('p', { className: 'line' }, 'みんなの答えが、出そろった。'),
           el(
             'ul',
@@ -2036,10 +2261,12 @@ export function mountGame(root: HTMLElement): void {
             ),
           ),
           el('div', { className: 'row' }, controls.control),
-        );
+        ];
         controls.listen();
-        controls.start();
-        controls.focus();
+        ask(parts, `reveal:${beat.records.join()}`, nodes, () => {
+          controls.start();
+          controls.focus();
+        });
         break;
       }
       case 'answer': {
@@ -2110,8 +2337,12 @@ export function mountGame(root: HTMLElement): void {
           ),
           el('h3', {}, '大事な選択'),
           timeline(life.highlights),
-          el('h3', {}, 'たどった人生'),
-          timeline(life.story),
+          el(
+            'details',
+            {},
+            el('summary', {}, 'たどった人生を、全部見る'),
+            timeline(life.story),
+          ),
         );
         article.style.setProperty('--own', ownColors[life.avatar.own]);
         return article;
@@ -2147,7 +2378,25 @@ export function mountGame(root: HTMLElement): void {
       return;
     }
     sound.music('finale');
-    sound.play('win');
+    if (!progress.done.includes('ceremony')) {
+      if (isCeremony) return;
+      isCeremony = true;
+      stopCeremony = mountCeremony(
+        root,
+        results.map((life) => ({
+          ...life,
+          avatar: avatarOf(life.id),
+          isMe: life.id === view.me.id,
+        })),
+        () => {
+          isCeremony = false;
+          progress = { ...progress, done: [...progress.done, 'ceremony'] };
+          save();
+          render();
+        },
+      );
+      return;
+    }
     finaleRow = el('div', { className: 'row' }, ...farewell(view));
     show(
       el(
@@ -2254,6 +2503,7 @@ export function mountGame(root: HTMLElement): void {
       return;
     }
     const view = game.view();
+    if (!view.gambler) hasCheered = false;
     const beat = nextBeat(view, progress, lifeCatalog);
     if (beat.kind === 'now' && view.task.kind === 'finished') {
       closeShell();
@@ -2262,11 +2512,12 @@ export function mountGame(root: HTMLElement): void {
     }
     if (!shell) return;
     paintRoad(shell);
-    paintAside(shell, view, beat);
+    const guide = turnGuideOf(view, beat, lifeCatalog);
+    paintGuide(shell, view, guide);
+    paintAside(shell, view, beat, guide);
     paintNotice(shell, view);
     paintReactions(shell, view, beat);
     isChoosing = beat.kind === 'now' && view.task.kind !== 'wait';
-    if (isChoosing) game.friends?.arrive();
     paintClock();
     shell.main.querySelector('.sheet')?.remove();
     if (opened) shell.main.append(lifeSheet(view, opened));
@@ -2285,16 +2536,31 @@ export function mountGame(root: HTMLElement): void {
         view.contest?.topic,
       ],
     ]);
-    if (key === shownKey) return;
+    if (key === shownKey) {
+      // つなぎ直した後にも、伝わるようにする。
+      arrive();
+      return;
+    }
     shownKey = key;
     paintShelves(shell, view);
     clearTimers();
     closeContest();
     shell.year.hidden = true;
+    shell.talk.classList.remove('telling', 'popping');
+    if (beat.kind !== 'now') asked = { key: '', count: 0, isDone: false };
     showBeat(shell, view, beat);
+    paintSize(shell);
     sound.music(tuneOf(shell.place.textContent, shell.stage.place()));
     shell.shelves.hidden = shell.stage.place() !== 'living-room';
   };
+
+  document.addEventListener('keydown', (event) => {
+    const isFree = document.activeElement === document.body;
+    if (!skipText || !isFree || event.repeat) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    skipText();
+  });
 
   // 招待のリンクで開いたか、対戦の途中で画面を閉じたときは、部屋へ進む。
   const invited = readCode(

@@ -54,7 +54,7 @@ After(async function (this: ScreenWorld) {
 
 const ME = 'me';
 /** 自分のすることが、目当てのところに来るまで進めた保存を作る。 */
-const savedAt = (
+export const savedAt = (
   isThere: (state: MatchState) => boolean,
   change: (state: MatchState) => MatchState = (state) => state,
 ) => {
@@ -84,7 +84,7 @@ const savedAt = (
   return { ...saved, state: change(state) };
 };
 /** 今までのことは、全部見たことにする。 */
-const seenAll = (
+export const seenAll = (
   { records }: MatchState,
   age: number,
   talks: readonly string[],
@@ -128,7 +128,7 @@ export const openFresh = async (
 };
 
 /** ひとりの続きから、対戦に戻る。 */
-const open = async (
+export const open = async (
   world: ScreenWorld,
   game: { readonly state: MatchState },
   progress: Progress,
@@ -144,7 +144,7 @@ const open = async (
   return page;
 };
 
-const at = (age: Milestone) => (state: MatchState) =>
+export const at = (age: Milestone) => (state: MatchState) =>
   MILESTONES[state.milestoneIndex] === age && state.phase.kind === 'choosing';
 /** 18歳の、だれが進学するかを決める場面。 */
 export const savings = () =>
@@ -159,9 +159,17 @@ export const savings = () =>
       choices: {},
     },
   }));
-const openSavings = async (world: ScreenWorld): Promise<void> => {
+/** 問いかけの文字が出始めたところで止める。 */
+export const askSavings = async (world: ScreenWorld): Promise<void> => {
   const game = savings();
   await open(world, game, seenAll(game.state, 18, ['talk:18:savings-18:']));
+};
+/** 絵を押して、残りの文字を全部出す。 */
+export const skipText = ({ page }: Pick<ScreenWorld, 'page'>) =>
+  page.locator('.stage canvas').click();
+const openSavings = async (world: ScreenWorld): Promise<void> => {
+  await askSavings(world);
+  await skipText(world);
   await world.page.locator('.choice').first().waitFor();
 };
 const boxOf = async (locator: Locator) =>
@@ -239,7 +247,9 @@ Then(
   '選択が決まり、ほかの人を待っていることが見える',
   async function (this: ScreenWorld) {
     assert.equal(await this.page.locator('.choice').count(), 0);
-    await this.page.getByText('ほかの人を待っています').waitFor();
+    await this.page
+      .locator('.line .spoken', { hasText: 'ほかの人を待っています' })
+      .waitFor();
   },
 );
 
@@ -365,6 +375,9 @@ Then(
   },
 );
 
+/** ミニゲームが始まるまで数える時間。 */
+export const COUNTDOWN = 3000;
+
 // ---- 009 どの操作でも遊べる ----
 
 When(
@@ -390,6 +403,7 @@ When(
       await page.clock.runFor(2000);
     };
     await press(page.getByRole('button', { name: '始める' }));
+    await page.clock.runFor(COUNTDOWN);
     const next = page.locator('.contest button:enabled').first();
     assert.ok((await next.count()) > 0);
     for (let i = 0; i < 30 && (await next.count()) > 0; i += 1) {
