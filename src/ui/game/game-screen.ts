@@ -55,7 +55,7 @@ import {
 } from '../../domain/living-room/living-room.ts';
 import { type Card, isForOther, type Play } from '../../domain/match/cards.ts';
 import type { Effort } from '../../domain/match/effort.ts';
-import type { AxisMark } from '../../domain/life-review/axes.ts';
+import type { AxisMark } from '../../domain/life-catalog/choice-marks.ts';
 import {
   knownValue,
   type LoveChoice,

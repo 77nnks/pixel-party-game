@@ -1,4 +1,4 @@
-import type { AxisMark } from '../life-review/axes.ts';
+import type { AxisMark } from './choice-marks.ts';
 import type { Milestone } from '../shared/types.ts';
 import type { Place } from './script.ts';
 

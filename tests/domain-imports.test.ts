@@ -23,3 +23,16 @@ it('ドメイン内で共通の型を参照できる', async () => {
   });
   expect(result?.messages).toEqual([]);
 });
+
+it.each(['romance', 'life-catalog'])(
+  '%s は振り返りの型や処理に依存しない',
+  async (area) => {
+    const [result] = await eslint.lintText(
+      "import type { Marks } from '../life-review/axes.ts';",
+      { filePath: `src/domain/${area}/example.ts` },
+    );
+    expect(result?.messages).toContainEqual(
+      expect.objectContaining({ ruleId: 'no-restricted-imports' }),
+    );
+  },
+);

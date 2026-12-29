@@ -1,4 +1,4 @@
-import type { Marks } from '../../life-review/axes.ts';
+import type { Marks } from '../choice-marks.ts';
 import type { Milestone } from '../../shared/types.ts';
 import type { Cue, Line, Place, Script, Season, Speaker } from '../script.ts';
 import type { Aftermath, Choice, Path, Scene, Skill } from '../types.ts';

@@ -1,4 +1,4 @@
-import type { Marks } from '../../life-review/axes.ts';
+import type { Marks } from '../choice-marks.ts';
 import type { Script } from '../script.ts';
 import { at5 } from './at-5.ts';
 import { at10 } from './at-10.ts';
