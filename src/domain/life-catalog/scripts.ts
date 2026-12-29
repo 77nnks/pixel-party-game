@@ -25,7 +25,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: 'ケーキを見つめたまま、どうする？',
     better: 'その夜、母がこっそり、もうひとつ小さなケーキを焼いてくれた。',
-    worse: 'はしゃぎすぎて、お茶をこぼした。ちゃぶ台の下まで、びしょぬれだ。',
   },
   'lesson-10': {
     place: 'living-room',
@@ -40,7 +39,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '母がこちらを見て「どうしたい？」と聞いた。',
     better: '夏の終わりの発表会で、名前を呼ばれた。いちばん大きな拍手だった。',
-    worse: '夏かぜをひいて、しばらく休んだ。取り戻すのに、少しかかった。',
   },
   'club-15': {
     place: 'classroom',
@@ -55,7 +53,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: 'かばんを持って立ち上がった。どこへ行く？',
     better: '引退の日、後輩が全員で胴上げしてくれた。',
-    worse: '大事な日に寝坊した。しばらく、あだ名が「めざまし」になった。',
   },
   'council-15': {
     place: 'classroom',
@@ -70,7 +67,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '紙を手に取った。なんと答える？',
     better: '廊下を歩くと、知らない学年の子まで手をふってくれるようになった。',
-    worse: '校内放送で、名前をまちがえて呼ばれた。3回も。',
   },
   'workshop-15': {
     place: 'living-room',
@@ -86,7 +82,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ask: '油のにおいがする。この機械を、どうする？',
     better:
       '機械の底から、祖父の書いた設計図が出てきた。宝物が、ひとつふえた。',
-    worse: '運ぶときに、足の小指をぶつけた。正月は、ずっとはだしだった。',
   },
   'cake-gave-15': {
     place: 'classroom',
@@ -100,7 +95,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '廊下から、きょうだいがのぞいている。どうする？',
     better: 'この日のことを書いた作文が、学年でいちばんになった。',
-    worse: '箱をかばんに入れたまま走って、中がぺしゃんこになった。',
   },
   'cake-ate-15': {
     place: 'living-room',
@@ -115,7 +109,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '背中に、いやな汗が流れた。どうする？',
     better: 'この話が親せきじゅうに広まって、集まりの人気者になった。',
-    worse: 'おなかをこわした。「10年分の利子だね」と言われた。',
   },
   'cake-drew-15': {
     place: 'living-room',
@@ -131,7 +124,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ask: '先生の目は、本気だ。どうする？',
     better:
       '先生が、美術室の鍵を貸してくれた。放課後が、自分だけの時間になった。',
-    worse: '絵の具を制服にこぼした。青い水玉は、卒業まで消えなかった。',
   },
   'savings-18': {
     place: 'living-room',
@@ -148,7 +140,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ask: '父の目が、こちらを向いた。なんと答える？',
     better:
       '春、思いがけない人から電話が来た。「きみに、任せたいことがある」。',
-    worse: '春の終わりに、財布を落とした。中身より、写真がくやしかった。',
   },
   'first-job-22': {
     place: 'office',
@@ -163,7 +154,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '時計の針が、もう進んでいる。どうする？',
     better: '社長が名前を覚えていた。「きみが、あのときの」と握手された。',
-    worse: '帰りの電車で寝過ごして、終点の海まで行った。',
   },
   'one-room-22': {
     place: 'one-room',
@@ -178,7 +168,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '電話を切って、段ボールの机に向かった。どう暮らす？',
     better: '隣の人が、鍋いっぱいの煮物をくれた。ここが、好きになった。',
-    worse: 'ブレーカーが落ちて、真っ暗な中で冷たいごはんを食べた。',
   },
   'travel-22': {
     place: 'shopping-street',
@@ -193,7 +182,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '夕日が、海の方角に沈んでいく。どうする？',
     better: '秋に、手紙が届いた。「きみのおかげで、冬がこせそうだ」。',
-    worse: '帽子を、風に飛ばされた。どこまでも、どこまでも飛んでいった。',
   },
   'cake-gave-22': {
     place: 'office',
@@ -211,7 +199,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ask: '5歳の日の台所が、目の前に広がる。どうする？',
     better:
       '帰り道、面接の人が追いかけてきた。「さっきの話、もっと聞きたい」。',
-    worse: '緊張がとけて、会社の前で大の字に転んだ。',
   },
   'cake-gave-letter-22': {
     place: 'one-room',
@@ -227,7 +214,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '手紙は、少しだけ甘いにおいがした。どうする？',
     better: '缶の底に、もう1枚あった。「ずっと、だいすき」。',
-    worse: '夜ふかしがたたって、次の日は一日じゅう、くしゃみが止まらなかった。',
   },
   'cake-ate-22': {
     place: 'shop',
@@ -244,7 +230,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: 'ノートは、もう書くところがない。どうする？',
     better: '店の人が、秘密の作り方を1枚の紙に書いて、にぎらせてくれた。',
-    worse: '食べすぎて、お気に入りのズボンのボタンが飛んだ。',
   },
   'cake-drew-22': {
     place: 'one-room',
@@ -258,7 +243,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '赤いクレヨンが、指に色をつけた。どうする？',
     better: 'かいた1枚を、散歩中の人が立ち止まって、ずっと見ていた。',
-    worse: '窓を開けたまま寝て、紙が全部、雨でふやけた。',
   },
   'cake-drew-wall-22': {
     place: 'one-room',
@@ -273,7 +257,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '手が、うずうずしている。どうする？',
     better: '部屋の写真が広まって、遠くの人まで見に来るようになった。',
-    worse: '脚立から落ちて、しりもちをついた。壁に、手の形が残った。',
   },
   'family-shop-30': {
     place: 'living-room',
@@ -288,7 +271,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '父の背中が、前より小さく見える。なんと言う？',
     better: '次の正月、父が笑って言った。「おまえに話して、よかった」。',
-    worse: '雪かきで張り切りすぎて、3日も背中がまがったままだった。',
   },
   'gamble-45': {
     place: 'office',
@@ -304,7 +286,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ask: '昔と同じ目で、手を差し出してきた。どうする？',
     better:
       '古い手帳に、2人で書いた「夢の一覧」が残っていた。1つずつ、線を引いていく。',
-    worse: '再会を祝いすぎて、次の日は頭が割れそうだった。',
   },
   'body-45': {
     place: 'one-room',
@@ -319,7 +300,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '天井を見ながら、考えた。どうする？',
     better: '春の検査で、医者が目を丸くした。「20代みたいですよ」。',
-    worse: '薬がにがくて、飲むたびに変な顔になる。家族に写真をとられた。',
   },
   'town-45': {
     place: 'shopping-street',
@@ -335,7 +315,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ask: 'みんなの目が、こちらに集まった。どうする？',
     better:
       '閉まっていた店に、また灯がともった。通りの名前に、自分の名前が入った。',
-    worse: 'はりきって大きな声を出しすぎ、1週間、声が出なくなった。',
   },
   'attic-45': {
     place: 'living-room',
@@ -350,7 +329,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: 'ほこりを、ふうっと吹いた。どうする？',
     better: '箱のふたの裏に、20歳の自分の字があった。「あきらめるな」。',
-    worse: 'ほこりで、くしゃみが52回続いた。数えていたのは、母だ。',
   },
   'cake-gave-45': {
     place: 'shopping-street',
@@ -365,7 +343,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '小さな白い花が、ゆれている。どうする？',
     better: '苗は毎年ふえて、町のあちこちで、いちごが実るようになった。',
-    worse: '水をやりすぎて、玄関がぬかるんだ。くつが、どろだらけだ。',
   },
   'cake-gave-order-45': {
     place: 'shop',
@@ -380,7 +357,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '箱には、いちごのケーキがひとつ。どうする？',
     better: '店の奥から、40年分の予約の紙が出てきた。全部、同じ字だった。',
-    worse: '帰り道の坂で、箱がひとりでに走り出した。追いかけるのに苦労した。',
   },
   'cake-ate-45': {
     place: 'office',
@@ -395,7 +371,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '世界一おいしかった、あのケーキを思い出す。どうする？',
     better: '次の年、紙の字は全部黒くなった。お祝いは、小さなケーキにした。',
-    worse: 'がまんの反動で、夢に巨大なケーキが出てきた。食べる前に目がさめた。',
   },
   'cake-drew-45': {
     place: 'shopping-street',
@@ -410,7 +385,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '5歳の自分が、そこに立っているみたいだ。どうする？',
     better: 'その子が大きくなって、最初の1枚を贈ってくれた。',
-    worse: 'お手本のねこが、どう見てもじゃがいもだった。1年間、言われ続けた。',
   },
   'cake-drew-box-45': {
     place: 'shop',
@@ -425,7 +399,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '少しゆがんだいちごが、なつかしい。どうする？',
     better: 'その箱を集める人が現れて、店の棚に「作者のサイン」が並んだ。',
-    worse: '印刷の色がずれて、いちごが全部、青くなった。',
   },
   'love-letter-45': {
     place: 'one-room',
@@ -441,7 +414,6 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: '窓の外は、あの日と同じ雪。どうする？',
     better: '返ってきた封筒に、昔の自分の写真が入っていた。いい顔をしていた。',
-    worse: '読み返しているうちに朝になり、大事な会議で3回あくびをした。',
   },
   'reunion-65': {
     place: 'living-room',
@@ -456,6 +428,5 @@ export const scripts: Readonly<Record<string, Script>> = {
     ],
     ask: 'だれかが、鼻をすすった。これから、どうする？',
     better: '次の年も、その次の年も、全員がそろった。写真は、もう2冊目だ。',
-    worse: '笑いすぎて、入れ歯が飛んだ。だれのかは、秘密にしている。',
   },
 };

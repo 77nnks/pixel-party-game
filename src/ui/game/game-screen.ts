@@ -53,7 +53,6 @@ import {
   livingRoomAt,
   type Memento,
 } from '../../domain/living-room/living-room.ts';
-import type { Outlook } from '../../domain/match/gamble.ts';
 import { type Card, isForOther, type Play } from '../../domain/match/cards.ts';
 import type { Effort } from '../../domain/match/effort.ts';
 import type { AxisMark } from '../../domain/life-review/axes.ts';
@@ -161,11 +160,6 @@ const LOVE_OUTLOOKS: Readonly<Record<LoveOutlook, string>> = {
   faint: 'まだ、相手の気持ちは遠そう',
   fair: 'もしかしたら、届くかもしれない',
   bright: '目が合う回数が、ふえている。届きそう',
-};
-const OUTLOOKS: Readonly<Record<Outlook, string>> = {
-  faint: '好転の見込みは、まだ小さい。応援があれば、変わるかも',
-  fair: '得意が生きて、好転するかは五分五分。応援があれば、もっと',
-  bright: '得意が大きく生きて、好転の見込みは明るい',
 };
 const EFFORTS: Readonly<Record<Effort, string>> = {
   steady: '堅実に',
@@ -340,8 +334,6 @@ export function mountGame(root: HTMLElement): void {
   let shownKey = '';
   /** 番の始まりを、もう見せた人。 */
   let turnKey = '';
-  /** 賭けの応援を、自分は済ませた。 */
-  let hasCheered = false;
   let stopCeremony = (): void => undefined;
   let isCeremony = false;
   const endCeremony = () => {
@@ -720,7 +712,8 @@ export function mountGame(root: HTMLElement): void {
   const markOf = (view: MatchView, id: SiblingId, beat: Beat) => {
     if (beat.kind !== 'now') return '';
     if (view.turn) return '';
-    if (view.gambler) return view.gambler === id ? '結果が出た' : '';
+    if (view.inTrouble.length > 0 && !view.contest)
+      return view.inTrouble.includes(id) ? 'ピンチ' : '';
     const decided =
       id === view.me.id
         ? view.me.decided
@@ -822,12 +815,6 @@ export function mountGame(root: HTMLElement): void {
               'span',
               { className: 'reaction' },
               REACTION_WORDS[reactions.get(id) ?? '笑う'],
-            ),
-          id === view.me.id &&
-            el(
-              'span',
-              { className: 'gambles' },
-              `賭け あと${view.me.gamblesLeft}回`,
             ),
         );
         item.style.setProperty('--own', ownColors[avatarOf(id).own]);
@@ -1545,39 +1532,6 @@ export function mountGame(root: HTMLElement): void {
           ),
         ];
       }
-      case 'gamble': {
-        const record = view.records.findLast(
-          ({ type, sibling }) => type === 'chose' && sibling === view.me.id,
-        );
-        return [
-          el(
-            'p',
-            { className: 'line' },
-            record?.type === 'chose' ? record.text : '',
-          ),
-          ...[
-            changeList(view, record),
-            // 結果の場面で見せたことは、もう一度は並べない。
-            !progress.done.includes(
-              `record:${view.records.findLastIndex((each) => each === record)}`,
-            ) && deedList(view, record),
-          ].filter((item) => item !== false),
-          el('p', {}, 'この結果を、受け入れる？ それとも、賭けてみる？'),
-          el(
-            'div',
-            { className: 'choices' },
-            confirmable('accept', '受け入れる', 'このまま、次へ進む', () =>
-              current.act({ kind: 'gamble', gambles: false }),
-            ),
-            confirmable(
-              'gamble',
-              `賭ける（一生に、あと${view.me.gamblesLeft}回）`,
-              OUTLOOKS[task.outlook],
-              () => current.act({ kind: 'gamble', gambles: true }),
-            ),
-          ),
-        ];
-      }
       case 'love': {
         const outlook = loveOutlookOf(
           loveProspect(view.me, view.records, lifeCatalog),
@@ -1624,26 +1578,6 @@ export function mountGame(root: HTMLElement): void {
             ),
           ),
         ];
-      case 'cheer':
-        return [
-          el(
-            'p',
-            { className: 'line' },
-            `${nameOf(view, task.gambler)}が、賭けに出た！`,
-          ),
-          el(
-            'div',
-            { className: 'choices' },
-            card('応援する', '好転しやすくなる。自分は、得も損もしない', () => {
-              hasCheered = true;
-              current.act({ kind: 'cheer', cheers: true });
-            }),
-            card('見守る', '何もしない', () => {
-              hasCheered = true;
-              current.act({ kind: 'cheer', cheers: false });
-            }),
-          ),
-        ];
       case 'reconsider':
         return [
           el('h2', {}, '望みが重なった'),
@@ -1670,29 +1604,44 @@ export function mountGame(root: HTMLElement): void {
             ),
           ),
         ];
-      case 'askForHelp':
+      case 'askForHelp': {
+        const { trouble, pillar, spare, candidates } = task;
+        const back = PILLAR_NAMES[pillar];
         return [
-          el('h2', {}, '困ったことになった'),
-          el('p', {}, `${task.trouble}。だれかに頼ろうか。`),
+          el('h2', {}, `${back}のピンチ！`),
+          el('p', {}, `${trouble}。だれかに頼ろうか。`),
           el(
             'div',
             { className: 'choices' },
-            ...task.candidates.map(({ id, owesMe }) =>
+            ...candidates.map(({ id, owesMe }) =>
               confirmable(
                 id,
-                `${nameOf(view, id)}に頼む`,
-                owesMe ? '昔ゆずった恩がある' : '恩はないが、頼んでみる',
+                `${nameOf(view, id)}に頼る`,
+                owesMe
+                  ? `${back}▲▲。昔の恩を、返してくれるかも`
+                  : `${back}▲▲。恩が残るが、断られるかも`,
                 () => current.act({ kind: 'askForHelp', to: id }),
               ),
             ),
+            ...(spare
+              ? [
+                  confirmable(
+                    'alone',
+                    '自分で立て直す',
+                    `${back}▲▲。代わりに${PILLAR_NAMES[spare]}▼`,
+                    () => current.act({ kind: 'standAlone' }),
+                  ),
+                ]
+              : []),
             confirmable(
-              'nobody',
-              'だれにも頼らない',
-              'きょうだい仲は変わらない',
+              'accept',
+              '受け入れる',
+              `何も失わず、少しだけ立ち直る。${back}▲`,
               () => current.act({ kind: 'askForHelp', to: null }),
             ),
           ),
         ];
+      }
       case 'answerRequests': {
         const [request] = task.requests;
         if (!request) return [];
@@ -1744,13 +1693,12 @@ export function mountGame(root: HTMLElement): void {
   };
 
   const waitingLine = (view: MatchView) => {
-    if (view.gambler === view.me.id)
-      return 'きょうだいの応援を、待っている……。';
-    if (view.gambler) {
-      const name = nameOf(view, view.gambler);
-      return hasCheered
-        ? `${name}の賭けの行方を、見守っている……。`
-        : `${name}は、受け入れるか、賭けるか、決めようとしている……。`;
+    const { inTrouble } = view;
+    if (inTrouble.length > 0) {
+      const names = inTrouble.map((id) => nameOf(view, id)).join('と');
+      return inTrouble.includes(view.me.id)
+        ? 'きょうだいの答えを、待っている……。'
+        : `${names}は、どう立ち直るか、考えている……。`;
     }
     if (view.turn) {
       return `${nameOf(view, view.turn.sibling)}が、考えている……。`;
@@ -1780,8 +1728,8 @@ export function mountGame(root: HTMLElement): void {
     describeRecord(record, (id) => nameOf(view, id));
 
   /** 今の見せ場を終えて、次へ進む。 */
-  const finish = (beat: Beat, view: MatchView) => {
-    progress = finishBeat(progress, beat, view);
+  const finish = (beat: Beat) => {
+    progress = finishBeat(progress, beat);
     lineAt = 0;
     putDown();
     save();
@@ -1801,7 +1749,7 @@ export function mountGame(root: HTMLElement): void {
     );
     const done = () => {
       year.hidden = true;
-      finish(beat, view);
+      finish(beat);
     };
     const paint = (age: number, season: Season) => {
       const cast = {
@@ -1842,7 +1790,13 @@ export function mountGame(root: HTMLElement): void {
           ]
         : []),
       ...(beat.to === 65
-        ? [el('p', {}, '最後の大勝負。全力も賭けも、今までより大きく動く。')]
+        ? [
+            el(
+              'p',
+              {},
+              '最後の大勝負。全力の成功も失敗も、今までより大きく動く。',
+            ),
+          ]
         : []),
       el('div', { className: 'row' }, go),
     );
@@ -1877,7 +1831,7 @@ export function mountGame(root: HTMLElement): void {
     const script = scripts[beat.sceneId];
     const line = script?.lines[lineAt];
     if (!script || !line) {
-      finish(beat, view);
+      finish(beat);
       return;
     }
     const cast = castOf(view, beat.owner);
@@ -1916,7 +1870,7 @@ export function mountGame(root: HTMLElement): void {
             // 話を飛ばす人には、何を選ぶかを読むかどうかも聞かない。
             if (view.task.kind === 'read')
               game?.act({ kind: 'read', choiceId: null });
-            finish(beat, game?.view() ?? view);
+            finish(beat);
           },
           'skip',
         ),
@@ -1925,7 +1879,7 @@ export function mountGame(root: HTMLElement): void {
 
   const familyScript = (view: MatchView, index: number | undefined) => {
     const record = view.records[index ?? -1];
-    return record?.type === 'chose' || record?.type === 'gambled'
+    return record?.type === 'chose' || record?.type === 'recovered'
       ? scripts[record.sceneId]
       : undefined;
   };
@@ -2005,7 +1959,6 @@ export function mountGame(root: HTMLElement): void {
     const record = view.records[index];
     if (!record) return;
     const { sibling } = record;
-    const isBet = record.type === 'gambled';
     const { element, spin, finish } = createWheel(slices, landed, later, () => {
       spun.add(index);
       skipText = null;
@@ -2016,7 +1969,7 @@ export function mountGame(root: HTMLElement): void {
     wheel = element;
     parts.stage.canvas.after(element);
     const waiting = spotlight(view, sibling, familyScript(view, index), 'soso');
-    parts.place.textContent = isBet ? '運命の分かれ道' : '全力で挑んだ結果';
+    parts.place.textContent = '全力で挑んだ結果';
     parts.stage.show(
       {
         ...waiting,
@@ -2094,7 +2047,7 @@ export function mountGame(root: HTMLElement): void {
       parts,
       avatarOf(sibling),
       record.text,
-      (isTyping) => pager(view, beat, 1, () => finish(beat, view), isTyping),
+      (isTyping) => pager(view, beat, 1, () => finish(beat), isTyping),
       changeList(view, record),
       deedList(view, record),
       gave ? el('p', { className: 'note' }, recordLine(view, gave)) : false,
@@ -2241,7 +2194,7 @@ export function mountGame(root: HTMLElement): void {
     parts.place.textContent = `${ageNow()}歳 きょうだいの恋`;
     parts.stage.show(gathering(view, ids), 'きょうだいの恋');
     parts.stage.hop(...ids);
-    const controls = pager(view, beat, 1, () => finish(beat, view));
+    const controls = pager(view, beat, 1, () => finish(beat));
     parts.talk.replaceChildren(
       el(
         'ul',
@@ -2422,7 +2375,7 @@ export function mountGame(root: HTMLElement): void {
     if (!record) return;
     const who = avatarOf(record.sibling);
     const page: Page = (isTyping) =>
-      pager(view, beat, 1, () => finish(beat, view), isTyping);
+      pager(view, beat, 1, () => finish(beat), isTyping);
     if (record.type === 'loved') {
       showLove(parts, view, record, page);
       return;
@@ -2431,72 +2384,36 @@ export function mountGame(root: HTMLElement): void {
       showRanking(parts, view, record, page);
       return;
     }
-    if (record.type !== 'gambled') {
-      const pair = [
-        record.sibling,
-        ...('to' in record ? [record.to].flat() : []),
-        ...('by' in record && record.by !== 'outsider' ? [record.by] : []),
-      ];
-      parts.place.textContent = `${ageNow()}歳 そのあとのこと`;
-      parts.stage.show(
-        {
-          place: 'living-room',
-          season: 'winter',
-          night: false,
-          prop: null,
-          actors: lineUp(castOf(view, null), pair).map((actor) => ({
-            ...actor,
-            bubble: record.type === 'refused' ? '…' : '♪',
-          })),
-        },
-        'そのあとのこと',
-      );
-      parts.stage.hop(...pair);
-      tellLine(parts, who, recordLine(view, record), page);
-      return;
-    }
-
-    const script = familyScript(view, beat.record);
-    const isBetter = record.turned === 'better';
-    const cheers = record.cheeredBy.map((id) => nameOf(view, id)).join('と');
-    const open = () => {
-      sound.play(record.turned);
-      parts.stage.show(
-        spotlight(view, record.sibling, script, isBetter ? 'good' : 'bad'),
-        isBetter ? '好転した' : '悪化した',
-      );
-      parts.stage.hop(record.sibling);
-      tellLine(
-        parts,
-        who,
-        (isBetter ? script?.better : script?.worse) ?? '',
-        page,
-        el(
-          'p',
-          { className: isBetter ? 'turned better' : 'turned worse' },
-          `${isBetter ? '好転！' : '悪化……'} ${PILLAR_NAMES[record.pillar]}が、${isBetter ? '大きく上がった' : '少し下がった'}`,
-        ),
-        Boolean(record.settled) &&
-          el('p', { className: 'thanks' }, '困りごとも、なくなった。'),
-      );
-    };
-    if (spun.has(beat.record)) {
-      open();
-      return;
-    }
-    spinFirst(
+    const pair = [
+      record.sibling,
+      ...('to' in record ? [record.to].flat() : []),
+      ...('by' in record ? [record.by] : []),
+    ].filter((id) => view.order.includes(id));
+    const isRecovered = record.type === 'recovered';
+    if (isRecovered) sound.play('better');
+    parts.place.textContent = `${ageNow()}歳 そのあとのこと`;
+    parts.stage.show(
+      {
+        place:
+          scripts[isRecovered ? record.sceneId : '']?.place ?? 'living-room',
+        season: 'winter',
+        night: false,
+        prop: null,
+        actors: lineUp(castOf(view, null), pair).map((actor) => ({
+          ...actor,
+          bubble: record.type === 'refused' ? '…' : '♪',
+        })),
+      },
+      'そのあとのこと',
+    );
+    parts.stage.hop(...pair);
+    tellLine(
       parts,
-      view,
-      beat.record,
-      [
-        { name: '好転', look: 'best', share: record.odds },
-        { name: '悪化', look: 'worst', share: 1 - record.odds },
-      ],
-      isBetter ? '好転' : '悪化',
-      cheers
-        ? [el('p', { className: 'note' }, `${cheers}が、応援している！`)]
-        : [],
-      open,
+      who,
+      recordLine(view, record),
+      page,
+      isRecovered && el('p', { className: 'turned better' }, '立ち直った！'),
+      changeList(view, record),
     );
   };
 
@@ -2506,12 +2423,6 @@ export function mountGame(root: HTMLElement): void {
       showContest(parts, view, view.contest);
       return;
     }
-    if (task.kind === 'gamble') {
-      const mine = view.records.findLastIndex(
-        ({ type, sibling }) => type === 'chose' && sibling === view.me.id,
-      );
-      if (spinAllOut(parts, view, mine, () => showNow(parts, view))) return;
-    }
     const sceneId =
       task.kind === 'chooseScene' ? task.sceneId : (view.turn?.sceneId ?? null);
     const script = sceneId ? scripts[sceneId] : undefined;
@@ -2519,6 +2430,15 @@ export function mountGame(root: HTMLElement): void {
       const { character } = view.me.bond;
       parts.place.textContent = `${ageNow()}歳 ${characterOf(character).name}とのこと`;
       parts.stage.show(couple(view, view.me.id, character), '恋の場面');
+    } else if (task.kind === 'askForHelp') {
+      const mine = view.records.findLastIndex(
+        ({ type, sibling }) => type === 'chose' && sibling === view.me.id,
+      );
+      parts.place.textContent = `${ageNow()}歳 ピンチ！`;
+      parts.stage.show(
+        spotlight(view, view.me.id, familyScript(view, mine), 'bad'),
+        'ピンチの場面',
+      );
     } else if (task.kind === 'cheerLove') {
       parts.place.textContent = `${ageNow()}歳 恋のゆくえ`;
       parts.stage.show(gathering(view, task.confessors), '告白の前');
@@ -2553,18 +2473,14 @@ export function mountGame(root: HTMLElement): void {
         script.when,
       );
     }
-    const isMine = !['wait', 'read', 'cheer', 'love', 'cheerLove'].includes(
-      task.kind,
-    );
-    const speaker = isMine ? view.me.id : (view.turn?.sibling ?? view.gambler);
-    ask(
-      parts,
-      JSON.stringify([ageNow(), task, view.turn, view.gambler, hasCheered]),
-      [
-        ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
-        ...taskBody(view, task),
-      ],
-    );
+    const isMine = !['wait', 'read', 'love', 'cheerLove'].includes(task.kind);
+    const speaker = isMine
+      ? view.me.id
+      : (view.turn?.sibling ?? view.inTrouble[0]);
+    ask(parts, JSON.stringify([ageNow(), task, view.turn, view.inTrouble]), [
+      ...(speaker && progress.age > 0 ? [nameTag(avatarOf(speaker))] : []),
+      ...taskBody(view, task),
+    ]);
     if (selected) {
       parts.stage.hop(view.me.id);
       parts.talk.querySelector<HTMLElement>('.active')?.focus();
@@ -2577,6 +2493,8 @@ export function mountGame(root: HTMLElement): void {
       'reading',
       !talk.querySelector('.choices, .revealed, .deeds'),
     );
+    // 知らせることが多くて収まらないときは、文章の場所を広げる。
+    if (talk.scrollHeight > talk.clientHeight) main.classList.remove('reading');
   };
 
   const showBeat = (parts: Shell, view: MatchView, beat: Beat) => {
@@ -2594,7 +2512,7 @@ export function mountGame(root: HTMLElement): void {
         });
         sound.play('reveal');
         parts.stage.hop(...view.order);
-        const controls = pager(view, beat, 1, () => finish(beat, view));
+        const controls = pager(view, beat, 1, () => finish(beat));
         const nodes = [
           el('p', { className: 'line' }, 'みんなの答えが、出そろった。'),
           el(
@@ -2626,8 +2544,7 @@ export function mountGame(root: HTMLElement): void {
           parts,
           avatarOf(record.sibling),
           choiceLabel(record),
-          (isTyping) =>
-            pager(view, beat, 1, () => finish(beat, view), isTyping),
+          (isTyping) => pager(view, beat, 1, () => finish(beat), isTyping),
         );
         break;
       }
@@ -2853,7 +2770,6 @@ export function mountGame(root: HTMLElement): void {
       return;
     }
     const view = game.view();
-    if (!view.gambler) hasCheered = false;
     const beat = nextBeat(view, progress, lifeCatalog);
     if (beat.kind === 'now' && view.task.kind === 'finished') {
       closeShell();
@@ -2882,7 +2798,7 @@ export function mountGame(root: HTMLElement): void {
         selected,
         hold,
         view.turn,
-        view.gambler,
+        view.inTrouble,
         view.revealed,
         view.contest?.topic,
       ],
@@ -2897,10 +2813,8 @@ export function mountGame(root: HTMLElement): void {
     clearTimers();
     closeContest();
     shell.year.hidden = true;
-    if (view.task.kind !== 'gamble') {
-      wheel?.remove();
-      wheel = null;
-    }
+    wheel?.remove();
+    wheel = null;
     shell.talk.classList.remove('telling', 'popping');
     if (beat.kind !== 'now') asked = { key: '', count: 0, isDone: false };
     showBeat(shell, view, beat);

@@ -136,6 +136,8 @@ describe('ほかの人から見えること', () => {
     expect(viewFor(state, 'なつ').task).toEqual({
       kind: 'askForHelp',
       trouble: '店が苦しい',
+      pillar: 'work',
+      spare: 'money',
       candidates: [
         { id: 'あき', owesMe: false },
         { id: 'はる', owesMe: true },

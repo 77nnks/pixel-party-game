@@ -13,7 +13,6 @@ import type {
 import {
   choose,
   chooseGoal,
-  decideGamble,
   love,
   read,
   startMatch,
@@ -219,28 +218,14 @@ export const skipReads = (
 export const chooseUnread: typeof choose = (state, id, choiceId, context) =>
   skipReads(choose(state, id, choiceId, context), context);
 
-/** 出ている結果を、全員が受け入れる。続きの家族の行事も終える。 */
-export const acceptAll = (
-  state: MatchState,
-  context = contextOf(),
-): MatchState => {
-  let next = state;
-  while (next.phase.kind === 'gambling') {
-    const [{ sibling }] = next.phase.chances;
-    next = decideGamble(next, sibling, false, context);
-  }
-  return finishEvent(next, context);
-};
-
 /**
  * 1つの場面を、全員が選び終えるまで進める。1人ずつの場面では、番の順に選ぶ。
- * 指定した人はその選択を、ほかの人はふつうの選択をする。結果は受け入れる。
+ * 指定した人はその選択を、ほかの人はふつうの選択をする。
  */
 export const chooseAll = (
   state: MatchState,
   choices: Readonly<Record<string, string>>,
   context = contextOf(),
-  accepts = true,
 ): MatchState => {
   let next = state;
   for (let i = 0; i < state.siblings.length; i += 1) {
@@ -252,7 +237,7 @@ export const chooseAll = (
       ) ?? [];
     const plain = scene.startsWith('家族') ? '就職' : 'はい';
     next = skipReads(choose(next, id, choices[id] ?? plain, context), context);
-    if (accepts) next = acceptAll(next, context);
+    next = finishEvent(next, context);
   }
   return next;
 };

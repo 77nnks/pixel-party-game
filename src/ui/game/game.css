@@ -398,10 +398,6 @@ html:not(.calm) .popping .row {
 .turned.worse {
   color: #5d5670;
 }
-.gambles {
-  font-size: 16px;
-  font-weight: 700;
-}
 .skip {
   position: absolute;
   right: 150px;
@@ -415,6 +411,11 @@ html:not(.calm) .popping .row {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-top: auto;
+}
+/* 4人の対戦のピンチは、選択肢が5つになる。 */
+.choices:has(.choice:nth-child(5)) {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 .choice {
   display: grid;

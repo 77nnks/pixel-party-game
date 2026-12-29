@@ -2,8 +2,7 @@ import { awaited, type Contest } from '../minigame/contest.ts';
 import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
 import type { LifePillar } from '../life-catalog/types.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
-import { type Outlook, outlookOf } from './gamble.ts';
-import { askableSiblings, owes } from './help.ts';
+import { askableSiblings, owes, sparePillar } from './help.ts';
 import { confessorsFor, helpsLeft } from './match.ts';
 import {
   type LifeRecord,
@@ -30,6 +29,10 @@ export type Task =
   | {
       readonly kind: 'askForHelp';
       readonly trouble: string;
+      /** 立ち直ると上がる柱。 */
+      readonly pillar: LifePillar;
+      /** 自分で立て直すときに下がる柱。余裕がなければnull。 */
+      readonly spare: LifePillar | null;
       readonly candidates: readonly {
         readonly id: SiblingId;
         readonly owesMe: boolean;
@@ -54,8 +57,6 @@ export type Task =
       readonly kind: 'cheerLove';
       readonly confessors: readonly SiblingId[];
     }
-  | { readonly kind: 'gamble'; readonly outlook: Outlook }
-  | { readonly kind: 'cheer'; readonly gambler: SiblingId }
   | { readonly kind: 'wait' }
   | { readonly kind: 'finished' };
 
@@ -87,8 +88,8 @@ export interface MatchView {
   readonly revealed: readonly RevealedChoice[];
   /** 1人ずつの場面で、今選んでいる人。ほかのときはnull。 */
   readonly turn: Turn | null;
-  /** 賭けるかを決めている人か、応援を待っている人。ほかのときはnull。 */
-  readonly gambler: SiblingId | null;
+  /** 悪い結果から、立ち直ろうとしている人。ほかのときは空。 */
+  readonly inTrouble: readonly SiblingId[];
   /** 今行っているミニゲーム。ほかのときはnull。 */
   readonly contest: ContestView | null;
   readonly task: Task;
@@ -165,17 +166,6 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
       return awaited(phase.contest).includes(me.id)
         ? { kind: 'playMinigame', replay: phase.contest.tied.length > 0 }
         : wait;
-    case 'gambling': {
-      const [{ sibling, skill }] = phase.chances;
-      if (!phase.cheers) {
-        return sibling === me.id
-          ? { kind: 'gamble', outlook: outlookOf(skill) }
-          : wait;
-      }
-      return sibling === me.id || Object.hasOwn(phase.cheers, me.id)
-        ? wait
-        : { kind: 'cheer', gambler: sibling };
-    }
     case 'romance': {
       const { bond } = me;
       if (!bond || Object.hasOwn(phase.choices, me.id)) return wait;
@@ -205,7 +195,13 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
         Object.keys(phase.troubles),
         state.gratitudes,
       ).map((id) => ({ id, owesMe: owes(state.gratitudes, id, me.id) }));
-      return { kind: 'askForHelp', trouble: trouble.text, candidates };
+      return {
+        kind: 'askForHelp',
+        trouble: trouble.text,
+        pillar: trouble.pillar,
+        spare: sparePillar(me.pillars, trouble.pillar),
+        candidates,
+      };
     }
     case 'answeringHelp': {
       const requests = requestsTo(phase, me.id).map(({ from }) => ({
@@ -241,6 +237,11 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
   if (record.type === 'refused') {
     const { milestone, sibling, type, to, owed } = record;
     return { milestone, sibling, type, to, owed };
+  }
+  if (record.type === 'recovered') {
+    const shown = { ...record };
+    delete shown.changes;
+    return shown;
   }
   if (record.type === 'chose') {
     const shown = { ...record };
@@ -290,8 +291,8 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
     records: state.records.map((record) => hidePrivate(record, viewer)),
     revealed: revealedChoices(state),
     turn: turnOf(state),
-    gambler:
-      state.phase.kind === 'gambling' ? state.phase.chances[0].sibling : null,
+    inTrouble:
+      'troubles' in state.phase ? Object.keys(state.phase.troubles) : [],
     contest: contestView(state),
     task: pendingTask(state, me),
   };

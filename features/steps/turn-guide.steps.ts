@@ -26,7 +26,7 @@ import type {
 import { viewFor } from '../../src/domain/match/view.ts';
 import {
   chooseUnread as choose,
-  acceptAll,
+  finishEvent,
   advanceTo,
   begin,
   catalogOf,
@@ -143,7 +143,7 @@ Given(
       const { turn } = viewFor(this.match, 'あき');
       assert.ok(turn);
       this.turns.push(guideFor(this, 'あき'));
-      this.match = acceptAll(
+      this.match = finishEvent(
         choose(this.match, turn.sibling, 'はい', this.setup),
         this.setup,
       );

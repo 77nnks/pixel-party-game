@@ -29,7 +29,7 @@ export type Beat =
   | { readonly kind: 'result'; readonly records: readonly number[] }
   /** ほかの人の恋の、小さな進みぐあい。まとめて見せる。 */
   | { readonly kind: 'loves'; readonly records: readonly number[] }
-  /** 賭けの結果、助けたこと、立ち直ったことなど。 */
+  /** 助けたこと、立ち直ったことなど。 */
   | { readonly kind: 'event'; readonly record: number }
   /** 見せることは終わり、本人がすることか、待つことがある。 */
   | { readonly kind: 'now' };
@@ -38,11 +38,9 @@ export type Beat =
 export interface Progress {
   readonly age: number;
   readonly done: readonly string[];
-  /** 最後に結果を見た人。 */
-  readonly focus: SiblingId | null;
 }
 
-export const nothingSeen: Progress = { age: 0, done: [], focus: null };
+export const nothingSeen: Progress = { age: 0, done: [] };
 
 const talkKey = (age: number, sceneId: string, owner: SiblingId | null) =>
   `talk:${age}:${sceneId}:${owner ?? ''}`;
@@ -66,19 +64,10 @@ const keysOf = (beat: Beat, age: number): string[] => {
   }
 };
 
-export function finishBeat(
-  progress: Progress,
-  beat: Beat,
-  view: MatchView,
-): Progress {
-  const last = beat.kind === 'result' ? beat.records.at(-1) : undefined;
+export function finishBeat(progress: Progress, beat: Beat): Progress {
   return {
     age: beat.kind === 'years' ? beat.to : progress.age,
     done: [...progress.done, ...keysOf(beat, progress.age)],
-    focus:
-      last === undefined
-        ? progress.focus
-        : (view.records[last]?.sibling ?? null),
   };
 }
 
@@ -89,26 +78,9 @@ const isBigLove = (record: LifeRecord, me: SiblingId): boolean =>
   record.choice === 'confess' ||
   record.choice === 'marry';
 
-/** 結果を見た人が賭けていたら、ほかの人の結果より先に、その続きを見せる。 */
-const followUp = (
-  { records }: MatchView,
-  pending: readonly number[],
-  focus: SiblingId | null,
-): number | undefined => {
-  const next = pending.find((i) => {
-    const type = records[i]?.type;
-    return (
-      records[i]?.sibling === focus && (type === 'gambled' || type === 'chose')
-    );
-  });
-  return next !== undefined && records[next]?.type === 'gambled'
-    ? next
-    : undefined;
-};
-
 export function nextBeat(
   view: MatchView,
-  { age, done, focus }: Progress,
+  { age, done }: Progress,
   catalog: LifeCatalog,
 ): Beat {
   const seen = new Set(done);
@@ -121,14 +93,8 @@ export function nextBeat(
       ? null
       : { kind: 'talk', sceneId, owner };
 
-  const follow = followUp(view, pending, focus);
-  if (follow !== undefined) return { kind: 'event', record: follow };
-  const lingering = view.gambler !== null && view.gambler === focus;
   const [first] = pending;
-  const isOldResult = pending.some(
-    (i) => records[i]?.type === 'chose' && records[i].sibling === focus,
-  );
-  if (first === undefined || (lingering && !isOldResult)) {
+  if (first === undefined) {
     // 目標を選び終えて、ほかの人を待っている間は、まだ生まれたばかり。
     const isBorn = task.kind === 'chooseScene' || turn || records.length > 0;
     if (!isBorn) return { kind: 'now' };
@@ -198,7 +164,6 @@ export function catchUp(progress: Progress, view: MatchView): Progress {
   return {
     age: Math.max(progress.age, past.length > 0 ? before : 0),
     done: [...new Set([...progress.done, ...past])],
-    focus: progress.focus,
   };
 }
 

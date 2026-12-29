@@ -23,11 +23,11 @@ describe('台本', () => {
   });
 
   it('画面の1行に収まり、次へ押すたびに読みきれる', () => {
-    for (const { lines, ask, better, worse } of Object.values(scripts)) {
+    for (const { lines, ask, better } of Object.values(scripts)) {
       for (const text of [...lines.map((line) => line.text), ask]) {
         expect(text.length, text).toBeLessThanOrEqual(40);
       }
-      for (const text of [better, worse]) {
+      for (const text of [better]) {
         expect(text.length, text).toBeLessThanOrEqual(45);
       }
     }

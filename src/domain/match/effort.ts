@@ -1,4 +1,4 @@
-import type { Aftermath, Path } from '../life-catalog/types.ts';
+import type { Aftermath, LifePillar, Path } from '../life-catalog/types.ts';
 
 /** 選んだ道に、堅実に進むか、全力で挑むか。仕様023。 */
 export type Effort = 'steady' | 'all';
@@ -65,3 +65,15 @@ export function wheelOf(
     landed,
   };
 }
+
+const biggest = ({ pillars }: Aftermath): LifePillar | undefined =>
+  (Object.entries(pillars) as [LifePillar, number][]).sort(
+    ([, a], [, b]) => Math.abs(b) - Math.abs(a),
+  )[0]?.[0];
+
+/** その場面で中心になる柱。起きたことに柱がなければ、同じ道のほかの結果から決める。 */
+export const centralPillar = (path: Path, aftermath: Aftermath): LifePillar =>
+  aftermath.trouble?.pillar ??
+  biggest(aftermath) ??
+  path.aftermaths.map(biggest).find((pillar) => pillar !== undefined) ??
+  'freeTime';

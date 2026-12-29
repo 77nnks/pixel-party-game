@@ -95,7 +95,6 @@ export const seenAll = (
     ...records.flatMap((_, i) => [`reveal:${i}`, `answer:${i}`, `record:${i}`]),
     ...talks,
   ],
-  focus: null,
 });
 
 /** 端末に何が残っているかを決めて、ゲームを開く。 */

@@ -8,11 +8,10 @@ import {
   choose,
   cheerLove,
   chooseGoal,
-  decideCheer,
-  decideGamble,
   love,
   read,
   reconsider,
+  standAlone,
   submitScore,
 } from './match.ts';
 import type {
@@ -38,13 +37,13 @@ export type Action =
       readonly play?: Play;
     }
   | { readonly kind: 'reconsider'; readonly answer: Reconsideration }
-  | { readonly kind: 'gamble'; readonly gambles: boolean }
-  | { readonly kind: 'cheer'; readonly cheers: boolean }
   | { readonly kind: 'love'; readonly choice: LoveChoice }
   | { readonly kind: 'cheerLove'; readonly for: SiblingId | null }
   /** ミニゲームの記録。大きいほど上位。 */
   | { readonly kind: 'play'; readonly score: number }
   | { readonly kind: 'askForHelp'; readonly to: SiblingId | null }
+  /** だれにも頼らず、自分で立て直す。 */
+  | { readonly kind: 'standAlone' }
   | {
       readonly kind: 'answer';
       readonly from: SiblingId;
@@ -66,10 +65,6 @@ export function act(
       return read(state, id, action.choiceId, context, action.play);
     case 'reconsider':
       return reconsider(state, id, action.answer, context);
-    case 'gamble':
-      return decideGamble(state, id, action.gambles, context);
-    case 'cheer':
-      return decideCheer(state, id, action.cheers, context);
     case 'love':
       return love(state, id, action.choice, context);
     case 'cheerLove':
@@ -78,6 +73,8 @@ export function act(
       return submitScore(state, id, action.score, context);
     case 'askForHelp':
       return askForHelp(state, id, action.to, context);
+    case 'standAlone':
+      return standAlone(state, id, context);
     case 'answer':
       return answerRequest(state, id, action.from, action.answer, context);
   }

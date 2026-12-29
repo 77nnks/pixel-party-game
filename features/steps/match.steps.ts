@@ -18,7 +18,6 @@ import type {
 import { type MatchView, viewFor } from '../../src/domain/match/view.ts';
 import type { Milestone } from '../../src/domain/shared/types.ts';
 import {
-  acceptAll,
   advanceTo,
   ageOf,
   begin,
@@ -88,7 +87,7 @@ const gratitudeOf = (state: MatchState, receiver: string, giver: string) =>
 
 const compare = (world: MatchWorld, answers: Record<string, Reconsideration>) =>
   Object.entries(answers).forEach(([name, answer]) => {
-    world.state = acceptAll(
+    world.state = finishEvent(
       reconsider(world.state, name, answer, world.context),
       world.context,
     );
@@ -421,7 +420,7 @@ When('だれも進学を望まない', function (this: MatchWorld) {
 When(
   '決着で {string} が 1 位、{string} が 2 位になる',
   function (this: MatchWorld, first: string, second: string) {
-    this.state = acceptAll(
+    this.state = finishEvent(
       settleShowdown(this.state, [first, second], this.context),
       this.context,
     );
@@ -434,7 +433,7 @@ When(
     const { phase } = this.state;
     assert.ok(phase.kind === 'showdown');
     const rest = phase.contenders.filter((id) => id !== first);
-    this.state = acceptAll(
+    this.state = finishEvent(
       settleShowdown(this.state, [first, ...rest], this.context),
       this.context,
     );
@@ -481,7 +480,7 @@ When(
 Then(/^決着は 行われる$/, function (this: MatchWorld) {
   const { phase } = this.state;
   assert.ok(phase.kind === 'showdown');
-  this.state = acceptAll(
+  this.state = finishEvent(
     settleShowdown(this.state, phase.contenders, this.context),
     this.context,
   );
@@ -1008,8 +1007,12 @@ When('同じ節目で 2 人とも困る', function (this: MatchWorld) {
 });
 
 Then(
-  '2 人それぞれに、きょうだい以外からの小さな助けが届く',
+  '2 人とも頼む相手がなく、受け入れると、きょうだい以外からの小さな助けが届く',
   function (this: MatchWorld) {
+    for (const id of other(this.state)) {
+      assert.deepEqual(candidatesOf(this.state, id), []);
+      this.state = askForHelp(this.state, id, null, this.context);
+    }
     for (const id of other(this.state)) assertOutsider(this, id);
   },
 );

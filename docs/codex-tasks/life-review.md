@@ -27,7 +27,7 @@ export function reviewLives(
 ): readonly LifeReview[];
 ```
 
-- `LifeRecord` は `src/domain/match/match-state.ts` にある。応援と賭け（`gambled`）は、評価に使わない（017）。
+- `LifeRecord` は `src/domain/match/match-state.ts` にある。立ち直ったこと（`recovered`）は、評価に使わない。
 - 軸の判定は、場面と選択肢の印から決まる一覧を `src/domain/life-review/` に置く。`src/domain/life-catalog/` の全場面、全選択肢を必ず網羅し、足りなければ失敗するテストを書く。1つの選択が複数の軸に関わってもよく、どれにも関わらない軸があってもよい。
 - 1つの軸に関わる選択が1つもないときは、仕様にない。既定の側を仮に決め、報告に書く。
 - 8つのタイプの名前と説明は、やさしい日本語で独自に作る。MBTIなど既存の診断の名前や記号は使わない。どの生き方も否定しない。

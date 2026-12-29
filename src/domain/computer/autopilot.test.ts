@@ -51,25 +51,23 @@ describe('おまかせの選び方', () => {
     ]);
   });
 
-  it('ゆずり、賭けず、応援せず、だれにも頼まない', () => {
+  it('ゆずり、応援せず、だれにも頼まない', () => {
     expect(decide({ kind: 'reconsider' })).toEqual({
       kind: 'reconsider',
       answer: 'yield',
-    });
-    expect(decide({ kind: 'gamble', outlook: 'bright' })).toEqual({
-      kind: 'gamble',
-      gambles: false,
-    });
-    expect(decide({ kind: 'cheer', gambler: 'はる' })).toEqual({
-      kind: 'cheer',
-      cheers: false,
     });
     expect(decide({ kind: 'cheerLove', confessors: ['はる'] })).toEqual({
       kind: 'cheerLove',
       for: null,
     });
     expect(
-      decide({ kind: 'askForHelp', trouble: '困った', candidates: [] }),
+      decide({
+        kind: 'askForHelp',
+        trouble: '困った',
+        pillar: 'work',
+        spare: 'money',
+        candidates: [],
+      }),
     ).toEqual({ kind: 'askForHelp', to: null });
     expect(decide({ kind: 'playMinigame', replay: false })).toEqual({
       kind: 'play',

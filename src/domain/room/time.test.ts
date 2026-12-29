@@ -10,11 +10,9 @@ describe('選ぶ時間', () => {
     ['chooseScene', 120],
     ['love', 120],
     ['reconsider', 60],
-    ['gamble', 60],
     ['askForHelp', 60],
     ['answerRequests', 60],
     ['playMinigame', 60],
-    ['cheer', 10],
     ['cheerLove', 10],
   ])('%sは%i秒', (kind, seconds) => {
     expect(limitOf(task(kind))).toBe(seconds * 1000);

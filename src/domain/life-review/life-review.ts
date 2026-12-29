@@ -125,7 +125,6 @@ export function reviewLives(
     const own = records.filter(
       (r) =>
         r.sibling === sibling &&
-        r.type !== 'gambled' &&
         r.type !== 'recovered' &&
         r.type !== 'contested' &&
         r.type !== 'loved',

@@ -10,11 +10,11 @@ export interface Personality {
   /** 家の力を望む、ゆずる道の選びやすさ。0がふつう。 */
   readonly claim: number;
   readonly yield: number;
-  /** 考え直しで勝負する、頼まれて助ける、困ったときに頼む、賭ける、応援する割合。 */
+  /** 考え直しで勝負する、頼まれて助ける、困ったときに頼む、全力で挑む、恋を応援する割合。 */
   readonly compete: number;
   readonly help: number;
   readonly ask: number;
-  readonly gamble: number;
+  readonly bold: number;
   readonly cheer: number;
 }
 
@@ -29,7 +29,7 @@ export const PERSONALITIES: readonly Personality[] = [
     compete: 0.75,
     help: 0.5,
     ask: 0.7,
-    gamble: 0.55,
+    bold: 0.55,
     cheer: 0.5,
   },
   {
@@ -41,7 +41,7 @@ export const PERSONALITIES: readonly Personality[] = [
     compete: 0.25,
     help: 0.95,
     ask: 0.95,
-    gamble: 0.4,
+    bold: 0.4,
     cheer: 0.95,
   },
   {
@@ -53,7 +53,7 @@ export const PERSONALITIES: readonly Personality[] = [
     compete: 0.95,
     help: 0.4,
     ask: 0.5,
-    gamble: 0.75,
+    bold: 0.75,
     cheer: 0.3,
   },
   {
@@ -65,7 +65,7 @@ export const PERSONALITIES: readonly Personality[] = [
     compete: 0.4,
     help: 0.7,
     ask: 0.1,
-    gamble: 0.35,
+    bold: 0.35,
     cheer: 0.7,
   },
 ];

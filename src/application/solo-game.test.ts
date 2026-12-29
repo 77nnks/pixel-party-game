@@ -33,12 +33,6 @@ const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
     case 'reconsider':
       game.act({ kind: 'reconsider', answer: 'compete' });
       break;
-    case 'gamble':
-      game.act({ kind: 'gamble', gambles: me.gamblesLeft > 1 });
-      break;
-    case 'cheer':
-      game.act({ kind: 'cheer', cheers: true });
-      break;
     case 'love':
       game.act({ kind: 'love', choice: task.options[0] ?? 'friends' });
       break;

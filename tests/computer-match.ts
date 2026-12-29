@@ -106,10 +106,6 @@ export const wanderer = (id = '無作為'): Player => ({
       }
       case 'reconsider':
         return { kind: 'reconsider', answer: coin ? 'compete' : 'yield' };
-      case 'gamble':
-        return { kind: 'gamble', gambles: coin };
-      case 'cheer':
-        return { kind: 'cheer', cheers: coin };
       case 'love':
         return { kind: 'love', choice: pick(task.options, random) };
       default:

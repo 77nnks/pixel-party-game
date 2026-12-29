@@ -56,7 +56,6 @@ export interface Script {
   readonly lines: readonly Line[];
   /** 選択肢と一緒に出す、問いかけ。 */
   readonly ask: string;
-  /** 賭けた後に起きること。どの道を選んでいても合うように書く。 */
+  /** 悪い結果から立ち直った後に起きること。どの道を選んでいても合うように書く。 */
   readonly better: string;
-  readonly worse: string;
 }
