@@ -588,7 +588,8 @@ Then(
             scene.place === place &&
             !scene.family &&
             !scene.followsMemory &&
-            !dealtScenes.includes(scene.id),
+            !dealtScenes.includes(scene.id) &&
+            !phase.spots.some((spot) => spot.sceneId === scene.id),
         );
         assert.ok(left.every(({ id }) => isSeen(id)));
       }

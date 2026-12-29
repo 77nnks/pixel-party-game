@@ -54,8 +54,13 @@ export function spotsFor(
   const pickEach = (scenes: readonly Scene[]): Scene[] =>
     [...new Set(scenes.map(placeOf))].map((place) => {
       const here = scenes.filter((scene) => placeOf(scene) === place);
-      const next = here.filter((scene) => follows.includes(scene));
-      return pickScene(next.length > 0 ? next : here);
+      // 古い思い出から先に返す。後からできた思い出が、幼いころの続きを追い越さない。
+      const oldest = memories.find((memory) =>
+        here.some(({ followsMemory }) => followsMemory === memory),
+      );
+      return pickScene(
+        here.filter(({ followsMemory }) => followsMemory === oldest),
+      );
     });
   const first = pickEach(mine);
   // 場所が少ないときは、同じ場所の別の出来事も見せる。
