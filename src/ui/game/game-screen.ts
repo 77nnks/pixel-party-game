@@ -115,7 +115,6 @@ import {
 import { focusText } from '../../application/focus-texts.ts';
 import {
   PLACE_NAMES,
-  SQUARE_LABELS,
   squareName,
   squaresOf,
   whereabouts,
@@ -138,7 +137,13 @@ import { sound } from '../sound/index.ts';
 import { storage } from '../storage.ts';
 import { mountTitle } from '../title/index.ts';
 import { playOpening, showGate, type Trio } from '../title/opening.ts';
-import { arrowTo, createTown } from './town-map.ts';
+import {
+  type Arrow,
+  ARROW_KEYS,
+  ARROWS,
+  arrowTo,
+  createTown,
+} from './town-map.ts';
 import { createWheel, type WheelPart } from './wheel.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
@@ -147,6 +152,13 @@ const ROOM_KEY = 'online-room';
 const PAST_KEY = 'past-matches';
 const LAST_KEY = 'last-match';
 const OPENING_KEY = 'opening-seen';
+
+const ARROW_NAMES: Readonly<Record<Arrow, string>> = {
+  '↑': '上へ進む',
+  '←': '左へ進む',
+  '↓': '下へ進む',
+  '→': '右へ進む',
+};
 
 const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
   achieved: 'かなった',
@@ -1458,6 +1470,27 @@ export function mountGame(root: HTMLElement): void {
     render();
   };
 
+  const stepBack = () => {
+    trail = trail.slice(0, -1);
+    render();
+  };
+  /** その矢印ですること。来た方向なら、1マス戻る。道がなければnull。仕様034。 */
+  const moveBy = (
+    { board, me }: MatchView,
+    walk: Walk,
+    arrow: Arrow,
+  ): (() => void) | null => {
+    const before = trail.at(-2) ?? board.squares[me.id] ?? 0;
+    if (trail.length > 0 && arrowTo(walk.at, before) === arrow) return stepBack;
+    const next = walk.next.find((square) => arrowTo(walk.at, square) === arrow);
+    if (next === undefined) return null;
+    return () => {
+      step(walk, next);
+    };
+  };
+  /** 今、矢印キーでできること。地図で進んでいる間だけある。 */
+  let steer: ((arrow: Arrow) => void) | null = null;
+
   /** 今いるマスに止まると、起きそうなこと。 */
   const stopCard = (view: MatchView, stop: Stop) => {
     const { focus } = view.me;
@@ -1655,7 +1688,7 @@ export function mountGame(root: HTMLElement): void {
         : []),
       el(
         'div',
-        { className: 'row' },
+        { className: 'row rolling' },
         // 選ぶものがある間は、説明の代わりに並べて、1画面に収める。
         options.length > 0 &&
           el('div', { className: 'hand options' }, ...options),
@@ -1678,7 +1711,14 @@ export function mountGame(root: HTMLElement): void {
     const stop = here.canStop
       ? stopsOf(view, lifeCatalog).find(({ square }) => square === here.at)
       : undefined;
-    const kindOf = (square: number) => squaresOf(view)[square]?.kind ?? 'event';
+    steer = (arrow) => moveBy(view, here, arrow)?.();
+    const pad = ARROWS.map((arrow) => {
+      const move = moveBy(view, here, arrow);
+      const item = button(arrow, () => move?.(), 'step');
+      item.setAttribute('aria-label', ARROW_NAMES[arrow]);
+      item.disabled = move === null;
+      return item;
+    });
     const go = () => {
       putDown();
       game?.act({ kind: 'go', square: here.at });
@@ -1690,29 +1730,17 @@ export function mountGame(root: HTMLElement): void {
         here.left === 0
           ? 'ここに止まる？'
           : trail.length === 0
-            ? `${here.left}が出た！ 光るマスまで、好きな道で進もう。`
+            ? `${here.left}が出た！ 光るマスまで、矢印で進もう。`
             : `あと${here.left}マス。`,
       ),
       ...(stop ? [stopCard(view, stop)] : []),
       el(
         'div',
         { className: 'row steps' },
-        trail.length > 0 &&
-          button('1マス戻る', () => {
-            trail = trail.slice(0, -1);
-            render();
-          }),
-        ...here.next.map((square) =>
-          button(
-            `${arrowTo(here.at, square)} ${SQUARE_LABELS[kindOf(square)]}`,
-            () => {
-              step(here, square);
-            },
-            `step on-${kindOf(square)}`,
-          ),
-        ),
+        trail.length > 0 && button('1マス戻る', stepBack),
         ...(stop ? [button('ここに止まる', go, 'primary')] : []),
       ),
+      el('div', { className: 'pad' }, ...pad),
     ];
   };
 
@@ -3511,6 +3539,22 @@ export function mountGame(root: HTMLElement): void {
 
   document.addEventListener('keydown', (event) => {
     const isFree = document.activeElement === document.body;
+    const arrow = ARROW_KEYS[event.key];
+    const isBusy = document.querySelector('dialog[open], .sheet') !== null;
+    if (arrow && !isBusy && root.querySelector('.pad')) {
+      event.preventDefault();
+      if (!event.repeat) steer?.(arrow);
+      return;
+    }
+    const main = root.querySelector<HTMLButtonElement>(
+      ':is(.steps, .rolling) .primary',
+    );
+    if (event.key === 'Enter' && main && !skipText) {
+      if (isBusy || !isFree) return;
+      event.preventDefault();
+      if (!event.repeat) main.click();
+      return;
+    }
     if (!skipText || !isFree || event.repeat) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();

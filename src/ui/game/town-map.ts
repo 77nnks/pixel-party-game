@@ -44,8 +44,18 @@ const SQUARES: readonly (readonly [x: number, y: number])[] = [
 /** 並んだ顔の、1人分の幅（%）。 */
 const FACE = 7.8;
 
+/** 進む向き。画面に並べる順。 */
+export const ARROWS = ['↑', '←', '↓', '→'] as const;
+export type Arrow = (typeof ARROWS)[number];
+export const ARROW_KEYS: Readonly<Record<string, Arrow>> = {
+  ArrowUp: '↑',
+  ArrowLeft: '←',
+  ArrowDown: '↓',
+  ArrowRight: '→',
+};
+
 /** 隣のマスが、どちらにあるか。 */
-export const arrowTo = (from: number, to: number): string => {
+export const arrowTo = (from: number, to: number): Arrow => {
   const [x = 0, y = 0] = SQUARES[from] ?? [];
   const [toX = 0, toY = 0] = SQUARES[to] ?? [];
   if (toX !== x) return toX > x ? '→' : '←';

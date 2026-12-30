@@ -150,7 +150,7 @@ When('サイコロを振って、4 を出す', async function (this: ScreenWorld
   const { page } = this;
   await page.evaluate(() => Object.assign(window, { nextRandom: 0.5 }));
   await page.getByRole('button', { name: 'サイコロを振る' }).click();
-  await page.locator('.steps').waitFor();
+  await page.locator('.pad').waitFor();
   await page.evaluate(() => Object.assign(window, { nextRandom: undefined }));
   await settle(this);
 });
@@ -178,7 +178,7 @@ Then('隣のマスが押せて、残りの数が見える', async function (this
     (await page.locator('.talk .line').textContent()) ?? '',
     /4が出た/,
   );
-  assert.equal(await misplaced(this, '.steps button'), 0);
+  assert.equal(await misplaced(this, '.pad button'), 0);
 });
 When('隣のマスを、残りがなくなるまで押す', async function (this: ScreenWorld) {
   await walkToEnd(this);
@@ -190,7 +190,7 @@ Then(
     assert.equal(await page.locator('.tile.active').count(), 1);
     assert.equal(await page.locator(next).count(), 0);
     assert.match((await page.locator('.stop').textContent()) ?? '', /マス/);
-    assert.equal(await misplaced(this, '.stop, .steps button'), 0);
+    assert.equal(await misplaced(this, '.stop, .steps button, .pad button'), 0);
     assert.doesNotMatch(
       (await page.locator('.stop').textContent()) ?? '',
       /[+＋]\d/,
