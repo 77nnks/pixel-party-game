@@ -3,7 +3,14 @@ import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
 import type { LifePillar } from '../life-catalog/types.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { askableSiblings, owes, sparePillar } from './help.ts';
-import { confessorsFor, focusOptions, helpsLeft } from './match.ts';
+import {
+  confessorsFor,
+  focusOptions,
+  helpsLeft,
+  type Reachable,
+  reachableSpots,
+  squareOf,
+} from './match.ts';
 import type { Spot } from './spots.ts';
 import { neededFor } from './upheaval.ts';
 import {
@@ -24,7 +31,12 @@ export type Task =
       readonly kind: 'chooseFocus';
       readonly options: readonly LifePillar[];
     }
-  | { readonly kind: 'chooseSpot'; readonly spots: readonly Spot[] }
+  | {
+      readonly kind: 'chooseSpot';
+      readonly spots: readonly Spot[];
+      /** 出た目で止まれる所。空なら、まだサイコロを振っていない。 */
+      readonly reachable: readonly Reachable[];
+    }
   | { readonly kind: 'chooseScene'; readonly sceneId: string }
   /** 番の人が、何を選ぶかを読む。 */
   | {
@@ -108,6 +120,8 @@ export interface MatchView {
   readonly turn: Turn | null;
   /** 地図で行き先を選んでいる人。ほかのときはnull。 */
   readonly onMap: SiblingId | null;
+  /** 町のすごろく。だれにでも見える。仕様031。 */
+  readonly board: BoardView;
   /** 悪い結果から、立ち直ろうとしている人。ほかのときは空。 */
   readonly inTrouble: readonly SiblingId[];
   /** 今起きている大事件。ほかのときはnull。 */
@@ -115,6 +129,14 @@ export interface MatchView {
   /** 今行っているミニゲーム。ほかのときはnull。 */
   readonly contest: ContestView | null;
   readonly task: Task;
+}
+
+export interface BoardView {
+  readonly squares: Readonly<Record<SiblingId, number>>;
+  /** 出来事のあるマス。だれも地図を見ていなければ空。 */
+  readonly open: readonly number[];
+  /** 今の番の人が出した目。振る前はnull。 */
+  readonly roll: number | null;
 }
 
 /** 順位が決まるまで、記録は見せない。 */
@@ -174,7 +196,11 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
         : { kind: 'chooseFocus', options: focusOptions(me) };
     case 'choosingSpot':
       return phase.sibling === me.id
-        ? { kind: 'chooseSpot', spots: phase.spots }
+        ? {
+            kind: 'chooseSpot',
+            spots: phase.spots,
+            reachable: reachableSpots(state, phase),
+          }
         : wait;
     case 'choosing':
       if (!Object.hasOwn(phase.scenes, me.id)) {
@@ -253,6 +279,17 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
     case 'finished':
       return { kind: 'finished' };
   }
+};
+
+const boardOf = (state: MatchState): BoardView => {
+  const map = state.phase.kind === 'choosingSpot' ? state.phase : null;
+  return {
+    squares: Object.fromEntries(
+      state.siblings.map(({ id }) => [id, squareOf(state, id)]),
+    ),
+    open: map?.spots.flatMap(({ square }) => square ?? []) ?? [],
+    roll: map?.roll ?? null,
+  };
 };
 
 /** 家族の場面では全員が選ぶので、番はない。 */
@@ -336,6 +373,7 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
     revealed: revealedChoices(state),
     turn: turnOf(state),
     onMap: state.phase.kind === 'choosingSpot' ? state.phase.sibling : null,
+    board: boardOf(state),
     inTrouble:
       'troubles' in state.phase ? Object.keys(state.phase.troubles) : [],
     upheavalId: state.phase.kind === 'upheaval' ? state.phase.upheavalId : null,

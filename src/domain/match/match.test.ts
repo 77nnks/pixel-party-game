@@ -95,9 +95,9 @@ describe('誕生と目標', () => {
 describe('場面', () => {
   it('続きの場面が、家族の場面より先に届く', () => {
     const catalog = catalogOf([
-      plainScene('犬', 5, { choices: [choice('はい', { memory: '犬' })] }),
       ...fullScenes.filter(({ milestone }) => milestone !== 5),
       plainScene('石', 5),
+      plainScene('犬', 5, { choices: [choice('はい', { memory: '犬' })] }),
       familyScene(10),
       plainScene('犬の続き', 10, { followsMemory: '犬' }),
     ]);

@@ -1,7 +1,14 @@
 import type { LifeCatalog, Scene } from '../life-catalog/types.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
+import { RING, SQUARES } from './board.ts';
 import type { MatchState, Sibling } from './match-state.ts';
-import { findScene, pickUnseen, waitingMemories } from './scenes.ts';
+import {
+  ADULT,
+  findScene,
+  hasReturned,
+  pickUnseen,
+  waitingMemories,
+} from './scenes.ts';
 
 /** 地図に出す行き先。仕様028。 */
 export interface Spot {
@@ -10,10 +17,11 @@ export interface Spot {
   readonly follows: boolean;
   /** 先に来ていて、行けば会える人。 */
   readonly meets: readonly SiblingId[];
+  /** 出来事のあるマス。前の版で始めた番には、ない。仕様031。 */
+  readonly square?: number;
+  /** 目が足りなくても止まれる。大人になって初めて行く、いちばん古い思い出の続き。 */
+  readonly calls?: boolean;
 }
-
-/** 選べる出来事が、なるべくこの数より少なくならないようにする（仮）。 */
-const ENOUGH = 4;
 
 /** 場所が決まっていない場面は、1つの場面を1つの場所とみなす。 */
 const placeOf = ({ id, place }: Scene): string => place ?? id;
@@ -63,12 +71,21 @@ export function spotsFor(
       );
     });
   const first = pickEach(mine);
-  // 場所が少ないときは、同じ場所の別の出来事も見せる。
+  // マスは、場所ごとに2つある。
   const second = pickEach(mine.filter((scene) => !first.includes(scene)));
-  const more = second.slice(0, Math.max(0, ENOUGH - first.length));
-  return [...first, ...more].map((scene) => ({
+  const spots = placeOnBoard([...first, ...second]);
+  const called =
+    milestone >= ADULT && !hasReturned(catalog, sibling, records)
+      ? memories.find((memory) =>
+          spots.some(({ scene }) => scene.followsMemory === memory),
+        )
+      : undefined;
+  return spots.map(({ scene, square }) => ({
     sceneId: scene.id,
+    square,
     follows: follows.includes(scene),
+    ...(called !== undefined &&
+      scene.followsMemory === called && { calls: true }),
     meets: visited.flatMap((visit) =>
       placeOf(findScene(catalog, visit.sceneId)) === placeOf(scene)
         ? [visit.sibling]
@@ -76,3 +93,25 @@ export function spotsFor(
     ),
   }));
 }
+
+/** 出来事を、その場所のマスに置く。場所が決まっていなければ、空いたマスに置く。 */
+const placeOnBoard = (scenes: readonly Scene[]) => {
+  const taken = new Set<number>();
+  const take = (squares: readonly number[], scene: Scene) => {
+    const square = squares.find((each) => !taken.has(each));
+    if (square === undefined) return [];
+    taken.add(square);
+    return [{ scene, square }];
+  };
+  const homeOf = ({ place }: Scene) =>
+    RING.findIndex((each) => each === place) * 2;
+  const placed = scenes.filter(({ place }) => place);
+  const loose = scenes.filter(({ place }) => !place);
+  const all = Array.from({ length: SQUARES }, (_, i) => i);
+  return [
+    ...placed.flatMap((scene) =>
+      take([homeOf(scene), homeOf(scene) + 1], scene),
+    ),
+    ...loose.flatMap((scene) => take(all, scene)),
+  ];
+};

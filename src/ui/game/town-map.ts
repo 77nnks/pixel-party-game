@@ -1,93 +1,102 @@
-import type { Place } from '../../domain/life-catalog/script.ts';
+import type { Stop, TownSquare } from '../../application/town.ts';
 import type { SiblingId } from '../../domain/shared/types.ts';
-import { PLACE_NAMES, type Stop } from '../../application/town.ts';
-import { PILLAR_NAMES } from '../../application/life-change.ts';
-import type { LifePillar } from '../../domain/life-catalog/types.ts';
 import townMap from '../assets/town-map.png';
 import { el } from '../dom.ts';
 
-/** 絵の中の、建物の真ん中と、足もと。左上からの割合（%）。 */
-const SPOTS: Readonly<Record<Place, readonly [x: number, y: number]>> = {
-  classroom: [18.5, 47],
-  'shopping-street': [50.5, 47],
-  office: [82.5, 47],
-  'living-room': [18.5, 97],
-  shop: [49.5, 97],
-  'one-room': [82.5, 97],
-};
+/** マスの真ん中。わが家から右回りに並ぶ。左上からの割合（%）。 */
+const SQUARES: readonly (readonly [x: number, y: number])[] = [
+  [25, 91],
+  [12, 91],
+  [12, 53],
+  [25, 53],
+  [44, 53],
+  [57, 53],
+  [76, 53],
+  [89, 53],
+  [89, 91],
+  [76, 91],
+  [57, 91],
+  [44, 91],
+];
 
 export interface Walker {
   readonly id: SiblingId;
-  readonly place: Place;
+  readonly square: number;
   readonly own: string;
   readonly face: () => HTMLElement;
 }
 
 export interface TownView {
+  readonly squares: readonly TownSquare[];
+  /** 出た目で止まれる所。札と同じ順に並ぶ。 */
   readonly stops: readonly Stop[];
   readonly selected: string | null;
-  readonly focus: LifePillar | null;
   readonly walkers: readonly Walker[];
-  readonly nameOf: (id: SiblingId) => string;
-  readonly onPick: (sceneId: string) => void;
+  readonly roll: number | null;
 }
 
-/** 町の地図。人の印は作り直さず、選んだ場所へ歩かせる。仕様028。 */
+/** サイコロの目の、点の位置。3×3のますで数える。 */
+const PIPS: readonly (readonly number[])[] = [
+  [5],
+  [1, 9],
+  [1, 5, 9],
+  [1, 3, 7, 9],
+  [1, 3, 5, 7, 9],
+  [1, 3, 4, 6, 7, 9],
+];
+
+export const dieFace = (roll: number): HTMLElement => {
+  const die = el(
+    'span',
+    { className: 'die', role: 'img' },
+    ...(PIPS[roll - 1] ?? []).map((at) => {
+      const pip = el('i', {});
+      pip.style.gridArea = `${Math.ceil(at / 3)} / ${((at - 1) % 3) + 1}`;
+      return pip;
+    }),
+  );
+  die.ariaLabel = `サイコロの目 ${roll}`;
+  return die;
+};
+
+/** 町のすごろく。人の印は作り直さず、選んだマスへ歩かせる。仕様028、031。 */
 export const createTown = () => {
-  const signs = el('div', { className: 'signs' });
+  const tiles = el('div', { className: 'tiles' });
   const people = el('div', { className: 'people' });
+  const dice = el('div', { className: 'dice', hidden: true });
   const board = el(
     'div',
     { className: 'board' },
     el('img', { className: 'pixels', src: townMap, alt: '町の地図' }),
-    signs,
+    tiles,
     people,
+    dice,
   );
   const element = el('div', { className: 'town', hidden: true }, board);
   const tokens = new Map<SiblingId, HTMLElement>();
+  let shownRoll: number | null = null;
 
-  const sign = (
-    stop: Stop,
-    isSecond: boolean,
-    { selected, focus, nameOf, onPick }: TownView,
-  ): HTMLElement => {
-    const isPicked = selected === stop.sceneId;
+  const tile = (
+    { square, isOpen, follows }: TownSquare,
+    { stops, selected }: TownView,
+  ) => {
+    const at = stops.findIndex((stop) => stop.square === square);
+    const stop = stops[at];
     const item = el(
-      'button',
+      'span',
       {
-        type: 'button',
-        className: ['choice spot', isPicked && 'active', isSecond && 'second']
+        className: [
+          'tile',
+          isOpen ? 'open' : 'closed',
+          stop && 'landing',
+          stop && stop.sceneId === selected && 'active',
+        ]
           .filter(Boolean)
           .join(' '),
-        onclick: () => onPick(stop.sceneId),
       },
-      el(
-        'span',
-        { className: 'marks' },
-        el('b', {}, PLACE_NAMES[stop.place]),
-        stop.follows && el('i', { className: 'follows' }, 'あの日の続き'),
-        stop.meets.length > 0 &&
-          el(
-            'i',
-            { className: 'meets' },
-            `${stop.meets.map(nameOf).join('と')}がいる`,
-          ),
-      ),
-      el('strong', {}, stop.title),
-      el(
-        'small',
-        {},
-        ...stop.rises.map((pillar) =>
-          el(
-            'span',
-            { className: pillar === focus ? 'sway up hit' : 'sway up' },
-            `${pillar === focus ? '★' : '▲'}${PILLAR_NAMES[pillar]}`,
-          ),
-        ),
-      ),
+      stop ? String(at + 1) : follows ? '★' : '',
     );
-    item.setAttribute('aria-pressed', String(isPicked));
-    const [x, y] = SPOTS[stop.place];
+    const [x, y] = SQUARES[square] ?? [50, 50];
     item.style.setProperty('--x', `${x}%`);
     item.style.setProperty('--y', `${y}%`);
     return item;
@@ -97,34 +106,30 @@ export const createTown = () => {
     element,
     hide: () => {
       element.hidden = true;
-      signs.replaceChildren();
     },
     show: (view: TownView) => {
-      signs.replaceChildren(
-        ...view.stops.map((stop, i) =>
-          sign(
-            stop,
-            view.stops.slice(0, i).some(({ place }) => place === stop.place),
-            view,
-          ),
-        ),
+      tiles.replaceChildren(
+        ...view.squares.map((square) => tile(square, view)),
       );
-      for (const { id, place, own, face } of view.walkers) {
+      if (view.roll !== shownRoll) {
+        shownRoll = view.roll;
+        // 作り直すたびに、転がる動きが始まる。
+        dice.replaceChildren(...(view.roll ? [dieFace(view.roll)] : []));
+      }
+      dice.hidden = view.roll === null;
+      for (const { id, square, own, face } of view.walkers) {
         const token =
           tokens.get(id) ?? el('div', { className: 'walker' }, face());
         if (!tokens.has(id)) {
           tokens.set(id, token);
           people.append(token);
         }
-        const here = view.walkers.filter((each) => each.place === place);
+        const here = view.walkers.filter((each) => each.square === square);
         const shift = here.findIndex((each) => each.id === id);
-        const [x, y] = SPOTS[place];
+        const [x, y] = SQUARES[square] ?? [50, 50];
         token.style.setProperty('--own', own);
         token.style.setProperty('--x', `${x}%`);
-        const signsHere = view.stops.filter((stop) => stop.place === place);
-        // 札が2つある上の段では、顔が絵の外へ出ないように、道に立たせる。
-        const lift = signsHere.length < 2 ? 22 : y < 50 ? -11 : 41;
-        token.style.setProperty('--y', `${y - lift}%`);
+        token.style.setProperty('--y', `${y - 3}%`);
         token.style.setProperty(
           '--shift',
           String(shift - (here.length - 1) / 2),

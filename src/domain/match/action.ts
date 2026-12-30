@@ -15,6 +15,7 @@ import {
   milestoneOf,
   read,
   reconsider,
+  roll,
   standAlone,
   submitScore,
   takeSide,
@@ -33,7 +34,8 @@ export type Action =
   | { readonly kind: 'chooseGoal'; readonly goalId: string }
   /** 今年がんばること。 */
   | { readonly kind: 'chooseFocus'; readonly pillar: LifePillar }
-  /** 地図の行き先。 */
+  /** サイコロを振ることと、止まるマスを選ぶこと。 */
+  | { readonly kind: 'roll' }
   | { readonly kind: 'go'; readonly sceneId: string }
   | {
       readonly kind: 'choose';
@@ -83,6 +85,8 @@ function perform(
       return chooseGoal(state, id, action.goalId, context);
     case 'chooseFocus':
       return chooseFocus(state, id, action.pillar, context);
+    case 'roll':
+      return roll(state, id, context);
     case 'go':
       return go(state, id, action.sceneId);
     case 'choose':

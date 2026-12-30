@@ -24,7 +24,11 @@ const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
       game.act({ kind: 'chooseFocus', pillar: task.options[0] ?? 'work' });
       break;
     case 'chooseSpot':
-      game.act({ kind: 'go', sceneId: task.spots[0]?.sceneId ?? '' });
+      game.act(
+        task.reachable[0]
+          ? { kind: 'go', sceneId: task.reachable[0].sceneId }
+          : { kind: 'roll' },
+      );
       break;
     case 'chooseScene': {
       const choice = findScene(lifeCatalog, task.sceneId).choices.find((c) =>

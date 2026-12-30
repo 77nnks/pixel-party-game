@@ -126,6 +126,8 @@ const isAction = (value: unknown): value is Action => {
       return isText(value.goalId);
     case 'chooseFocus':
       return LIFE_PILLARS.some((pillar) => pillar === value.pillar);
+    case 'roll':
+      return true;
     case 'go':
       return isText(value.sceneId);
     case 'choose':

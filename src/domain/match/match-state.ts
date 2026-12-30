@@ -220,8 +220,10 @@ export type Phase =
   | {
       readonly kind: 'choosingSpot';
       readonly sibling: SiblingId;
-      /** 場所ごとに1つずつの、出来事。 */
+      /** マスごとの、出来事。 */
       readonly spots: readonly Spot[];
+      /** 出た目。振る前はnull。前の版で始めた番には、ない。仕様031。 */
+      readonly roll?: number | null;
     }
   | ({ readonly kind: 'choosing' } & SceneRound)
   | ({
@@ -280,6 +282,8 @@ export interface MatchState {
   readonly upcoming: readonly SiblingId[];
   /** 今の回に、地図から行き先を選んだ人。 */
   readonly visited: readonly Turn[];
+  /** 全員がいるマス。なければ、わが家にいる。仕様031。 */
+  readonly squares?: BySibling<number>;
   /** 1人ずつの場面を終えた回数。始める人をずらすために数える。 */
   readonly turnRounds: number;
   /** 家の力の残り。何人分かで表す。 */
