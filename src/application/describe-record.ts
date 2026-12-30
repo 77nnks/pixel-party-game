@@ -1,6 +1,8 @@
 import { scripts } from '../domain/life-catalog/scripts.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
+import { CARD_TEXTS } from './stakes.ts';
+import { PLACE_NAMES, placeOfSquare, squareName } from './town.ts';
 import { upheavalOf } from './upheaval.ts';
 
 /** 記録を、年表に並べる1行の言葉にする。 */
@@ -27,6 +29,21 @@ export function describeRecord(
     case 'upheaval': {
       const event = upheavalOf(record.upheavalId);
       return `【大事件】${event.title}。${record.succeeded ? event.success : event.failure}`;
+    }
+    case 'landed': {
+      const { used, met, roll, kind, square, text = '' } = record;
+      const item = used ? `「${CARD_TEXTS[used.card].name}」を使った。` : '';
+      const swapped =
+        used?.card === 'swap'
+          ? `${nameOf(used.to)}と、場所が入れ替わった！`
+          : '';
+      const name = squareName(kind, record.milestone);
+      const place = PLACE_NAMES[placeOfSquare(square)];
+      const meeting =
+        met.length > 0
+          ? `${met.map(nameOf).join('と')}にばったり会って、仲が深まった。`
+          : '';
+      return `${item}${swapped}${roll}が出て、${place}の${name}に止まった。${text}${meeting}`;
     }
     case 'contested':
       return record.occasion === 'showdown'

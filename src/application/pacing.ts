@@ -11,6 +11,8 @@ const RESULT = 5 * SECOND;
 const LIST = 12 * SECOND;
 /** 節目の順位の発表が、押さなくても進むまで（仮）。仕様029。 */
 const STANDING = 8 * SECOND;
+/** ひとりで遊ぶとき、ほかの人が止まったマスを見せる時間（仮）。仕様032。 */
+const MOVE = 2 * SECOND;
 /** 番の人が押さないとき、会話が進むまで（仮）。 */
 const OWNER = 60 * SECOND;
 
@@ -28,7 +30,12 @@ export function pacingOf(
   view: MatchView,
   present: readonly SiblingId[] | null,
 ): Pacing {
-  if (!present) return { lead: 'me', after: null };
+  const record = beat.kind === 'event' ? view.records[beat.record] : undefined;
+  if (!present) {
+    // ほかの人が進むところは、待たせないように、押さなくても進む。
+    const isMove = record?.type === 'landed' && record.sibling !== view.me.id;
+    return { lead: 'me', after: isMove ? MOVE : null };
+  }
   switch (beat.kind) {
     case 'talk': {
       const { owner, sceneId } = beat;
@@ -48,7 +55,7 @@ export function pacingOf(
     case 'standing':
       return { lead: 'everyone', after: STANDING };
     case 'event': {
-      const type = view.records[beat.record]?.type;
+      const type = record?.type;
       const isList = type === 'contested' || type === 'upheaval';
       return { lead: 'everyone', after: isList ? LIST : RESULT };
     }

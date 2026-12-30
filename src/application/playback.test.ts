@@ -86,10 +86,10 @@ describe('見せる順番', () => {
     }
     let seen = watch(state, 'はる', progress);
     expect(seen.beats).toEqual([
-      { kind: 'reveal', records: [0, 1, 2] },
-      { kind: 'result', records: [0] },
+      { kind: 'reveal', records: [1, 2, 3] },
       { kind: 'result', records: [1] },
       { kind: 'result', records: [2] },
+      { kind: 'result', records: [3] },
       { kind: 'now' },
     ]);
 
@@ -99,7 +99,7 @@ describe('見せる順番', () => {
       context,
     );
     seen = watch(state, 'はる', seen.progress);
-    expect(seen.beats[0]).toEqual({ kind: 'event', record: 3 });
+    expect(seen.beats[0]).toEqual({ kind: 'event', record: 4 });
   });
 
   it('1人ずつの場面では、ほかの人の会話、答え、結果を見てから、次の番になる', () => {
@@ -114,13 +114,12 @@ describe('見せる順番', () => {
   it('対戦が先に進んでいても、見ていない会話から始める', () => {
     const at10 = advanceTo(begin(3, context), 10, context);
     const { progress } = watch(at10, 'なつ');
-    // 10歳は、自分の番が2回ある。
-    const after = chooseAll(chooseAll(at10, {}, context), {}, context);
+    const after = chooseAll(at10, {}, context);
     const { beats } = watch(after, 'なつ', progress);
     expect(kinds(beats)).toEqual([
       'answer',
       'result',
-      ...Array.from({ length: 5 }, () => ['talk', 'answer', 'result']).flat(),
+      ...Array.from({ length: 2 }, () => ['talk', 'answer', 'result']).flat(),
       ...['event', 'standing', 'years', 'talk', 'now'],
     ]);
   });
@@ -154,9 +153,17 @@ describe('最後まで見たとき', () => {
           if (beat.kind === 'event') seen.push(beat.record);
         }
       }
-      expect([...seen].sort((a, b) => a - b)).toEqual([
-        ...state.records.keys(),
-      ]);
+      expect(new Set(seen).size).toBe(seen.length);
+      // 出来事が始まるだけのマスは、会話で止まったことがわかるので、別に見せない。
+      const unseen = state.records.filter((_, i) => !seen.includes(i));
+      expect(unseen.length).toBeGreaterThan(0);
+      for (const record of unseen) {
+        expect(record).toMatchObject({ type: 'landed', met: [] });
+        expect(record).not.toHaveProperty('used');
+        expect(['event', 'family']).toContain(
+          record.type === 'landed' && record.kind,
+        );
+      }
     },
   );
 });

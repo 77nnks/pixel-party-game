@@ -119,6 +119,13 @@ const isPlay = (value: unknown) =>
     CARDS.some((card) => card === value.card) &&
     (value.to === undefined || isText(value.to)));
 
+const isWalkPlay = (value: unknown) =>
+  value === undefined ||
+  (isData(value) &&
+    (value.card === 'twin' ||
+      (value.card === 'aim' && typeof value.value === 'number') ||
+      (value.card === 'swap' && isText(value.to))));
+
 const isAction = (value: unknown): value is Action => {
   if (!isData(value)) return false;
   switch (value.kind) {
@@ -127,9 +134,9 @@ const isAction = (value: unknown): value is Action => {
     case 'chooseFocus':
       return LIFE_PILLARS.some((pillar) => pillar === value.pillar);
     case 'roll':
-      return true;
+      return isWalkPlay(value.use);
     case 'go':
-      return isText(value.sceneId);
+      return typeof value.square === 'number';
     case 'choose':
       return (
         isText(value.choiceId) &&

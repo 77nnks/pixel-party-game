@@ -5,7 +5,7 @@ import type {
   Path,
   Scene,
 } from '../life-catalog/types.ts';
-import type { Milestone, Random, SiblingId } from '../shared/types.ts';
+import type { Milestone, Random } from '../shared/types.ts';
 import { weightOf } from './effort.ts';
 import {
   type LifeRecord,
@@ -76,8 +76,6 @@ export const waitingMemories = (
   return sibling.memories.filter((memory) => !returned.includes(memory));
 };
 
-type Dealt = Record<SiblingId, string>;
-
 type PickScene = (scenes: readonly Scene[]) => Scene;
 
 /** 直前の対戦で見ていない場面から先に選ぶ。 */
@@ -88,87 +86,34 @@ export const pickUnseen =
     return pick(unseen.length > 0 ? unseen : scenes, random);
   };
 
-/** 前の場面に続く家族の場面があれば、それを先に選ぶ。 */
-function pickFamilyScene(
-  fresh: readonly Scene[],
-  dealt: readonly string[],
-  pickScene: PickScene,
-): Scene | null {
-  const family = fresh.filter((scene) => scene.family);
-  const sequels = family.filter(
-    ({ followsScene }) => followsScene && dealt.includes(followsScene),
-  );
-  const candidates =
-    sequels.length > 0
-      ? sequels
-      : family.filter(({ followsScene }) => !followsScene);
-  return candidates.length > 0 ? pickScene(candidates) : null;
-}
+/** 節目ごとに、家族の出来事が起きる回数（仮）。仕様032。 */
+const FAMILY_TIMES = { short: 1, normal: 1, long: 2 } as const;
 
-/** 前の選択に続くもの、家族の場面、まだ届いていないものの順に届ける。足りなければnull。 */
-function dealTo(
-  siblings: readonly Sibling[],
-  own: readonly Scene[],
-  family: Scene | null,
-  memoriesOf: (sibling: Sibling) => readonly string[],
-  pickScene: PickScene,
-): Dealt | null {
-  const scenes: Dealt = {};
-  for (const sibling of siblings) {
-    const taken = Object.values(scenes);
-    const open = own.filter(({ id }) => !taken.includes(id));
-    // 古い思い出から先に返す。後からできた思い出が、幼いころの続きを追い越さない。
-    const oldest = memoriesOf(sibling).find((memory) =>
-      open.some(({ followsMemory }) => followsMemory === memory),
-    );
-    const candidates = open.filter(
-      ({ followsMemory }) => followsMemory === oldest,
-    );
-    if (oldest === undefined && family) {
-      scenes[sibling.id] = family.id;
-      continue;
-    }
-    if (candidates.length === 0) return null;
-    scenes[sibling.id] = pickScene(candidates).id;
-  }
-  return scenes;
-}
-
-/**
- * その回の場面を届ける。同じ場面は、1回の対戦で2人に届けない。
- * まだ見ていない場面が足りなければnull。
- */
-export function dealScenes(
+/** 次に起きる家族の出来事。前の場面に続くものがあれば、それを先に選ぶ。もう起きなければnull。 */
+export function nextFamilyScene(
   catalog: LifeCatalog,
   milestone: Milestone,
   {
-    siblings,
-    round,
     dealtScenes: dealt,
     seenBefore,
-    records,
-  }: Pick<
-    MatchState,
-    'siblings' | 'round' | 'dealtScenes' | 'seenBefore' | 'records'
-  >,
+    lifeLength,
+  }: Pick<MatchState, 'dealtScenes' | 'seenBefore' | 'lifeLength'>,
   random: Random,
-): Dealt | null {
-  const pickScene = pickUnseen(seenBefore, random);
-  const fresh = catalog.scenes.filter(
-    (scene) => scene.milestone === milestone && !dealt.includes(scene.id),
+): Scene | null {
+  const all = catalog.scenes.filter(
+    (scene) => scene.family && scene.milestone === milestone,
   );
-  const own = fresh.filter((scene) => !scene.family);
-  const deal = (family: Scene | null) =>
-    dealTo(
-      siblings,
-      own,
-      family,
-      (sibling) => waitingMemories(catalog, sibling, records),
-      pickScene,
-    );
-  const family = pickFamilyScene(fresh, dealt, pickScene);
-  const isFamilyFirst = round === 0 && family !== null && !family.spare;
-  return (isFamilyFirst ? null : deal(null)) ?? deal(family);
+  const fresh = all.filter(({ id }) => !dealt.includes(id));
+  if (all.length - fresh.length >= FAMILY_TIMES[lifeLength]) return null;
+  const sequels = fresh.filter(
+    ({ followsScene }) => followsScene && dealt.includes(followsScene),
+  );
+  const first = fresh.filter(
+    ({ followsScene, spare }) => !followsScene && !spare,
+  );
+  const spare = fresh.filter(({ followsScene }) => !followsScene);
+  const candidates = [sequels, first, spare].find(({ length }) => length > 0);
+  return candidates ? pickUnseen(seenBefore, random)(candidates) : null;
 }
 
 /** よい結果の起きやすさは、役立つ得意が1段階育つごとに増える。 */

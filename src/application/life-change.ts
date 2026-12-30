@@ -49,7 +49,7 @@ export const changesOf = (record: LifeRecord, me: SiblingId): LifeChange[] => {
   if (record.sibling !== me) return [];
   if (record.type === 'recovered')
     return describeChanges(record.changes ?? {}, []);
-  return record.type === 'chose' && record.changes
+  return (record.type === 'chose' || record.type === 'landed') && record.changes
     ? describeChanges(record.changes.pillars, record.changes.skills)
     : [];
 };

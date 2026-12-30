@@ -216,7 +216,7 @@ Then(
   },
 );
 
-// ---- とっておき ----
+// ---- アイテム ----
 
 Given('3人の対戦が 5 歳から始まった', function (this: StakeWorld) {
   this.state = advanceTo(begin(3, lucky), 5, lucky);
@@ -226,7 +226,7 @@ When('次の節目が来る', function (this: StakeWorld) {
   this.state = advanceTo(this.state, next ?? 65, lucky);
 });
 Then(
-  '{string} は、とっておきを {int} 枚持っている',
+  '{string} は、アイテムを {int} 個持っている',
   function (this: StakeWorld, id: string, count: number) {
     const { hand } = viewFor(this.state, id).me;
     assert.equal(hand.length, count);
@@ -234,7 +234,7 @@ Then(
   },
 );
 Then(
-  '{string} には、{string} の枚数だけが見える',
+  '{string} には、{string} の個数だけが見える',
   function (this: StakeWorld, viewer: string, id: string) {
     const other = viewFor(this.state, viewer).others.find(
       (each) => each.id === id,
@@ -380,7 +380,7 @@ Then(
   },
 );
 Then(
-  '{string} のとっておきが {int} 枚増える',
+  '{string} のアイテムが {int} 個増える',
   function (this: StakeWorld, id: string, count: number) {
     const cards = (state: MatchState) => find(state, id).hand.length;
     // 2枚持っていれば、それ以上は増えない。
@@ -437,7 +437,7 @@ Given(
   },
 );
 Then(
-  '{string} は {string} の番を読まず、とっておきも使わない',
+  '{string} は {string} の番を読まず、アイテムも使わない',
   function (this: StakeWorld, id: string, owner: string) {
     const view = {
       ...viewFor(this.state, id),

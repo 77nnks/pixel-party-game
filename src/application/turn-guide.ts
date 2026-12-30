@@ -85,6 +85,8 @@ export function turnGuideOf(
       if (!record) return everyone('');
       if (record.type === 'upheaval') return everyone('大事件', 'みんなの答え');
       if (record.type === 'contested') return everyone('みんなの順位');
+      if (record.type === 'landed')
+        return turnOf(record.sibling, `${record.roll}マス進みました`);
       const what = record.type === 'loved' ? '恋' : 'その後';
       return {
         ...turnOf(record.sibling),
@@ -132,7 +134,7 @@ export function turnGuideOf(
         ...turnOf(
           me.id,
           task.reachable.length === 0
-            ? 'サイコロを振ってください'
+            ? 'アイテムを使うか、サイコロを振ってください'
             : 'どちらへ進むか選んでください',
         ),
         isMyMove: true,

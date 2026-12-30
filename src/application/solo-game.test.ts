@@ -26,7 +26,7 @@ const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
     case 'chooseSpot':
       game.act(
         task.reachable[0]
-          ? { kind: 'go', sceneId: task.reachable[0].sceneId }
+          ? { kind: 'go', square: task.reachable[0].square }
           : { kind: 'roll' },
       );
       break;

@@ -58,7 +58,13 @@ import {
   livingRoomAt,
   type Memento,
 } from '../../domain/living-room/living-room.ts';
-import { type Card, isForOther, type Play } from '../../domain/match/cards.ts';
+import {
+  type Card,
+  isForOther,
+  isForWalk,
+  type Play,
+  type WalkPlay,
+} from '../../domain/match/cards.ts';
 import type { Effort } from '../../domain/match/effort.ts';
 import type { AxisMark } from '../../domain/life-catalog/choice-marks.ts';
 import {
@@ -110,7 +116,9 @@ import { focusText } from '../../application/focus-texts.ts';
 import {
   DIRECTIONS,
   PLACE_NAMES,
+  squareName,
   squaresOf,
+  whereabouts,
   type Stop,
   stopsOf,
 } from '../../application/town.ts';
@@ -349,8 +357,14 @@ export function mountGame(root: HTMLElement): void {
   let gainTimer: ReturnType<typeof setTimeout> | undefined;
   let finaleRow: HTMLElement | null = null;
   let selected: string | null = null;
-  /** 選ぶときに、一緒に出すとっておき。相手を選ぶ前は、toがない。 */
+  /** 選ぶときに、一緒に出すアイテム。相手を選ぶ前は、toがない。 */
   let hold: Play | null = null;
+  /** 番の始めに使うアイテム。目か相手を選ぶ前は、入っていない。仕様032。 */
+  let walk: {
+    readonly card: Card;
+    readonly value?: number;
+    readonly to?: SiblingId;
+  } | null = null;
   /** 円を見せ終えた記録。 */
   let spun = new Set<number>();
   let wheel: HTMLElement | null = null;
@@ -415,6 +429,7 @@ export function mountGame(root: HTMLElement): void {
     save = keep;
     selected = null;
     hold = null;
+    walk = null;
     spun = new Set();
     opened = null;
     lineAt = 0;
@@ -824,14 +839,14 @@ export function mountGame(root: HTMLElement): void {
   };
   let cutInTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** とっておきの枚数を、札の形で見せる。 */
+  /** アイテムの数を、札の形で見せる。 */
   const cardBadge = (count: number) => {
     const badge = el(
       'span',
       { className: 'cards', role: 'img' },
       ...Array.from({ length: count }, () => el('i', {})),
     );
-    badge.ariaLabel = `とっておき ${count}枚`;
+    badge.ariaLabel = `アイテム ${count}個`;
     return badge;
   };
 
@@ -1426,9 +1441,10 @@ export function mountGame(root: HTMLElement): void {
   /** 止まれるマスの札。1回目で選び、2回目で決める。仕様031。 */
   const stopCard = (view: MatchView, stop: Stop, at: number) => {
     const { focus } = view.me;
-    const item = confirmable(stop.sceneId, stop.title, '', () =>
-      game?.act({ kind: 'go', sceneId: stop.sceneId }),
+    const item = confirmable(`square:${stop.square}`, stop.title, '', () =>
+      game?.act({ kind: 'go', square: stop.square }),
     );
+    item.classList.add(`on-${stop.kind}`);
     item.prepend(
       el(
         'span',
@@ -1436,8 +1452,9 @@ export function mountGame(root: HTMLElement): void {
         el(
           'b',
           {},
-          `${at + 1} ${stop.direction ? DIRECTIONS[stop.direction] : ''}${PLACE_NAMES[stop.place]}`,
+          `${at + 1} ${DIRECTIONS[stop.direction]}${PLACE_NAMES[stop.place]}`,
         ),
+        el('i', { className: 'kind' }, squareName(stop.kind, view.age)),
         stop.follows && el('i', { className: 'follows' }, 'あの日の続き'),
         stop.meets.length > 0 &&
           el(
@@ -1473,7 +1490,7 @@ export function mountGame(root: HTMLElement): void {
       ),
     );
 
-  /** 手元のとっておき。押すと出し、もう一度押すと戻す。使う相手が何人もいれば、続けて選ぶ。 */
+  /** 手元のアイテム。押すと出し、もう一度押すと戻す。使う相手が何人もいれば、続けて選ぶ。 */
   const handRow = (
     view: MatchView,
     targets: readonly SiblingId[],
@@ -1486,28 +1503,30 @@ export function mountGame(root: HTMLElement): void {
     const target = targets.length === 1 ? targets[0] : undefined;
     const isUsable = (held: Card) =>
       isForOther(held) ? targets.length > 0 : view.task.kind !== 'read';
-    const cards = view.me.hand.map((held) => {
-      const { name, hint } = CARD_TEXTS[held];
-      const isHeld = hold?.card === held;
-      const item = el(
-        'button',
-        {
-          type: 'button',
-          className: isHeld ? 'held active' : 'held',
-          disabled: !isUsable(held),
-          onclick: () => {
-            if (isHeld) pickCard(null);
-            else if (isForOther(held) && target !== undefined) {
-              pickCard({ card: held, to: target });
-            } else pickCard({ card: held });
+    const cards = view.me.hand
+      .filter((held) => !isForWalk(held))
+      .map((held) => {
+        const { name, hint } = CARD_TEXTS[held];
+        const isHeld = hold?.card === held;
+        const item = el(
+          'button',
+          {
+            type: 'button',
+            className: isHeld ? 'held active' : 'held',
+            disabled: !isUsable(held),
+            onclick: () => {
+              if (isHeld) pickCard(null);
+              else if (isForOther(held) && target !== undefined) {
+                pickCard({ card: held, to: target });
+              } else pickCard({ card: held });
+            },
           },
-        },
-        el('b', {}, name),
-        el('small', {}, hint),
-      );
-      item.setAttribute('aria-pressed', String(isHeld));
-      return item;
-    });
+          el('b', {}, name),
+          el('small', {}, hint),
+        );
+        item.setAttribute('aria-pressed', String(isHeld));
+        return item;
+      });
     const isAsking = hold && isForOther(hold.card) && target === undefined;
     const people = isAsking
       ? targets.map((to) => {
@@ -1527,13 +1546,119 @@ export function mountGame(root: HTMLElement): void {
       'div',
       { className: 'hand' },
       ...(cards.length > 0
-        ? [el('span', {}, 'とっておき'), ...cards, ...people]
+        ? [el('span', {}, 'アイテム'), ...cards, ...people]
         : []),
       ...more,
     );
   };
 
-  /** 相手を選び終えたとっておきだけを、一緒に出す。 */
+  /** 使うために必要なことが、そろったアイテム。 */
+  const readyWalk = (): WalkPlay | null => {
+    if (walk?.card === 'twin') return { card: 'twin' };
+    if (walk?.card === 'aim' && walk.value !== undefined)
+      return { card: 'aim', value: walk.value };
+    return walk?.card === 'swap' && walk.to !== undefined
+      ? { card: 'swap', to: walk.to }
+      : null;
+  };
+
+  /** 番の始め。アイテムを1つ使うか、そのままサイコロを振る。仕様032。 */
+  const rollBody = (view: MatchView): HTMLElement[] => {
+    const { task, me } = view;
+    const take = (next: typeof walk) => {
+      walk = next;
+      render();
+    };
+    const items = me.hand.filter(isForWalk).map((held) => {
+      const isHeld = walk?.card === held;
+      const { name, hint } = CARD_TEXTS[held];
+      const item = el(
+        'button',
+        {
+          type: 'button',
+          className: isHeld ? 'held active' : 'held',
+          onclick: () => take(isHeld ? null : { card: held }),
+        },
+        el('b', {}, name),
+        el('small', {}, hint),
+      );
+      item.setAttribute('aria-pressed', String(isHeld));
+      return item;
+    });
+    const option = (label: string, isOn: boolean, next: typeof walk) => {
+      const item = button(label, () => take(next), isOn ? 'active' : '');
+      item.setAttribute('aria-pressed', String(isOn));
+      return item;
+    };
+    const options =
+      walk?.card === 'aim'
+        ? [1, 2, 3, 4, 5, 6].map((value) =>
+            option(`${value}`, walk?.value === value, { card: 'aim', value }),
+          )
+        : walk?.card === 'swap'
+          ? view.others.map(({ id }) =>
+              option(`${nameOf(view, id)}と`, walk?.to === id, {
+                card: 'swap',
+                to: id,
+              }),
+            )
+          : [];
+    const start = button(
+      walk ? '使って、サイコロを振る' : 'サイコロを振る',
+      () => {
+        const use = readyWalk();
+        putDown();
+        sound.play('surprise');
+        game?.act({ kind: 'roll', ...(use && { use }) });
+      },
+      'primary',
+    );
+    start.disabled = walk !== null && readyWalk() === null;
+    const isCalled =
+      task.kind === 'chooseSpot' && task.spots.some(({ calls }) => calls);
+    const hasStory =
+      task.kind === 'chooseSpot' && task.spots.some(({ follows }) => follows);
+    return [
+      el(
+        'p',
+        { className: 'line' },
+        walk?.card === 'aim'
+          ? 'どの目を出す？'
+          : walk?.card === 'swap'
+            ? 'だれと入れ替わる？'
+            : 'さあ、サイコロを振ろう。',
+      ),
+      ...(items.length > 0
+        ? [
+            el(
+              'div',
+              { className: 'hand walk' },
+              el('span', {}, 'アイテム'),
+              ...items,
+            ),
+          ]
+        : []),
+      el(
+        'div',
+        { className: 'row' },
+        // 選ぶものがある間は、説明の代わりに並べて、1画面に収める。
+        options.length > 0 &&
+          el('div', { className: 'hand options' }, ...options),
+        hasStory &&
+          options.length === 0 &&
+          el(
+            'span',
+            { className: 'note' },
+            isCalled
+              ? '★は「あの日の続き」。いちばん古い思い出へは、必ず行ける'
+              : '★は「あの日の続き」。通るときに、止まれる',
+          ),
+        start,
+      ),
+    ];
+  };
+
+  /** 相手を選び終えたアイテムだけを、一緒に出す。 */
   const heldPlay = (): { play?: Play } =>
     hold && (!isForOther(hold.card) || hold.to !== undefined)
       ? { play: hold }
@@ -1541,6 +1666,7 @@ export function mountGame(root: HTMLElement): void {
   const putDown = () => {
     selected = null;
     hold = null;
+    walk = null;
   };
 
   /** 道を選んだ後に、堅実に進むか、全力で挑むかを決める。仕様023。 */
@@ -1574,14 +1700,14 @@ export function mountGame(root: HTMLElement): void {
         ),
         card(
           EFFORTS.steady,
-          isWaiting ? 'とっておきの相手を選んでください' : '失敗しない',
+          isWaiting ? 'アイテムの相手を選んでください' : '失敗しない',
           () => decide('steady'),
           { disabled: isWaiting },
         ),
         card(
           EFFORTS.all,
           isWaiting
-            ? 'とっておきの相手を選んでください'
+            ? 'アイテムの相手を選んでください'
             : `${view.age === 65 ? '最後の大勝負！ ' : ''}成功なら大きく上がり、失敗なら下がる${isGood ? '。得意が生きて、成功しやすい' : ''}`,
           () => decide('all'),
           { disabled: isWaiting },
@@ -1650,38 +1776,13 @@ export function mountGame(root: HTMLElement): void {
         ];
       case 'chooseSpot': {
         const stops = stopsOf(view, lifeCatalog);
-        if (stops.length === 0) {
-          const start = button(
-            'サイコロを振る',
-            () => {
-              sound.play('surprise');
-              current.act({ kind: 'roll' });
-            },
-            'primary',
-          );
-          return [
-            el('p', { className: 'line' }, 'さあ、サイコロを振ろう。'),
-            el(
-              'div',
-              { className: 'row' },
-              el(
-                'span',
-                { className: 'note' },
-                task.kind === 'chooseSpot' &&
-                  task.spots.some(({ calls }) => calls)
-                  ? '★は「あの日の続き」。いちばん古い思い出へは、必ず行ける'
-                  : '★は「あの日の続き」。通るときに、止まれる',
-              ),
-              start,
-            ),
-          ];
-        }
+        if (stops.length === 0) return rollBody(view);
         const { roll } = view.board;
         return [
           el(
             'p',
             { className: 'line' },
-            roll ? `${roll}が出た！ どっちへ進む？` : 'さあ、どこへ行こう。',
+            `${roll ?? ''}が出た！ どっちへ進む？`,
           ),
           el(
             'div',
@@ -2183,7 +2284,7 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
-  /** 全力、とっておき、読みが、結果にどう効いたか。 */
+  /** 全力、アイテム、読みが、結果にどう効いたか。 */
   const deedList = (view: MatchView, record: LifeRecord | undefined) => {
     const deeds =
       record?.type === 'chose'
@@ -2195,7 +2296,7 @@ export function mountGame(root: HTMLElement): void {
       deeds.length > 0 &&
       el(
         'ul',
-        { className: 'deeds', ariaLabel: '全力、とっておき、読みの結果' },
+        { className: 'deeds', ariaLabel: '全力、アイテム、読みの結果' },
         ...deeds.map(({ text, direction }) =>
           el('li', { className: direction }, text),
         ),
@@ -2790,6 +2891,10 @@ export function mountGame(root: HTMLElement): void {
       showRanking(parts, view, record, page);
       return;
     }
+    if (record.type === 'landed') {
+      showLanded(parts, view, beat.record, record, page);
+      return;
+    }
     const pair = [
       record.sibling,
       ...('to' in record ? [record.to].flat() : []),
@@ -2823,27 +2928,79 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
-  /** 自分の番か、ほかの人が行き先を選んでいる間だけ、地図を広げる。 */
-  const paintTown = ({ main, town, place }: Shell, view: MatchView) => {
-    if (!view.onMap) return;
+  /** 地図を広げて、全員のいるマスを見せる。 */
+  const openTown = (
+    { main, town, place }: Shell,
+    view: MatchView,
+    squares: Readonly<Record<SiblingId, number>>,
+    dice: readonly number[],
+    stops: readonly Stop[] = [],
+    active: number | null = null,
+  ) => {
     place.textContent = '';
     main.classList.add('map');
-    const stops = stopsOf(view, lifeCatalog);
-    const picked = stops.find(({ sceneId }) => sceneId === selected);
-    const { squares, roll } = view.board;
     town.show({
       squares: squaresOf(view),
       stops,
-      selected,
-      roll,
+      active,
+      dice,
       walkers: view.order.map((id) => ({
         id,
-        square:
-          (id === view.me.id ? picked?.square : undefined) ?? squares[id] ?? 0,
+        square: squares[id] ?? 0,
         own: ownColors[avatarOf(id).own],
         face: () => face(avatarOf(id), ageNow()),
       })),
     });
+  };
+
+  /** 自分の番か、ほかの人が行き先を選んでいる間だけ、地図を広げる。 */
+  const paintTown = (parts: Shell, view: MatchView) => {
+    if (!view.onMap) return;
+    const stops = stopsOf(view, lifeCatalog);
+    const picked = stops.find(({ square }) => `square:${square}` === selected);
+    const { squares, dice } = view.board;
+    openTown(
+      parts,
+      view,
+      picked ? { ...squares, [view.me.id]: picked.square } : squares,
+      dice,
+      stops,
+      picked?.square ?? null,
+    );
+  };
+
+  /** 進んで、止まったところ。仕様032。 */
+  const showLanded = (
+    parts: Shell,
+    view: MatchView,
+    index: number,
+    record: Extract<LifeRecord, { type: 'landed' }>,
+    page: Page,
+  ) => {
+    const { square, roll, card, lucky, sibling } = record;
+    openTown(
+      parts,
+      view,
+      whereabouts(view, index),
+      roll > 6 || record.used?.card === 'twin' ? [] : [roll],
+      [],
+      square,
+    );
+    sound.play(lucky === false ? 'surprise' : 'better');
+    tellLine(
+      parts,
+      avatarOf(sibling),
+      recordLine(view, record),
+      page,
+      card
+        ? el(
+            'p',
+            { className: 'turned better' },
+            `「${CARD_TEXTS[card].name}」をもらった！ ${CARD_TEXTS[card].hint}`,
+          )
+        : false,
+      changeList(view, record),
+    );
   };
 
   const showNow = (parts: Shell, view: MatchView) => {
@@ -3271,6 +3428,7 @@ export function mountGame(root: HTMLElement): void {
         view.task,
         selected,
         hold,
+        walk,
         view.turn,
         view.onMap,
         view.board.roll,

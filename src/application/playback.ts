@@ -82,6 +82,13 @@ const isBigLove = (record: LifeRecord, me: SiblingId): boolean =>
   record.choice === 'confess' ||
   record.choice === 'marry';
 
+/** 出来事が続けて始まるだけなら、止まったことは別に見せない。仕様032。 */
+const isQuiet = (record: LifeRecord): boolean =>
+  record.type === 'landed' &&
+  (record.kind === 'event' || record.kind === 'family') &&
+  !record.used &&
+  record.met.length === 0;
+
 export function nextBeat(
   view: MatchView,
   { age, done }: Progress,
@@ -89,7 +96,10 @@ export function nextBeat(
 ): Beat {
   const seen = new Set(done);
   const { records, turn, task } = view;
-  const pending = [...records.keys()].filter((i) => !seen.has(`record:${i}`));
+  const pending = [...records.keys()].filter((i) => {
+    const record = records[i];
+    return !seen.has(`record:${i}`) && record && !isQuiet(record);
+  });
   /** 次の節目へ進む前に、今の節目の順位を発表する。誕生の後にはない。 */
   const grow = (to: Milestone): Beat | null => {
     if (age >= to) return null;

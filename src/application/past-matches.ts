@@ -8,7 +8,7 @@ import type { LifePillars } from '../domain/life-catalog/types.ts';
 import type { GoalProgress } from '../domain/match/happiness.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { EntrustedChoice } from '../domain/room/room.ts';
-import type { SiblingId } from '../domain/shared/types.ts';
+import { MILESTONES, type SiblingId } from '../domain/shared/types.ts';
 import { describeRecord } from './describe-record.ts';
 import type { LifeResult } from './results.ts';
 
@@ -55,6 +55,19 @@ export function pastMatchOf(
     age: record.milestone,
     text: describeRecord(record, nameOf),
   });
+  /** 四択も事件もなかった年は、止まったマスを残す。 */
+  const storyOf = (id: SiblingId) => {
+    const lived = records.filter(
+      ({ sibling, type }) => sibling === id || type === 'upheaval',
+    );
+    const told = lived.filter(({ type }) => type !== 'landed');
+    const quiet = MILESTONES.filter(
+      (age) => !told.some(({ milestone }) => milestone === age),
+    );
+    return lived.filter(
+      (record) => record.type !== 'landed' || quiet.includes(record.milestone),
+    );
+  };
   const reviews = reviewLives(
     records,
     results.map(({ id }) => id),
@@ -76,11 +89,7 @@ export function pastMatchOf(
       type: review.type,
       highlights: review.highlights.map(chapter),
       // 大事件は、全員の人生に残す。
-      story: records
-        .filter(
-          ({ sibling, type }) => sibling === life.id || type === 'upheaval',
-        )
-        .map(chapter),
+      story: storyOf(life.id).map(chapter),
     };
   });
   return { version: VERSION, lives: lives.sort((a, b) => a.rank - b.rank) };

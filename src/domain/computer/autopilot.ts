@@ -42,7 +42,7 @@ export function entrust(
       const spot =
         task.reachable.find(({ follows }) => follows) ??
         pick(task.reachable, random);
-      return { kind: 'go', sceneId: spot.sceneId };
+      return { kind: 'go', square: spot.square };
     }
     case 'chooseScene': {
       const choices = findScene(catalog, task.sceneId).choices.filter(
@@ -53,7 +53,7 @@ export function entrust(
       const comfortable = choices.filter((_, i) => scores[i] === best);
       return { kind: 'choose', choiceId: pick(comfortable, random).id };
     }
-    // いない人は、読まず、とっておきも使わない。
+    // いない人は、読まず、アイテムも使わない。
     case 'read':
       return { kind: 'read', choiceId: null };
     case 'reconsider':

@@ -240,8 +240,17 @@ export function start(room: Room, id: SiblingId, context: RoomContext): Room {
 }
 
 /** 今することを見分ける値。同じことをしている間は変わらない。 */
-const markOf = ({ milestoneIndex, round }: MatchState, task: Task): string =>
-  JSON.stringify([milestoneIndex, round, task]);
+const markOf = (
+  { milestoneIndex, round, records }: MatchState,
+  task: Task,
+): string => {
+  // 勝負のすぐ後に家族の行事が始まることがあるので、何回目のミニゲームかも見る。
+  const contests =
+    task.kind === 'playMinigame'
+      ? [records.filter(({ type }) => type === 'contested').length]
+      : [];
+  return JSON.stringify([milestoneIndex, round, task, ...contests]);
+};
 
 /** 保存済みの時計は変えず、端末とやり取りする印で対戦を区別する。 */
 export const taskMark = ({ play }: Room, id: SiblingId): string => {

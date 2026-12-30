@@ -1,6 +1,6 @@
 import { awaited, type Contest } from '../minigame/contest.ts';
 import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
-import type { LifePillar } from '../life-catalog/types.ts';
+import type { LifePillar, SquareKind } from '../life-catalog/types.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { askableSiblings, owes, sparePillar } from './help.ts';
 import {
@@ -11,6 +11,7 @@ import {
   reachableSpots,
   squareOf,
 } from './match.ts';
+import type { WalkPlay } from './cards.ts';
 import type { Spot } from './spots.ts';
 import { neededFor } from './upheaval.ts';
 import {
@@ -91,7 +92,7 @@ export interface OtherSibling {
   readonly name: string;
   /** 今することを終えたか。何を選んだかは含めない。 */
   readonly decided: boolean;
-  /** 持っているとっておきの枚数。何かは見せない。 */
+  /** 持っているアイテムの枚数。何かは見せない。 */
   readonly cards: number;
   /** 今年がんばっている柱。全員が決めるまでは、前の節目のもの。 */
   readonly focus: LifePillar | null;
@@ -133,10 +134,13 @@ export interface MatchView {
 
 export interface BoardView {
   readonly squares: Readonly<Record<SiblingId, number>>;
-  /** 出来事のあるマス。だれも地図を見ていなければ空。 */
-  readonly open: readonly number[];
+  /** マスの種類。まだ町に出ていなければ空。 */
+  readonly kinds: readonly SquareKind[];
   /** 今の番の人が出した目。振る前はnull。 */
   readonly roll: number | null;
+  /** 2つ振ったときの、それぞれの目。 */
+  readonly dice: readonly number[];
+  readonly used: WalkPlay | null;
 }
 
 /** 順位が決まるまで、記録は見せない。 */
@@ -287,8 +291,10 @@ const boardOf = (state: MatchState): BoardView => {
     squares: Object.fromEntries(
       state.siblings.map(({ id }) => [id, squareOf(state, id)]),
     ),
-    open: map?.spots.flatMap(({ square }) => square ?? []) ?? [],
+    kinds: state.town ?? [],
     roll: map?.roll ?? null,
+    dice: map?.dice ?? (map?.roll ? [map.roll] : []),
+    used: map?.used ?? null,
   };
 };
 
@@ -316,6 +322,12 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
     const { milestone, sibling, type, to, owed } = record;
     return { milestone, sibling, type, to, owed };
   }
+  if (record.type === 'landed') {
+    const shown = { ...record };
+    delete shown.changes;
+    delete shown.card;
+    return shown;
+  }
   if (record.type === 'recovered') {
     const shown = { ...record };
     delete shown.changes;
@@ -339,7 +351,7 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
   return record;
 };
 
-/** 全員が決めるまでは、出したとっておきも、まだ持っているように見せる。AC-024-2。 */
+/** 全員が決めるまでは、出したアイテムも、まだ持っているように見せる。AC-024-2。 */
 const publicCards = ({ phase }: MatchState, { id, hand }: Sibling): number =>
   hand.length + ('plays' in phase && Object.hasOwn(phase.plays, id) ? 1 : 0);
 

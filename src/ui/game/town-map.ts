@@ -1,4 +1,8 @@
-import type { Stop, TownSquare } from '../../application/town.ts';
+import {
+  SQUARE_LABELS,
+  type Stop,
+  type TownSquare,
+} from '../../application/town.ts';
 import type { SiblingId } from '../../domain/shared/types.ts';
 import townMap from '../assets/town-map.png';
 import { el } from '../dom.ts';
@@ -30,9 +34,11 @@ export interface TownView {
   readonly squares: readonly TownSquare[];
   /** 出た目で止まれる所。札と同じ順に並ぶ。 */
   readonly stops: readonly Stop[];
-  readonly selected: string | null;
+  /** 選んでいるか、止まったマス。 */
+  readonly active: number | null;
   readonly walkers: readonly Walker[];
-  readonly roll: number | null;
+  /** 出た目。2つ振ったときは、2つ。 */
+  readonly dice: readonly number[];
 }
 
 /** サイコロの目の、点の位置。3×3のますで数える。 */
@@ -74,27 +80,27 @@ export const createTown = () => {
   );
   const element = el('div', { className: 'town', hidden: true }, board);
   const tokens = new Map<SiblingId, HTMLElement>();
-  let shownRoll: number | null = null;
+  let shownDice = '';
 
   const tile = (
-    { square, isOpen, follows }: TownSquare,
-    { stops, selected }: TownView,
+    { square, kind, follows }: TownSquare,
+    { stops, active }: TownView,
   ) => {
     const at = stops.findIndex((stop) => stop.square === square);
-    const stop = stops[at];
     const item = el(
       'span',
       {
         className: [
           'tile',
-          isOpen ? 'open' : 'closed',
-          stop && 'landing',
-          stop && stop.sceneId === selected && 'active',
+          `on-${kind}`,
+          at >= 0 && 'landing',
+          square === active && 'active',
         ]
           .filter(Boolean)
           .join(' '),
       },
-      stop ? String(at + 1) : follows ? '★' : '',
+      at >= 0 && el('b', {}, String(at + 1)),
+      `${follows ? '★' : ''}${SQUARE_LABELS[kind]}`,
     );
     const [x, y] = SQUARES[square] ?? [50, 50];
     item.style.setProperty('--x', `${x}%`);
@@ -111,12 +117,12 @@ export const createTown = () => {
       tiles.replaceChildren(
         ...view.squares.map((square) => tile(square, view)),
       );
-      if (view.roll !== shownRoll) {
-        shownRoll = view.roll;
+      if (view.dice.join() !== shownDice) {
+        shownDice = view.dice.join();
         // 作り直すたびに、転がる動きが始まる。
-        dice.replaceChildren(...(view.roll ? [dieFace(view.roll)] : []));
+        dice.replaceChildren(...view.dice.map(dieFace));
       }
-      dice.hidden = view.roll === null;
+      dice.hidden = view.dice.length === 0;
       for (const { id, square, own, face } of view.walkers) {
         const token =
           tokens.get(id) ?? el('div', { className: 'walker' }, face());

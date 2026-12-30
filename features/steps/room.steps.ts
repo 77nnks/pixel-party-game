@@ -247,6 +247,25 @@ const isEntrusted = (world: RoomWorld, name: string, age: number) =>
         ),
   );
 
+/** その年齢の番で、出来事のマスに止まって、四択が始まったことにする。 */
+const landOnEvent = (world: RoomWorld, name: string, age: Milestone) => {
+  playUntil(world, () => {
+    const { phase } = stateOf(world);
+    return (
+      ageOf(world) === age &&
+      phase.kind === 'choosingSpot' &&
+      phase.sibling === world.ids[name]
+    );
+  }, []);
+  const { phase } = stateOf(world);
+  const spot =
+    phase.kind === 'choosingSpot' &&
+    phase.spots.find(({ kind }) => kind === 'event');
+  assert.ok(spot && spot.sceneId !== undefined);
+  const scenes = { [idOf(world, name)]: spot.sceneId };
+  replaceState(world, { phase: { kind: 'choosing', ...openRound(scenes) } });
+};
+
 // ---- 010 集まる ----
 
 Given(
@@ -421,6 +440,7 @@ Given(
   '{string} は 15 歳までの選択を終えている',
   function (this: RoomWorld, name: string) {
     begin(this, NAMES.slice(0, 3));
+    landOnEvent(this, name, 15);
     reach(this, 18);
     assert.ok(hasChosen(this, name, 15));
   },
@@ -582,7 +602,7 @@ Then(/^対戦は (進む|進まない)$/, function (this: RoomWorld, how: string
 /** 指定の年齢の間だけ通信が切れて、その年齢の選択がおまかせで決まる。 */
 const missMilestone = (world: RoomWorld, name: string, age: Milestone) => {
   begin(world, NAMES.slice(0, 3));
-  reach(world, age);
+  landOnEvent(world, name, age);
   drop(world, name);
   pass(world, MINUTE);
   const absentee = world.ids[name] ?? '';
@@ -646,7 +666,7 @@ Then('22 歳の選択は判定に使われない', function (this: RoomWorld) {
 
 Given('3 人の対戦で、30 歳の節目を迎えている', function (this: RoomWorld) {
   begin(this, NAMES.slice(0, 3));
-  reach(this, 30);
+  landOnEvent(this, 'なつ', 30);
 });
 When(
   '{string} が「やめる」を選び、確認でもう一度押す',
@@ -737,28 +757,27 @@ Then('対戦は終わり、前回の記録には残らない', function (this: R
 
 // ---- 002 選ぶ時間 ----
 
+const FAMILY_AT_5 =
+  lifeCatalog.scenes.find(({ milestone, family }) => milestone === 5 && family)
+    ?.id ?? '';
+/** だれかが家族のマスに止まって、全員の四択が始まったことにする。 */
+const startFamilyScene = (world: RoomWorld, sceneId: string) => {
+  playUntil(world, () => stateOf(world).phase.kind === 'choosingSpot');
+  const scenes = Object.fromEntries(
+    stateOf(world).siblings.map(({ id }) => [id, sceneId]),
+  );
+  replaceState(world, { phase: { kind: 'choosing', ...openRound(scenes) } });
+};
 const SITUATIONS: Readonly<Record<string, (world: RoomWorld) => void>> = {
   人生の目標: () => undefined,
-  場面の選択: (world) =>
-    playUntil(world, () => stateOf(world).phase.kind === 'choosing'),
+  場面の選択: (world) => {
+    startFamilyScene(world, FAMILY_AT_5);
+  },
   勝負するかゆずるか: (world) => {
     reach(world, 18);
-    playUntil(world, () =>
-      Object.keys(world.ids).every(
-        (name) => viewOf(world, name).task.kind === 'chooseScene',
-      ),
-    );
     // 18歳の家族の場面は何種類もあるので、貯金の場面にそろえる。
-    const everyone = stateOf(world).siblings.map(({ id }) => id);
-    replaceState(world, {
-      support: 1,
-      phase: {
-        kind: 'choosing',
-        ...openRound(
-          Object.fromEntries(everyone.map((id) => [id, 'savings-18'])),
-        ),
-      },
-    });
+    startFamilyScene(world, 'savings-18');
+    replaceState(world, { support: 1 });
     const claim =
       findScene(lifeCatalog, 'savings-18').choices.find((each) => each.claim) ??
       assert.fail();
@@ -855,13 +874,7 @@ Given(
 /** その人の番で、まだ選んでいない所まで進める。 */
 const waitForTurn = (world: RoomWorld, name: string, age: Milestone) => {
   begin(world, NAMES.slice(0, 3));
-  playUntil(
-    world,
-    () =>
-      ageOf(world) === age &&
-      viewOf(world, 'あき').turn?.sibling === world.ids[name],
-    [],
-  );
+  landOnEvent(world, name, age);
 };
 /** 見る人が、今見ている会話。 */
 const talkSeenBy = (world: RoomWorld, name: string) => {

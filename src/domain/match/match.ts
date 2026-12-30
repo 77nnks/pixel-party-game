@@ -1,5 +1,6 @@
 import {
   type Character,
+  type Happening,
   LIFE_PILLARS,
   type LifeCatalog,
   type LifeGoal,
@@ -10,6 +11,7 @@ import {
   SKILLS,
   type Skill,
   type Skills,
+  type SquareKind,
 } from '../life-catalog/types.ts';
 import {
   awaited,
@@ -42,7 +44,9 @@ import {
   draw,
   HAND,
   isForOther,
+  isForWalk,
   type Play,
+  type WalkPlay,
 } from './cards.ts';
 import {
   ALL_OUT,
@@ -53,7 +57,7 @@ import {
 } from './effort.ts';
 import { priceOf } from './price.ts';
 import { type Spot, spotsFor } from './spots.ts';
-import { type Direction, HOME, landingsOf, rollDie } from './board.ts';
+import { DIE, type Direction, HOME, landingsOf, rollDie } from './board.ts';
 import { progressOf } from './goal-progress.ts';
 import { changePillar, scoreLife } from './happiness.ts';
 import { standingAt } from './standing.ts';
@@ -83,7 +87,6 @@ import {
   type Trouble,
 } from './match-state.ts';
 import {
-  dealScenes,
   findChoice,
   findScene,
   isAvailable,
@@ -91,15 +94,6 @@ import {
   pickAftermath,
 } from './scenes.ts';
 
-/** 1つの節目に届く場面の数。仕様002。 */
-const SCENES_PER_MILESTONE = { short: 1, normal: 2, long: 4 } as const;
-/** 「短め」で、家族の場面の後に自分の番も来る節目（仮）。仕様028。 */
-const EXTRA_TURNS: readonly Milestone[] = [10, 30];
-const scenesIn = (state: MatchState): number =>
-  SCENES_PER_MILESTONE[state.lifeLength] +
-  (state.lifeLength === 'short' && EXTRA_TURNS.includes(milestoneOf(state))
-    ? 1
-    : 0);
 /** 家族の行事がある節目（仮）。回数は仕様009。 */
 const FAMILY_EVENTS: Readonly<Record<LifeLength, readonly Milestone[]>> = {
   short: [10, 65],
@@ -115,7 +109,7 @@ const MUTUAL_YIELD = 1;
 const TREND = 1;
 /** 今年がんばることに決めた柱が、余分に上がる量（仮）。仕様027。 */
 const FOCUS = 1;
-/** 同じ場所で会った人の、きょうだい仲が上がる量（仮）。仕様028。 */
+/** 同じマスで会った人の、きょうだい仲が上がる量（仮）。仕様028。 */
 const MEETING = 1;
 /** 読みが当たった人に起きること（仮）。 */
 const READ_REWARD = { siblings: 1 } as const;
@@ -209,7 +203,6 @@ export function startMatch(
     milestoneIndex: 0,
     round: 0,
     upcoming: [],
-    visited: [],
     turnRounds: 0,
     support: 0,
     gratitudes: [],
@@ -324,45 +317,23 @@ export function chooseFocus(
     ...other,
     focus: all[other.id] ?? other.focus,
   }));
-  return deal({ ...state, siblings }, context);
+  return startRound({ ...state, siblings }, context);
 }
 
-/** 次の場面を届ける。届ける場面がなくなったら、節目を終える。 */
-function deal(state: MatchState, context: MatchContext): MatchState {
-  const { catalog, random } = context;
-  const scenes = dealScenes(catalog, milestoneOf(state), state, random);
-  if (!scenes) return finishScenes(state, context);
-  const shared = Object.values(scenes).some(
-    (id) => findScene(catalog, id).family,
-  );
-  if (shared) {
-    return {
-      ...state,
-      dealtScenes: [
-        ...new Set([...state.dealtScenes, ...Object.values(scenes)]),
-      ],
-      phase: { kind: 'choosing', ...openRound(scenes) },
-    };
-  }
-
-  // 1人ずつの場面では、何が起きるかを、本人が地図から選ぶ。
-
+/** 全員に、1回ずつ番を回す。始める人は、回ごとにずれる。 */
+function startRound(state: MatchState, context: MatchContext): MatchState {
   const first = state.turnRounds % state.siblings.length;
   const upcoming = [
     ...state.siblings.slice(first),
     ...state.siblings.slice(0, first),
   ].map(({ id }) => id);
   return startTurn(
-    { ...state, turnRounds: state.turnRounds + 1, upcoming, visited: [] },
+    { ...state, turnRounds: state.turnRounds + 1, upcoming },
     context,
   );
 }
 
-export const openRound = (
-  scenes: SceneRound['scenes'],
-  met: SceneRound['met'] = [],
-): SceneRound => ({
-  met,
+export const openRound = (scenes: SceneRound['scenes']): SceneRound => ({
   scenes,
   choices: {},
   efforts: {},
@@ -370,36 +341,90 @@ export const openRound = (
   reads: {},
 });
 
-/** 次の人に、行ける場所を見せる。 */
+/** 次の人に、町のマスを見せる。 */
 function startTurn(state: MatchState, context: MatchContext): MatchState {
   const [id, ...upcoming] = state.upcoming;
   if (id === undefined) throw new RuleViolation('次の番がありません');
-  const next = { ...state, upcoming };
-  const spots = spotsFor(
+  const { spots, kinds } = spotsFor(
     context.catalog,
     milestoneOf(state),
-    next,
+    state,
     siblingOf(state, id),
     context.random,
   );
-  return spots.length === 0
-    ? proceed(next, context)
-    : {
-        ...next,
-        phase: { kind: 'choosingSpot', sibling: id, spots, roll: null },
-      };
+  return {
+    ...state,
+    upcoming,
+    town: kinds,
+    phase: { kind: 'choosingSpot', sibling: id, spots, roll: null },
+  };
 }
 
-/** 自分の番に、サイコロを振る。仕様031。 */
+/** 前の版で開いた地図が残っていれば、今の町に作り直す。 */
+export const renewTurn = (
+  state: MatchState,
+  context: MatchContext,
+): MatchState => {
+  const { phase } = state;
+  const isOld =
+    phase.kind === 'choosingSpot' &&
+    phase.spots.some((spot) => !Object.hasOwn(spot, 'kind'));
+  return isOld
+    ? startTurn(
+        { ...state, upcoming: [phase.sibling, ...state.upcoming] },
+        context,
+      )
+    : state;
+};
+
+/** 自分の番に、サイコロを振る。進むためのアイテムを1つ使える。仕様031、032。 */
 export function roll(
   state: MatchState,
   id: SiblingId,
   { random }: MatchContext,
+  use?: WalkPlay,
 ): MatchState {
   const phase = phaseOf(state, 'choosingSpot');
   if (phase.sibling !== id) throw new RuleViolation('ほかの人の番です');
   if (phase.roll !== null) throw new RuleViolation('もう振っています');
-  return { ...state, phase: { ...phase, roll: rollDie(random) } };
+  if (!use) {
+    return { ...state, phase: { ...phase, roll: rollDie(random) } };
+  }
+  const held = spend(state, id, use.card);
+  switch (use.card) {
+    case 'twin': {
+      const dice = [rollDie(random), rollDie(random)];
+      const sum = dice.reduce((all, each) => all + each, 0);
+      return { ...held, phase: { ...phase, roll: sum, dice, used: use } };
+    }
+    case 'aim':
+      if (!Number.isInteger(use.value) || use.value < 1 || use.value > DIE) {
+        throw new RuleViolation('サイコロにない目です');
+      }
+      return { ...held, phase: { ...phase, roll: use.value, used: use } };
+    case 'swap': {
+      if (use.to === id) throw new RuleViolation('自分とは入れ替われません');
+      siblingOf(state, use.to);
+      const squares = {
+        ...state.squares,
+        [id]: squareOf(state, use.to),
+        [use.to]: squareOf(state, id),
+      };
+      const spots = phase.spots.map((spot) => ({
+        ...spot,
+        meets: state.siblings.flatMap((other) =>
+          other.id !== id && squareOf({ squares }, other.id) === spot.square
+            ? [other.id]
+            : [],
+        ),
+      }));
+      return {
+        ...held,
+        squares,
+        phase: { ...phase, spots, roll: rollDie(random), used: use },
+      };
+    }
+  }
 }
 
 export const squareOf = (
@@ -407,57 +432,169 @@ export const squareOf = (
   id: SiblingId,
 ): number => squares?.[id] ?? HOME;
 
-/** 出た目で止まれる所。振る前は空。 */
+export type Reachable = Spot & { readonly direction: Direction };
+
+/** その目で止まれるマス。 */
+export const reachableFrom = (
+  spots: readonly Spot[],
+  from: number,
+  rolled: number,
+): Reachable[] =>
+  landingsOf(
+    spots.map(({ square, follows, calls = false }) => ({
+      square,
+      passable: follows,
+      stayable: follows,
+      calls,
+    })),
+    from,
+    rolled,
+  ).flatMap(({ square, direction }) => {
+    const spot = spots.find((each) => each.square === square);
+    return spot ? [{ ...spot, direction }] : [];
+  });
+
+/** 出た目で止まれるマス。振る前は空。 */
 export const reachableSpots = (
   state: Pick<MatchState, 'squares'>,
   { sibling, spots, roll: rolled }: Omit<PhaseOf<'choosingSpot'>, 'kind'>,
-): Reachable[] => {
-  // 前の版で始めた番は、前のとおり、どこへでも行ける。
-  if (rolled === undefined) return spots.map((spot) => ({ ...spot }));
-  if (rolled === null) return [];
-  const open = spots.flatMap(({ square, follows, calls = false }) =>
-    square === undefined ? [] : [{ square, follows, calls }],
-  );
-  return landingsOf(open, squareOf(state, sibling), rolled).flatMap(
-    ({ square, direction }) => {
-      const spot = spots.find((each) => each.square === square);
-      return spot ? [{ ...spot, direction }] : [];
-    },
-  );
-};
+): Reachable[] =>
+  rolled === null ? [] : reachableFrom(spots, squareOf(state, sibling), rolled);
 
-export type Reachable = Spot & { readonly direction?: Direction };
-
-/** 止まるマスを選ぶ。そこで起きる出来事が始まる。仕様028、031。 */
+/** 止まるマスを選ぶ。出来事なら場面が始まり、ほかはすぐに効き目が出る。仕様028、032。 */
 export function go(
   state: MatchState,
   id: SiblingId,
-  sceneId: string,
+  square: number,
+  context: MatchContext,
 ): MatchState {
   const phase = phaseOf(state, 'choosingSpot');
   if (phase.sibling !== id) throw new RuleViolation('ほかの人の番です');
   if (phase.roll === null) throw new RuleViolation('まだ振っていません');
   const spot = reachableSpots(state, phase).find(
-    (each) => each.sceneId === sceneId,
+    (each) => each.square === square,
   );
   if (!spot) throw new RuleViolation('行けない場所です');
-  return {
+  const { sceneId, kind, meets } = spot;
+  const effect =
+    sceneId === undefined
+      ? squareEffect(state, siblingOf(state, id), kind, context)
+      : null;
+  const { hand } = siblingOf(state, id);
+  const met: Changes = { siblings: meets.length > 0 ? MEETING : 0 };
+  let next: MatchState = {
     ...state,
+    squares: { ...state.squares, [id]: square },
+  };
+  next = changeSibling(next, id, (sibling) => ({
+    ...sibling,
+    pillars: addPillars(
+      sibling.pillars,
+      sumChanges(met, effect?.pillars ?? {}),
+    ),
+    skills: grow(sibling.skills, effect?.skills ?? []),
+    hand: effect?.hand ?? sibling.hand,
+  }));
+  // 会った人との仲は、おたがいに深まる。
+  for (const other of meets) {
+    next = changeSibling(next, other, (sibling) => ({
+      ...sibling,
+      pillars: addPillars(sibling.pillars, { siblings: MEETING }),
+    }));
+  }
+  const card = effect?.hand?.find((each) => !hand.includes(each));
+  next = {
+    ...next,
+    records: [
+      ...state.records,
+      {
+        milestone: milestoneOf(state),
+        sibling: id,
+        type: 'landed',
+        square,
+        kind,
+        roll: phase.roll,
+        ...(phase.used && { used: phase.used }),
+        met: meets,
+        ...(effect?.happening && {
+          text: effect.happening.text,
+          lucky: effect.happening.lucky,
+        }),
+        ...(card && { card }),
+        changes: {
+          pillars: movedPillars(
+            siblingOf(state, id).pillars,
+            siblingOf(next, id).pillars,
+          ),
+          skills: effect?.skills ?? [],
+        },
+      },
+    ],
+  };
+  if (sceneId === undefined) return proceed(next, context);
+  const scenes =
+    kind === 'family'
+      ? Object.fromEntries(state.siblings.map((each) => [each.id, sceneId]))
+      : { [id]: sceneId };
+  return {
+    ...next,
     dealtScenes: [...state.dealtScenes, sceneId],
-    visited: [...state.visited, { sibling: id, sceneId }],
-    ...(spot.square !== undefined && {
-      squares: { ...state.squares, [id]: spot.square },
-    }),
-    phase: { kind: 'choosing', ...openRound({ [id]: sceneId }, spot.meets) },
+    phase: { kind: 'choosing', ...openRound(scenes) },
   };
 }
 
-/** 次の人の番へ進む。いなければ、次の場面か、次の節目へ進む。 */
+/** よいことが起きるハプニングの割合（仮）。 */
+const LUCK = 0.6;
+
+/** 四択のないマスに止まると起きること。仕様032。 */
+function squareEffect(
+  state: MatchState,
+  sibling: Sibling,
+  kind: SquareKind,
+  { catalog, random }: MatchContext,
+): {
+  readonly pillars?: Changes;
+  readonly skills?: readonly Skill[];
+  readonly hand?: readonly Card[];
+  readonly happening?: Happening;
+} {
+  const boosted = (changes: Changes) =>
+    withBoost(withBoost(changes, state.trend, TREND), sibling.focus, FOCUS);
+  switch (kind) {
+    case 'item':
+      return sibling.hand.length < HAND.max
+        ? { hand: draw(sibling.hand, random) }
+        : { pillars: boosted({ money: 1 }) };
+    case 'pay':
+      return { pillars: boosted({ money: 1 }) };
+    case 'study': {
+      const goal = catalog.goals.find(({ id }) => id === sibling.goalId);
+      return { skills: goal ? [goal.skill] : [] };
+    }
+    case 'happening': {
+      const age = milestoneOf(state);
+      const lucky = random() < LUCK;
+      const candidates = catalog.happenings.filter(
+        (each) => each.lucky === lucky && each.from <= age && age <= each.to,
+      );
+      if (candidates.length === 0) return {};
+      const happening = pick(candidates, random);
+      return {
+        happening,
+        pillars: boosted({ [happening.pillar]: lucky ? 1 : -1 }),
+      };
+    }
+    default:
+      return { pillars: boosted({ freeTime: 1 }) };
+  }
+}
+
+/** 次の人の番へ進む。いなければ、次の回か、次の節目へ進む。 */
 function proceed(state: MatchState, context: MatchContext): MatchState {
   if (state.upcoming.length > 0) return startTurn(state, context);
   const round = state.round + 1;
-  return round < scenesIn(state)
-    ? deal({ ...state, round }, context)
+  return round < context.catalog.town.turns[state.lifeLength]
+    ? startRound({ ...state, round }, context)
     : finishScenes(state, context);
 }
 
@@ -838,14 +975,12 @@ const roundOf = ({
   efforts,
   plays,
   reads,
-  met,
 }: SceneRound): SceneRound => ({
   scenes,
   choices,
   efforts,
   plays,
   reads,
-  met,
 });
 
 /** 番を見ている人。家族の場面では、だれもいない。 */
@@ -855,7 +990,18 @@ export const readersOf = (
 ): SiblingId[] =>
   siblings.map(({ id }) => id).filter((id) => !Object.hasOwn(scenes, id));
 
-/** とっておきを手札から出す。使えなければ、決まりに合わない。 */
+/** 持っているアイテムを1つ使う。 */
+const spend = (state: MatchState, id: SiblingId, card: Card): MatchState => {
+  if (!siblingOf(state, id).hand.includes(card)) {
+    throw new RuleViolation('持っていないアイテムです');
+  }
+  return changeSibling(state, id, (sibling) => ({
+    ...sibling,
+    hand: sibling.hand.filter((each) => each !== card),
+  }));
+};
+
+/** アイテムを手札から出す。使えなければ、決まりに合わない。 */
 const playCard = (
   state: MatchState,
   id: SiblingId,
@@ -863,21 +1009,16 @@ const playCard = (
   targets: readonly SiblingId[],
 ): MatchState => {
   if (!play) return state;
-  const { hand } = siblingOf(state, id);
-  if (!hand.includes(play.card)) {
-    throw new RuleViolation('持っていない、とっておきです');
-  }
+  const spent = spend(state, id, play.card);
   if (
-    isForOther(play.card)
+    isForWalk(play.card) ||
+    (isForOther(play.card)
       ? play.to === undefined || !targets.includes(play.to)
-      : play.to !== undefined
+      : play.to !== undefined)
   ) {
-    throw new RuleViolation('この相手には使えません');
+    throw new RuleViolation('ここでは使えません');
   }
-  return changeSibling(state, id, (sibling) => ({
-    ...sibling,
-    hand: sibling.hand.filter((card) => card !== play.card),
-  }));
+  return spent;
 };
 
 export interface Extras {
@@ -1193,7 +1334,7 @@ function settleOutcome(
   };
 }
 
-/** 結果に、使われたとっておきを足す。 */
+/** 結果に、使われたアイテムを足す。 */
 const addPlayed = (
   state: MatchState,
   to: SiblingId,
@@ -1212,7 +1353,7 @@ const addPlayed = (
   };
 };
 
-/** ほかの人の結果に使われた、とっておきを効かせる。 */
+/** ほかの人の結果に使われた、アイテムを効かせる。 */
 const settlePlays = (
   state: MatchState,
   { plays }: SceneRound,
@@ -1306,30 +1447,6 @@ const settleReads = (
   };
 };
 
-/** 同じ場所で会った人どうしの、仲が深まる。仕様028。 */
-const settleMeeting = (
-  state: MatchState,
-  { scenes, met }: SceneRound,
-): MatchState => {
-  if (met.length === 0) return state;
-  const next = [...Object.keys(scenes), ...met].reduce(
-    (all, id) =>
-      changeSibling(all, id, (sibling) => ({
-        ...sibling,
-        pillars: addPillars(sibling.pillars, { siblings: MEETING }),
-      })),
-    state,
-  );
-  return {
-    ...next,
-    records: next.records.map((each, i) =>
-      i === next.records.length - 1 && each.type === 'chose'
-        ? { ...each, met }
-        : each,
-    ),
-  };
-};
-
 /** 公開した選択を、選んだ人の人生に反映する。 */
 function reflect(
   state: MatchState,
@@ -1413,7 +1530,7 @@ function reflect(
     );
     const focused =
       (sibling.focus && (earned[sibling.focus] ?? 0) > 0) || undefined;
-    // 柱が上限か下限で止まった分は、とっておきの相手にしない。
+    // 柱が上限か下限で止まった分は、アイテムの相手にしない。
     centers[id] = {
       pillar,
       change:
@@ -1462,11 +1579,10 @@ function reflect(
   }
   next = settlePlays(next, round, centers, context);
   next = settleReads(next, round);
-  next = settleMeeting(next, round);
   const before = state.siblings;
   next = {
     ...next,
-    // ほかの人のとっておきと読みの分まで足した後で、実際に動いた分を残す。
+    // ほかの人のアイテムと読みの分まで足した後で、実際に動いた分を残す。
     records: next.records.map((each, i) =>
       i >= state.records.length && each.type === 'chose'
         ? {

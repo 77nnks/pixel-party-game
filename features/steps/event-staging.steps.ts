@@ -10,6 +10,7 @@ import {
   yearsBetween,
 } from '../../src/application/playback.ts';
 import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
+import { entrust } from '../../src/domain/computer/autopilot.ts';
 import { act } from '../../src/domain/match/action.ts';
 import { laterSeason } from '../../src/domain/life-catalog/script.ts';
 import { scripts } from '../../src/domain/life-catalog/scripts.ts';
@@ -102,7 +103,39 @@ const watch = (state: MatchState, viewer: SiblingId, from = nothingSeen) => {
     progress = finishBeat(progress, beat);
   }
 };
-const turnOf = (state: MatchState) => viewFor(state, 'あき').turn?.sibling;
+/** 番の人。サイコロを振るところから、結果が出るまで。 */
+const turnOf = (state: MatchState) => {
+  const { onMap, turn } = viewFor(state, 'あき');
+  return onMap ?? turn?.sibling;
+};
+/** 本物の規則のまま、全員がおまかせで進む。 */
+const drive = (
+  state: MatchState,
+  isReached: (state: MatchState) => boolean,
+): MatchState => {
+  let next = state;
+  for (let i = 0; i < 2000 && !isReached(next); i += 1) {
+    const [id, action] =
+      next.siblings
+        .map(
+          (each) =>
+            [
+              each.id,
+              entrust(viewFor(next, each.id), lifeCatalog, () => 0),
+            ] as const,
+        )
+        .find(([, each]) => each) ?? assert.fail('進める人がいない');
+    if (action) next = act(next, id, action, context);
+  }
+  assert.ok(isReached(next));
+  return next;
+};
+/** その節目の、最初の人がサイコロを振るところ。 */
+const opening = (age: Milestone, from = begin(3, context)) =>
+  drive(
+    from,
+    (state) => ageOf(state) === age && state.phase.kind === 'choosingSpot',
+  );
 
 Given('{int} 歳の節目が終わった', function (this: StageWorld, age: Milestone) {
   const next = MILESTONES[MILESTONES.indexOf(age) + 1] ?? age;
@@ -186,25 +219,27 @@ Then(
 Given(
   '10 歳の節目で、{string}、{string}、{string} の順に番が来る',
   function (this: StageWorld, first: string, second: string, third: string) {
-    const start = reach(10);
-    const order = [first, second, third];
-    this.state = runUntil(
-      start,
-      (state) => state.phase.kind === 'choosing' && turnOf(state) === first,
-    );
+    this.state = opening(10);
     assert.deepEqual(
-      this.state.siblings.map(({ id }) => id),
-      order,
+      [turnOf(this.state), ...this.state.upcoming],
+      [first, second, third],
     );
   },
 );
 
-When('{string} が選び、結果が出る', function (this: StageWorld, name: string) {
-  this.state = step(this.state);
-  assert.ok(
-    this.state.records.some(
-      (record) => record.type === 'chose' && record.sibling === name,
-    ),
+When('{string} が進み、番が終わる', function (this: StageWorld, name: string) {
+  const before = this.state.records.length;
+  this.state = drive(
+    this.state,
+    (state) => state.phase.kind === 'choosingSpot' && turnOf(state) !== name,
+  );
+  // その間に進んだのは、番の人だけ。
+  const landed = this.state.records
+    .slice(before)
+    .filter(({ type }) => type === 'landed');
+  assert.deepEqual(
+    landed.map(({ sibling }) => sibling),
+    [name],
   );
 });
 
@@ -215,16 +250,13 @@ Then('{string} の番になる', function (this: StageWorld, name: string) {
 Given(
   '10 歳の節目は {string} の番から始まった',
   function (this: StageWorld, name: string) {
-    this.state = runUntil(reach(10), (state) => turnOf(state) !== undefined);
+    this.state = opening(10);
     assert.equal(turnOf(this.state), name);
   },
 );
 
 When('15 歳の節目になる', function (this: StageWorld) {
-  this.state = runUntil(
-    this.state,
-    (state) => ageOf(state) === 15 && state.phase.kind === 'choosing',
-  );
+  this.state = opening(15, this.state);
 });
 
 Then('{string} の番から始まる', function (this: StageWorld, name: string) {

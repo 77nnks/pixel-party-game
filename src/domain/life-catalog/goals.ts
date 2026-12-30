@@ -21,9 +21,9 @@ const goal = (
     long: Math.min(10, pillarLevel + 3),
   },
   skillLevel: {
-    short: skillLevel,
-    normal: skillLevel + 2,
-    long: skillLevel + 5,
+    short: skillLevel + 1,
+    normal: skillLevel + 3,
+    long: skillLevel + 6,
   },
 });
 

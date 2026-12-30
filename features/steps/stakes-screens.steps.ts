@@ -12,7 +12,7 @@ import {
   SLOW,
 } from './screens.steps.ts';
 
-// 進み方、円、とっておき、読み合いの画面。`npm run test:screens` のときだけ動く。
+// 進み方、円、アイテム、読み合いの画面。`npm run test:screens` のときだけ動く。
 
 const ME = 'me';
 const choice = ({ page }: ScreenWorld, name: string) =>
@@ -131,7 +131,7 @@ Given(
   },
 );
 Then(
-  '{string} が選べる道と、使えるとっておきが見える',
+  '{string} が選べる道と、使えるアイテムが見える',
   async function (this: ScreenWorld, name: string) {
     const line = await this.page.locator('.line .spoken').textContent();
     assert.ok(line?.startsWith(`${name}は、どれを選ぶと思う？`));

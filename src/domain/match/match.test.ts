@@ -30,6 +30,7 @@ import {
 } from './match.ts';
 import { type MatchState, RuleViolation } from './match-state.ts';
 import { pickAftermath } from './scenes.ts';
+import { spotsFor } from './spots.ts';
 import { viewFor } from './view.ts';
 
 const context = contextOf();
@@ -93,20 +94,33 @@ describe('誕生と目標', () => {
 });
 
 describe('場面', () => {
-  it('続きの場面が、家族の場面より先に届く', () => {
+  it('続きの場面と家族の場面は、別のマスで待っている', () => {
     const catalog = catalogOf([
       ...fullScenes.filter(({ milestone }) => milestone !== 5),
-      plainScene('石', 5),
       plainScene('犬', 5, { choices: [choice('はい', { memory: '犬' })] }),
+      plainScene('石', 5),
       familyScene(10),
       plainScene('犬の続き', 10, { followsMemory: '犬' }),
     ]);
     const ctx = contextOf(catalog);
     const state = advanceTo(begin(2, ctx), 10, ctx);
-
-    expect(state.phase).toMatchObject({
-      scenes: { あき: '犬の続き', はる: '家族10' },
-    });
+    const sibling = {
+      ...(state.siblings[0] ?? expect.fail()),
+      memories: ['犬'],
+    };
+    const { spots } = spotsFor(
+      catalog,
+      10,
+      { ...state, dealtScenes: [] },
+      sibling,
+      () => 0,
+    );
+    expect(spots.filter(({ follows }) => follows)).toMatchObject([
+      { kind: 'event', sceneId: '犬の続き' },
+    ]);
+    expect(spots.filter(({ kind }) => kind === 'family')).toMatchObject([
+      { square: 0, sceneId: '家族10', follows: false },
+    ]);
   });
 
   it('同じ場面は、家族の場面を除いて2人に届かない', () => {

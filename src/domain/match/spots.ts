@@ -1,48 +1,41 @@
-import type { LifeCatalog, Scene } from '../life-catalog/types.ts';
+import type { LifeCatalog, Scene, SquareKind } from '../life-catalog/types.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
-import { RING, SQUARES } from './board.ts';
+import { HOME, RING } from './board.ts';
 import type { MatchState, Sibling } from './match-state.ts';
 import {
   ADULT,
-  findScene,
   hasReturned,
+  nextFamilyScene,
   pickUnseen,
   waitingMemories,
 } from './scenes.ts';
 
-/** 地図に出す行き先。仕様028。 */
+/** 1人の番で、そのマスに止まると起きること。仕様028、032。 */
 export interface Spot {
-  readonly sceneId: string;
-  /** 前の選択の続きがある。 */
+  readonly square: number;
+  readonly kind: SquareKind;
+  /** 出来事と家族のマスだけにある。 */
+  readonly sceneId?: string;
+  /** 前の選択の続き。通るときにも止まれる。 */
   readonly follows: boolean;
-  /** 先に来ていて、行けば会える人。 */
+  /** 今このマスにいる、きょうだい。 */
   readonly meets: readonly SiblingId[];
-  /** 出来事のあるマス。前の版で始めた番には、ない。仕様031。 */
-  readonly square?: number;
   /** 目が足りなくても止まれる。大人になって初めて行く、いちばん古い思い出の続き。 */
   readonly calls?: boolean;
 }
 
-/** 場所が決まっていない場面は、1つの場面を1つの場所とみなす。 */
-const placeOf = ({ id, place }: Scene): string => place ?? id;
-
-/** 1人の番で、行ける場所と、そこで起きる出来事を決める。 */
+/** 番の人が進む前に、全部のマスで起きることを決める。だれにでも見せてよい種類も返す。 */
 export function spotsFor(
   catalog: LifeCatalog,
   milestone: Milestone,
-  {
-    dealtScenes,
-    seenBefore,
-    records,
-    upcoming,
-    visited,
-  }: Pick<
+  state: Pick<
     MatchState,
-    'dealtScenes' | 'seenBefore' | 'records' | 'upcoming' | 'visited'
-  >,
+    'dealtScenes' | 'seenBefore' | 'records' | 'lifeLength' | 'squares'
+  > & { readonly siblings: readonly Pick<Sibling, 'id'>[] },
   sibling: Sibling,
   random: Random,
-): Spot[] {
+): { readonly spots: Spot[]; readonly kinds: SquareKind[] } {
+  const { records, dealtScenes, seenBefore } = state;
   const memories = waitingMemories(catalog, sibling, records);
   const open = catalog.scenes.filter(
     (scene) =>
@@ -50,68 +43,70 @@ export function spotsFor(
       !scene.family &&
       !dealtScenes.includes(scene.id),
   );
-  const plain = open.filter(({ followsMemory }) => !followsMemory);
-  const follows = open.filter(
-    ({ followsMemory }) => followsMemory && memories.includes(followsMemory),
-  );
-  // だれの続きでもない出来事が残り少なければ、続きのない人に残す。
-  const isScarce = plain.length <= upcoming.length && follows.length > 0;
-  const mine = isScarce ? follows : [...follows, ...plain];
   const pickScene = pickUnseen(seenBefore, random);
-  /** 場所ごとに1つずつ選ぶ。続きがあれば、続きを先にする。 */
-  const pickEach = (scenes: readonly Scene[]): Scene[] =>
-    [...new Set(scenes.map(placeOf))].map((place) => {
-      const here = scenes.filter((scene) => placeOf(scene) === place);
-      // 古い思い出から先に返す。後からできた思い出が、幼いころの続きを追い越さない。
-      const oldest = memories.find((memory) =>
-        here.some(({ followsMemory }) => followsMemory === memory),
-      );
-      return pickScene(
-        here.filter(({ followsMemory }) => followsMemory === oldest),
-      );
-    });
-  const first = pickEach(mine);
-  // マスは、場所ごとに2つある。
-  const second = pickEach(mine.filter((scene) => !first.includes(scene)));
-  const spots = placeOnBoard([...first, ...second]);
+  const layout = catalog.town.squares;
+  const placeAt = (square: number) => RING[Math.floor(square / 2)];
+  const scenes = new Map<number, Scene>();
+  const put = (scene: Scene, squares: readonly number[]) => {
+    const square = squares.find((each) => !scenes.has(each));
+    if (square !== undefined) scenes.set(square, scene);
+  };
+  const all = [...layout.keys()];
+  const events = all.filter((square) => layout[square] === 'event');
+
+  // 古い思い出から先に返す。同じ場所に続きが重なれば、出来事のほかのマスも使う。
+  for (const memory of memories) {
+    const sequels = open.filter(
+      ({ followsMemory }) => followsMemory === memory,
+    );
+    if (sequels.length === 0) continue;
+    const scene = pickScene(sequels);
+    put(
+      scene,
+      scene.place
+        ? [
+            ...events,
+            ...all.filter((square) => layout[square] !== 'family'),
+          ].filter((square) => placeAt(square) === scene.place)
+        : events,
+    );
+  }
+  const follows = new Set(scenes.keys());
+  const plain = open.filter(({ followsMemory }) => !followsMemory);
+  for (const square of events) {
+    if (scenes.has(square)) continue;
+    const left = plain.filter((scene) => ![...scenes.values()].includes(scene));
+    const here = left.filter(({ place }) => place === placeAt(square));
+    const candidates =
+      here.length > 0 ? here : left.filter(({ place }) => !place);
+    if (candidates.length > 0) scenes.set(square, pickScene(candidates));
+  }
+
+  const family = nextFamilyScene(catalog, milestone, state, random);
+  const kinds = layout.map((kind, square): SquareKind => {
+    if (kind === 'family') return family ? kind : 'rest';
+    if (kind !== 'event' || scenes.has(square)) return kind;
+    // 出来事が残っていなければ、わが家はひと休み、ほかは何が起きるかわからない。
+    return placeAt(square) === 'living-room' ? 'rest' : 'happening';
+  });
   const called =
     milestone >= ADULT && !hasReturned(catalog, sibling, records)
-      ? memories.find((memory) =>
-          spots.some(({ scene }) => scene.followsMemory === memory),
-        )
+      ? [...follows][0]
       : undefined;
-  return spots.map(({ scene, square }) => ({
-    sceneId: scene.id,
-    square,
-    follows: follows.includes(scene),
-    ...(called !== undefined &&
-      scene.followsMemory === called && { calls: true }),
-    meets: visited.flatMap((visit) =>
-      placeOf(findScene(catalog, visit.sceneId)) === placeOf(scene)
-        ? [visit.sibling]
-        : [],
-    ),
-  }));
+  const spots = kinds.map((kind, square): Spot => {
+    const scene = scenes.get(square) ?? (kind === 'family' ? family : null);
+    return {
+      square,
+      kind: follows.has(square) ? 'event' : kind,
+      ...(scene && { sceneId: scene.id }),
+      follows: follows.has(square),
+      ...(square === called && { calls: true }),
+      meets: state.siblings.flatMap(({ id }) =>
+        id !== sibling.id && (state.squares?.[id] ?? HOME) === square
+          ? [id]
+          : [],
+      ),
+    };
+  });
+  return { spots, kinds };
 }
-
-/** 出来事を、その場所のマスに置く。場所が決まっていなければ、空いたマスに置く。 */
-const placeOnBoard = (scenes: readonly Scene[]) => {
-  const taken = new Set<number>();
-  const take = (squares: readonly number[], scene: Scene) => {
-    const square = squares.find((each) => !taken.has(each));
-    if (square === undefined) return [];
-    taken.add(square);
-    return [{ scene, square }];
-  };
-  const homeOf = ({ place }: Scene) =>
-    RING.findIndex((each) => each === place) * 2;
-  const placed = scenes.filter(({ place }) => place);
-  const loose = scenes.filter(({ place }) => !place);
-  const all = Array.from({ length: SQUARES }, (_, i) => i);
-  return [
-    ...placed.flatMap((scene) =>
-      take([homeOf(scene), homeOf(scene) + 1], scene),
-    ),
-    ...loose.flatMap((scene) => take(all, scene)),
-  ];
-};
