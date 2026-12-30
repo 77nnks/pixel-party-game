@@ -617,17 +617,14 @@ Given(
   },
 );
 When('{string} が 30 歳の節目で戻る', function (this: RoomWorld, name: string) {
-  playUntil(
-    this,
-    () => ageOf(this) === 30 && stateOf(this).phase.kind === 'choosing',
-    [],
-  );
+  landOnEvent(this, 'あき', 30);
   enter(this, name);
 });
 Then(
   /^"(.+)" は (\d+) 歳の選択を自分で選べる$/,
   function (this: RoomWorld, name: string, age: string) {
-    playUntil(this, () => viewOf(this, name).task.kind === 'chooseScene');
+    landOnEvent(this, name, Number(age) as Milestone);
+    assert.equal(viewOf(this, name).task.kind, 'chooseScene');
     assert.equal(viewOf(this, name).age, Number(age));
     const action = entrust(viewOf(this, name), lifeCatalog, () => 0);
     perform(this, name, action ?? assert.fail());

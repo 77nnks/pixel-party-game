@@ -135,7 +135,7 @@ export function turnGuideOf(
           me.id,
           task.reachable.length === 0
             ? 'アイテムを使うか、サイコロを振ってください'
-            : 'どちらへ進むか選んでください',
+            : '地図のマスを押して、進んでください',
         ),
         isMyMove: true,
       };

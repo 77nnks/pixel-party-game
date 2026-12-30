@@ -168,9 +168,11 @@ export interface Happening {
 export type SquareKind =
   'event' | 'family' | 'item' | 'pay' | 'study' | 'rest' | 'happening';
 
-/** 町を1周する道と、節目ごとに番が来る回数。 */
+/** 町のマスの種類と、節目ごとに番が来る回数。 */
 export interface Town {
   readonly squares: readonly SquareKind[];
+  /** その場所の出来事が残っていない出来事マスの、代わり。仕様033。 */
+  readonly instead: Readonly<Partial<Record<Place, SquareKind>>>;
   readonly turns: Readonly<Record<LifeLength, number>>;
 }
 

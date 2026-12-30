@@ -8,7 +8,7 @@ import type {
   SquareKind,
 } from '../../src/domain/life-catalog/types.ts';
 import { act, type Action } from '../../src/domain/match/action.ts';
-import { HOME } from '../../src/domain/match/board.ts';
+import { HOME, placeOfSquare, SQUARES } from '../../src/domain/match/board.ts';
 import {
   type Card,
   CARDS,
@@ -42,7 +42,7 @@ interface TownWorld extends World {
 }
 
 const NAMES = ['あき', 'はる', 'なつ'];
-const PAY = 7;
+const PAY = 13;
 /** 本物の町で遊ぶ。大事件は混ぜない。 */
 const catalog: LifeCatalog = { ...lifeCatalog, upheavals: [] };
 const contextWith = (random = () => 0, from = catalog) => ({
@@ -153,15 +153,17 @@ Given('町で {string} の番が来た', function (this: TownWorld, id: string) 
   this.state = inTown();
   isToRoll(this.state, id);
 });
-Then('全員に、12 のマスの種類が見える', function (this: TownWorld) {
+Then('全員に、24 のマスの種類が見える', function (this: TownWorld) {
   for (const id of NAMES) {
     const { kinds } = viewFor(this.state, id).board;
     lifeCatalog.town.squares.forEach((kind, square) => {
-      // 5歳では、会社とアパートに出来事がない。
-      const mayBe = kind === 'event' ? ['event', 'happening'] : [kind];
+      // 5歳では、出来事のない場所がある。
+      const instead =
+        lifeCatalog.town.instead[placeOfSquare(square)] ?? 'happening';
+      const mayBe = kind === 'event' ? ['event', instead] : [kind];
       assert.ok(mayBe.includes(kinds[square] ?? 'なし'));
     });
-    assert.equal(kinds.length, 12);
+    assert.equal(kinds.length, SQUARES);
   }
 });
 Given('町に出来事が残っていない', function (this: TownWorld) {
@@ -169,19 +171,18 @@ Given('町に出来事が残っていない', function (this: TownWorld) {
   this.state = inTown({ ...catalog, scenes });
 });
 Then(
-  'わが家の外の出来事マスは、すべてハプニングマスになっている',
+  '出来事マスは、場所に合った別のマスになっている',
   function (this: TownWorld) {
     const { kinds } = viewFor(this.state, 'あき').board;
-    lifeCatalog.town.squares.forEach((kind, square) => {
-      if (kind === 'event' && square > 1)
-        assert.equal(kinds[square], 'happening');
+    const { squares, instead } = lifeCatalog.town;
+    squares.forEach((kind, square) => {
+      if (kind !== 'event') return;
+      const expected = instead[placeOfSquare(square)] ?? 'happening';
+      assert.equal(kinds[square], expected);
     });
+    assert.ok(!kinds.includes('event') && !kinds.includes('family'));
   },
 );
-Then('わが家のマスは、ひと休みマスになっている', function (this: TownWorld) {
-  const { kinds } = viewFor(this.state, 'あき').board;
-  assert.deepEqual(kinds.slice(0, 2), ['rest', 'rest']);
-});
 
 const KINDS: Readonly<Record<string, SquareKind>> = {
   ひと休み: 'rest',
@@ -391,13 +392,11 @@ When(
   },
 );
 Then(
-  '{string} は、{int} マス先に止まれる',
+  '{string} は、ちょうど {int} マス先に止まれる',
   function (this: TownWorld, id: string, steps: number) {
-    const squares = reachable(this.state, id).map(({ square }) => square);
-    assert.deepEqual(
-      squares.sort((a, b) => a - b),
-      [steps, 12 - steps].sort((a, b) => a - b),
-    );
+    const spots = reachable(this.state, id);
+    assert.ok(spots.length >= 2);
+    for (const { path } of spots) assert.equal(path.length, steps);
   },
 );
 Then(

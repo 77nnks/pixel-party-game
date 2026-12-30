@@ -106,6 +106,7 @@ Given(
         state.phase.kind === 'choosingSpot'
           ? {
               ...state,
+              squares: {},
               phase: { ...state.phase, spots: allEvents(state.phase.spots) },
             }
           : state,
@@ -118,7 +119,7 @@ Given(
   },
 );
 Then('マスと全員の顔が、地図の中に見える', async function (this: ScreenWorld) {
-  assert.equal(await this.page.locator('.tile').count(), 12);
+  assert.equal(await this.page.locator('.tile').count(), 24);
   assert.ok((await this.page.locator('.tile.on-event').count()) >= 4);
   assert.equal(await misplaced(this, '.tile'), 0);
   assert.equal(await this.page.locator('.walker').count(), 3);
@@ -131,77 +132,80 @@ Then('マスと全員の顔が、地図の中に見える', async function (this
     assert.ok(box.y >= map.y && box.y + box.height <= map.y + map.height);
   }
 });
-Given(
-  '{int}×{int} の画面で、{int} つの行き先から選ぶところである',
-  SLOW,
-  async function (
-    this: ScreenWorld,
-    width: number,
-    height: number,
-    count: number,
-  ) {
-    this.size = { width, height };
-    // どのマスにも続きがあって、札がいちばん大きくなるときで確かめる。
-    const game = savedAt(
-      (state) =>
-        viewFor(state, ME).age === 15 && viewFor(state, ME).onMap === ME,
-      (state) =>
-        state.phase.kind === 'choosingSpot'
-          ? {
-              ...state,
-              phase: {
-                ...state.phase,
-                roll: 1,
-                spots: state.phase.spots
-                  .slice(0, count)
-                  .map((spot) => ({ ...spot, follows: true, calls: true })),
-              },
-            }
-          : state,
-    );
-    const { age } = viewFor(game.state, ME);
-    await open(this, game, seenAll(game.state, age, []));
-    await this.page.locator('.talk .line').click();
-    await this.page.locator('.stops .choice').first().waitFor();
-    await settle(this);
-    assert.equal(await this.page.locator('.stops .choice').count(), count);
-  },
-);
 /** 動きが終わるまで待つ。 */
 const settle = async ({ page }: ScreenWorld) => {
   await page.clock.runFor(2000);
   await page.waitForFunction(() =>
-    document.getAnimations().every(({ playState }) => playState !== 'running'),
+    // 進めるマスは、選ぶまで光り続ける。
+    document
+      .getAnimations()
+      .every(
+        ({ playState, effect }) =>
+          playState !== 'running' ||
+          effect?.getTiming().iterations === Infinity,
+      ),
   );
 };
 When('サイコロを振る', async function (this: ScreenWorld) {
   await this.page.getByRole('button', { name: 'サイコロを振る' }).click();
-  await this.page.locator('.stops .choice').first().waitFor();
+  await this.page.locator('.steps').waitFor();
   await settle(this);
 });
+
+// ---- 033 分かれ道を、1マスずつ進む ----
+
+const lit = 'button.tile.landing';
+const next = 'button.tile.next';
+const stopHere = '.steps .primary';
+/** 残りがなくなるまで、隣のマスを押す。 */
+const walkToEnd = async (world: ScreenWorld) => {
+  const { page } = world;
+  for (let i = 0; i < 12 && (await page.locator(next).count()) > 0; i += 1) {
+    await page.locator(next).first().click();
+    await settle(world);
+  }
+  await page.locator(stopHere).waitFor();
+};
+Then('隣のマスが押せて、残りの数が見える', async function (this: ScreenWorld) {
+  const { page } = this;
+  assert.equal(await misplaced(this, '.die'), 0);
+  assert.ok((await page.locator(next).count()) >= 2);
+  assert.ok((await page.locator(lit).count()) >= 2);
+  assert.match(
+    (await page.locator('.talk .line').textContent()) ?? '',
+    /\dが出た/,
+  );
+  assert.equal(await misplaced(this, '.steps button'), 0);
+});
+When('隣のマスを、残りがなくなるまで押す', async function (this: ScreenWorld) {
+  await walkToEnd(this);
+});
 Then(
-  '出た目と、行き先の札が、スクロールしなくても見える',
+  '起きそうなことと、止まるボタンが、スクロールしなくても見える',
   async function (this: ScreenWorld) {
-    assert.equal(await misplaced(this, '.die'), 0);
-    const cards = this.page.locator('.stops .choice');
-    assert.ok((await cards.count()) >= 1);
-    assert.equal(
-      await this.page.locator('.tile.landing').count(),
-      await cards.count(),
+    const { page } = this;
+    assert.equal(await page.locator('.tile.active').count(), 1);
+    assert.equal(await page.locator(next).count(), 0);
+    assert.match((await page.locator('.stop').textContent()) ?? '', /マス/);
+    assert.equal(await misplaced(this, '.stop, .steps button'), 0);
+    assert.doesNotMatch(
+      (await page.locator('.stop').textContent()) ?? '',
+      /[+＋]\d/,
     );
-    assert.equal(await misplaced(this, '.stops .choice'), 0);
-    for (const text of await cards.allTextContents()) {
-      assert.match(text, /右回りで|左回りで|動かずに/);
-      assert.match(text, /マス/);
-      assert.doesNotMatch(text, /[+＋]\d/);
-    }
   },
 );
-When('1 つの行き先を選んで決める', async function (this: ScreenWorld) {
-  const card = this.page.locator('.stops .choice.on-event').first();
-  await card.click();
-  assert.equal(await this.page.locator('.tile.active').count(), 1);
-  await card.click();
+When('1マス戻って、もう一度進む', async function (this: ScreenWorld) {
+  await this.page.getByRole('button', { name: '1マス戻る' }).click();
+  assert.ok((await this.page.locator(next).count()) >= 1);
+  await walkToEnd(this);
+});
+When('そこに止まる', async function (this: ScreenWorld) {
+  await this.page.locator(stopHere).click();
+});
+When('光っているマスを押す', async function (this: ScreenWorld) {
+  // 隣のマスではない、離れたマスを選ぶ。
+  await this.page.locator(`${lit}:not(.next)`).first().click();
+  await settle(this);
 });
 Then('その場所の出来事の会話が始まる', async function (this: ScreenWorld) {
   await this.page.locator('.talk .line').waitFor();
@@ -224,7 +228,7 @@ Given(
         viewFor(state, ME).age === 15 && viewFor(state, ME).onMap === ME,
       (state) => ({
         ...state,
-        squares: { ...state.squares, [ME]: 6 },
+        squares: { ...state.squares, [ME]: 12 },
         siblings: state.siblings.map((sibling) =>
           sibling.id === ME
             ? { ...sibling, hand: ['twin', 'aim', 'swap'] as const }
@@ -258,14 +262,13 @@ When(
     const all = '.walk button, .options button, .talk .primary';
     assert.equal(await misplaced(this, all), 0);
     await start.click();
-    await page.locator('.stops .choice').first().waitFor();
+    await page.locator(next).first().waitFor();
     await settle(this);
   },
 );
-When('四択のない札を選んで決める', async function (this: ScreenWorld) {
-  const card = this.page.locator('.stops .choice.on-pay');
-  await card.click();
-  await card.click();
+When('四択のないマスへ進んで止まる', async function (this: ScreenWorld) {
+  await this.page.locator(`${next}.on-pay`).click();
+  await this.page.locator(stopHere).click();
   await settle(this);
 });
 Then(
@@ -299,26 +302,33 @@ Given(
     await open(this, game, { ...seen, done });
   },
 );
-Then(
-  '止まった人とマスが、地図と文で見える',
-  async function (this: ScreenWorld) {
-    await this.page.locator('.tile.active.on-pay').waitFor();
-    assert.equal(await this.page.locator('.walker').count(), 3);
-    await this.page.locator('.talk .line', { hasText: '出て' }).waitFor();
-  },
-);
+interface NewsWorld extends ScreenWorld {
+  /** 地図の下に出ていた文。 */
+  news: string;
+}
+Then('止まった人とマスが、地図と文で見える', async function (this: NewsWorld) {
+  await this.page.locator('.tile.active.on-pay').waitFor();
+  assert.equal(await this.page.locator('.walker').count(), 3);
+  const line = this.page.locator('.talk .line', { hasText: '出て' });
+  await line.waitFor();
+  this.news = (await line.textContent()) ?? '';
+});
 When('{int} 秒待つ', async function (this: ScreenWorld, seconds: number) {
   await this.page.clock.runFor(seconds * 1000);
 });
-Then('押さなくても、次へ進んでいる', async function (this: ScreenWorld) {
-  assert.equal(await this.page.locator('.tile.active.on-pay').count(), 0);
+Then('押さなくても、次へ進んでいる', async function (this: NewsWorld) {
+  // 次の人も、お金のマスに止まることがあるので、文で比べる。
+  const same = this.page.locator('.talk .line', { hasText: this.news });
+  assert.equal(await same.count(), 0);
 });
 
 When('次の自分の番まで進める', SLOW, async function (this: ScreenWorld) {
   const { page } = this;
   const roll = page.getByRole('button', { name: /サイコロを振る$/ });
   for (let i = 0; i < 80 && !(await roll.isVisible()); i += 1) {
-    const next = page.getByRole('button', { name: /^(次へ|読まない)$/ });
+    const next = page.getByRole('button', {
+      name: /^(次へ|読まない|ここに止まる)$/,
+    });
     const choice = page.locator('.choice:not(:disabled)');
     if (await next.first().isVisible()) await next.first().click();
     else if (await choice.first().isVisible()) await choice.first().click();
@@ -332,6 +342,6 @@ Then(
     const roll = this.page.getByRole('button', { name: 'サイコロを振る' });
     assert.equal(await roll.textContent(), 'サイコロを振る');
     await roll.click();
-    await this.page.locator('.stops .choice').first().waitFor();
+    await this.page.locator(next).first().waitFor();
   },
 );

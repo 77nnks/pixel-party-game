@@ -57,7 +57,7 @@ import {
 } from './effort.ts';
 import { priceOf } from './price.ts';
 import { type Spot, spotsFor } from './spots.ts';
-import { DIE, type Direction, HOME, landingsOf, rollDie } from './board.ts';
+import { DIE, HOME, type Landing, landingsOf, rollDie } from './board.ts';
 import { progressOf } from './goal-progress.ts';
 import { changePillar, scoreLife } from './happiness.ts';
 import { standingAt } from './standing.ts';
@@ -368,7 +368,7 @@ export const renewTurn = (
   const { phase } = state;
   const isOld =
     phase.kind === 'choosingSpot' &&
-    phase.spots.some((spot) => !Object.hasOwn(spot, 'kind'));
+    phase.spots.length !== context.catalog.town.squares.length;
   return isOld
     ? startTurn(
         { ...state, upcoming: [phase.sibling, ...state.upcoming] },
@@ -432,13 +432,14 @@ export const squareOf = (
   id: SiblingId,
 ): number => squares?.[id] ?? HOME;
 
-export type Reachable = Spot & { readonly direction: Direction };
+export type Reachable = Spot & Pick<Landing, 'path'>;
 
 /** その目で止まれるマス。 */
 export const reachableFrom = (
   spots: readonly Spot[],
   from: number,
   rolled: number,
+  before?: number,
 ): Reachable[] =>
   landingsOf(
     spots.map(({ square, follows, calls = false }) => ({
@@ -449,9 +450,10 @@ export const reachableFrom = (
     })),
     from,
     rolled,
-  ).flatMap(({ square, direction }) => {
+    before,
+  ).flatMap(({ square, path }) => {
     const spot = spots.find((each) => each.square === square);
-    return spot ? [{ ...spot, direction }] : [];
+    return spot ? [{ ...spot, path }] : [];
   });
 
 /** 出た目で止まれるマス。振る前は空。 */

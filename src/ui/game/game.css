@@ -947,26 +947,60 @@ html:not(.calm) .popping .row {
 .on-happening {
   --square: #f3a6a6;
 }
+.roads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.roads polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 18px;
+  vector-effect: non-scaling-stroke;
+}
+.roads .road {
+  stroke: #f7c27b;
+  stroke-width: 12px;
+}
+.tile.walked {
+  border-color: var(--hot);
+}
+button.tile {
+  min-height: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+/* 小さいマスでも、指で押せる大きさにする。 */
+button.tile::after {
+  content: '';
+  position: absolute;
+  inset: -9px -3px;
+}
 .tile.landing {
   z-index: 2;
-  outline: 4px solid var(--hot);
-  outline-offset: 1px;
+  outline: 4px solid var(--sun);
+  outline-offset: 0;
 }
-.tile.landing b {
-  position: absolute;
-  top: -14px;
-  left: -14px;
-  width: 1.6em;
-  background: var(--hot);
-  color: #fff;
-  text-align: center;
+.tile.next {
+  z-index: 3;
+  outline: 4px solid var(--hot);
+}
+html:not(.calm) .tile.next {
+  animation: beckon 900ms steps(2) infinite;
+}
+@keyframes beckon {
+  50% {
+    outline-offset: 4px;
+  }
 }
 .tile.active {
   z-index: 2;
   background: var(--hot);
   color: #fff;
 }
-.stops .marks .kind {
+.stop .marks .kind {
   background: var(--square);
 }
 .dice {
@@ -1014,29 +1048,32 @@ html:not(.calm) .die {
   }
 }
 /* 番の人は上の帯でわかるので、名前の札を隠し、行き先の札を1列に並べる。 */
-.talk:has(.stops) .speaker {
+.talk:has(.steps) .speaker {
   display: none;
 }
-.choices.stops:has(.choice:nth-child(3)) {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 6px;
+.stop {
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px;
+  background: var(--card);
+  border: 3px solid var(--ink);
 }
-.stops:has(.choice:nth-child(3)) .choice {
-  padding: 6px 10px;
+.step {
+  background: var(--square);
 }
-.stops .marks {
+.stop .marks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 6px;
 }
-.stops .marks b {
+.stop .marks b {
   padding: 0 8px;
   background: var(--ink);
   color: var(--paper);
   font-size: max(14px, 0.8em);
 }
-.stops .marks i {
+.stop .marks i {
   padding: 0 6px;
   border: 2px solid var(--ink);
   background: var(--sun);
@@ -1045,10 +1082,10 @@ html:not(.calm) .die {
   font-size: max(13px, 0.72em);
   white-space: nowrap;
 }
-.stops .marks .meets {
+.stop .marks .meets {
   background: #dfeccb;
 }
-.stops .hit {
+.stop .hit {
   color: var(--hot);
 }
 .walker {
@@ -1060,7 +1097,7 @@ html:not(.calm) .die {
   border: 3px solid var(--ink);
   border-bottom: 6px solid var(--own);
   pointer-events: none;
-  transform: translate(calc(-50% + var(--shift) * 104%), -100%);
+  transform: translate(-50%, -100%);
 }
 .walker .pixels {
   width: 100%;

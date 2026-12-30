@@ -20,7 +20,7 @@ import {
   startMatch,
   submitScore,
 } from '../src/domain/match/match.ts';
-import { SQUARES } from '../src/domain/match/board.ts';
+import { HOME, neighborsOf, SQUARES } from '../src/domain/match/board.ts';
 import { viewFor } from '../src/domain/match/view.ts';
 import { awaited } from '../src/domain/minigame/contest.ts';
 import type {
@@ -126,7 +126,11 @@ export const catalogOf = (
   upheavals: [],
   // 四択の流れを確かめやすいように、出来事と家族のマスだけにする。
   town: {
-    squares: ['family', ...Array.from({ length: 11 }, () => 'event' as const)],
+    squares: [
+      'family',
+      ...Array.from({ length: SQUARES - 1 }, () => 'event' as const),
+    ],
+    instead: { 'living-room': 'rest' },
     turns: { short: 1, normal: 2, long: 4 },
   },
   happenings: lifeCatalog.happenings,
@@ -189,7 +193,10 @@ export const besideSquare = (state: MatchState, square: number): MatchState => {
   if (phase.kind !== 'choosingSpot') throw new Error(phase.kind);
   return {
     ...state,
-    squares: { ...state.squares, [phase.sibling]: (square + 1) % SQUARES },
+    squares: {
+      ...state.squares,
+      [phase.sibling]: neighborsOf(square)[0] ?? HOME,
+    },
     phase: {
       ...phase,
       spots: phase.spots.map((spot) => ({ ...spot, meets: [] })),

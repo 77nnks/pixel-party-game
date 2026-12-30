@@ -470,7 +470,7 @@ Then(
     const events = board.kinds.flatMap((kind, square) =>
       kind === 'event' ? [square] : [],
     );
-    assert.deepEqual(events, [2, 3, 4, 5, 10, 11]);
+    assert.deepEqual(events, [4, 5, 6, 8, 9, 10, 20, 21, 22]);
     assert.deepEqual(board.squares, { あき: HOME, はる: HOME, なつ: HOME });
     assert.equal(board.roll, null);
   },
@@ -515,7 +515,7 @@ Given(
 When('{int} の目が出る', function (this: PlanWorld, roll: number) {
   this.landings = landingsOf(this.open, this.from, roll);
 });
-Then(/^マス ([\d か]+) に止まれる$/, function (this: PlanWorld, text: string) {
+Then(/^マス ([\d ]+) に止まれる$/, function (this: PlanWorld, text: string) {
   assert.deepEqual(
     this.landings.map(({ square }) => square).sort((a, b) => a - b),
     numbers(text),
@@ -529,10 +529,10 @@ Then(
   '{string} は、止まれるマスのほかには行けない',
   function (this: PlanWorld, name: string) {
     const reachable = reachableFor(this.state, name);
-    // 目は1。右の隣と、左の隣に止まれる。
+    // 目は1。隣のマスに止まれる。
     assert.deepEqual(
       reachable.map(({ square }) => square),
-      [1, 11],
+      [2, 1],
     );
     for (const { square } of spotsOf(this.state, name)) {
       const go = () => act(this.state, name, { kind: 'go', square }, context);
@@ -548,6 +548,8 @@ Then(
 When(
   '{string} がサイコロを振って進む',
   function (this: PlanWorld, name: string) {
+    // 学校の隣から始める。
+    this.state = { ...this.state, squares: { [name]: 3 } };
     this.state = act(this.state, name, { kind: 'roll' }, context);
     const spot =
       reachableFor(this.state, name).find(({ sceneId }) => sceneId) ??
