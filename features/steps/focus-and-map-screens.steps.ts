@@ -146,9 +146,12 @@ const settle = async ({ page }: ScreenWorld) => {
       ),
   );
 };
-When('サイコロを振る', async function (this: ScreenWorld) {
-  await this.page.getByRole('button', { name: 'サイコロを振る' }).click();
-  await this.page.locator('.steps').waitFor();
+When('サイコロを振って、4 を出す', async function (this: ScreenWorld) {
+  const { page } = this;
+  await page.evaluate(() => Object.assign(window, { nextRandom: 0.5 }));
+  await page.getByRole('button', { name: 'サイコロを振る' }).click();
+  await page.locator('.steps').waitFor();
+  await page.evaluate(() => Object.assign(window, { nextRandom: undefined }));
   await settle(this);
 });
 
@@ -173,7 +176,7 @@ Then('隣のマスが押せて、残りの数が見える', async function (this
   assert.ok((await page.locator(lit).count()) >= 2);
   assert.match(
     (await page.locator('.talk .line').textContent()) ?? '',
-    /\dが出た/,
+    /4が出た/,
   );
   assert.equal(await misplaced(this, '.steps button'), 0);
 });
@@ -331,7 +334,8 @@ When('次の自分の番まで進める', SLOW, async function (this: ScreenWorl
     });
     const choice = page.locator('.choice:not(:disabled)');
     if (await next.first().isVisible()) await next.first().click();
-    else if (await choice.first().isVisible()) await choice.first().click();
+    // 先頭は、選んだ後に押すと、選び直しになる。
+    else if (await choice.last().isVisible()) await choice.last().click();
     await page.clock.runFor(1500);
   }
   await roll.waitFor();
