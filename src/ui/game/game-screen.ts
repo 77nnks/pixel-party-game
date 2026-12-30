@@ -923,7 +923,8 @@ export function mountGame(root: HTMLElement): void {
       el(
         'small',
         { className: 'path' },
-        `${shortPathName(path)} ${stageMarks(path)}`,
+        `${shortPathName(path)} `,
+        el('span', { className: 'stars' }, stageMarks(path)),
       )
     );
   };
@@ -1851,10 +1852,13 @@ export function mountGame(root: HTMLElement): void {
     ];
   };
 
-  /** 札に出す短い説明。子どもは向かう場所、大人は給料。 */
-  const pathNote = (id: string): string => {
+  /** 札に出す短い説明。子どもは向かう場所、大人は給料。多いときは、給料の額だけにする。 */
+  const pathNote = (id: string, isCrowded: boolean): string => {
     const dream = lifeCatalog.dreams.find((each) => each.id === id);
-    if (dream) return `給料: ${dream.payNote}`;
+    if (dream) {
+      const { payNote } = dream;
+      return `給料: ${isCrowded ? payNote.replace(/。.*/, '') : payNote}`;
+    }
     const places = lifeCatalog.directions.find(
       ({ skill }) => skill === id,
     )?.places;
@@ -1926,8 +1930,11 @@ export function mountGame(root: HTMLElement): void {
             ...task.options
               .filter((id) => id !== now)
               .map((id) =>
-                confirmable(id, pathCard(id).name, pathNote(id), () =>
-                  decide(id),
+                confirmable(
+                  id,
+                  pathCard(id).name,
+                  pathNote(id, task.options.length > 5),
+                  () => decide(id),
                 ),
               ),
           ),

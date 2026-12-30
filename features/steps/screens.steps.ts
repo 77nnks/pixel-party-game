@@ -87,7 +87,14 @@ export const savedAt = (
   isThere: (state: MatchState) => boolean,
   change: (state: MatchState) => MatchState = (state) => state,
 ) => {
-  const random = seededRandom(1);
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const { state, ...saved } = playedUntil(isThere, seed);
+    if (isThere(state)) return { ...saved, state: change(state) };
+  }
+  return assert.fail('目当てのところまで進めなかった');
+};
+const playedUntil = (isThere: (state: MatchState) => boolean, seed: number) => {
+  const random = seededRandom(seed);
   const game = startSoloGame({
     avatar: { ...initialAvatar, name: 'あき' },
     random,
@@ -109,8 +116,7 @@ export const savedAt = (
       if (action) state = act(state, id, action, context);
     }
   }
-  assert.ok(isThere(state));
-  return { ...saved, state: change(state) };
+  return { ...saved, state };
 };
 /** 今までのことは、全部見たことにする。 */
 export const seenAll = (

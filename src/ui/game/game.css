@@ -710,7 +710,7 @@ html:not(.calm) .popping .row {
 .reactions {
   position: absolute;
   right: 10px;
-  bottom: 44px;
+  bottom: 56px;
   display: flex;
   gap: 8px;
 }
@@ -872,7 +872,7 @@ html:not(.calm) .popping .row {
   box-shadow: inset 0 0 0 2px var(--paper);
 }
 
-/* 今年がんばることと、町の地図。仕様027、028。 */
+/* 町の地図。仕様028、035。 */
 .sibling .path {
   padding: 0 8px;
   background: var(--sun);
@@ -1186,11 +1186,15 @@ html:not(.calm) .walker {
 
 .sibling .path {
   max-width: 100%;
-  padding: 0 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0 0.15em 0 0;
+  letter-spacing: -0.05em;
   white-space: nowrap;
+  word-spacing: -0.2em;
 }
-.paths {
+/* 「人づきあい」と4つの星が、狭い札にも1行で入るようにする。 */
+.sibling .path .stars {
+  letter-spacing: -0.2em;
+}
+.choices.paths:has(.choice:nth-child(2)) {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }

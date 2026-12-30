@@ -15,7 +15,6 @@ import {
   LIFE_PILLARS,
   type LifePillar,
   type Path,
-  type Skill,
 } from '../life-catalog/types.ts';
 import type { Action } from '../match/action.ts';
 import { changePillar } from '../match/happiness.ts';
@@ -51,7 +50,7 @@ const ENCORE = 2;
 const LOYALTY = 3;
 /** 前の続きと、きょうだいに会えることの、うれしさ（仮）。 */
 const FOLLOW_UP = 1;
-const MEETING = 0.8;
+const MEETING = 1.6;
 
 /** 「止める」で、目標からずれる時間（仮、ミリ秒）。 */
 const MISS = { from: 60, to: 700 } as const;
