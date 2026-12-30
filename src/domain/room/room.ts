@@ -249,7 +249,12 @@ const markOf = (
     task.kind === 'playMinigame'
       ? [records.filter(({ type }) => type === 'contested').length]
       : [];
-  return JSON.stringify([milestoneIndex, round, task, ...contests]);
+  // マスの一覧まで入れると、端末から届く通信の長さの上限を超える。番は、1回に1人1度だけ来る。
+  const what =
+    task.kind === 'chooseSpot'
+      ? { kind: task.kind, rolled: task.reachable.length > 0 }
+      : task;
+  return JSON.stringify([milestoneIndex, round, what, ...contests]);
 };
 
 /** 保存済みの時計は変えず、端末とやり取りする印で対戦を区別する。 */

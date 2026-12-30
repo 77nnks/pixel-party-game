@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { catalogOf, choice, plainScene } from '../../tests/match-fixture.ts';
+import { SQUARES } from '../domain/match/board.ts';
 import type { Card, WalkPlay } from '../domain/match/cards.ts';
 import type { Reachable } from '../domain/match/match.ts';
 import type { MatchView } from '../domain/match/view.ts';
 import type { LifePillars, SquareKind } from '../domain/life-catalog/types.ts';
 import { focusText } from './focus-texts.ts';
-import { squaresOf, stopsOf, whereabouts } from './town.ts';
+import { squaresOf, stopsOf, walkOf, whereabouts } from './town.ts';
 
 const lifts = (id: string, pillars: Partial<LifePillars>) =>
   choice(id, { aftermaths: [{ tone: 'good', text: id, pillars }] });
@@ -28,7 +29,7 @@ const spotAt = (square: number, more: Partial<Reachable> = {}): Reachable => ({
   kind: 'event',
   follows: false,
   meets: [],
-  direction: 'right',
+  path: [square],
   ...more,
 });
 const taskOf = (reachable: readonly Reachable[]) => ({
@@ -40,15 +41,15 @@ const taskOf = (reachable: readonly Reachable[]) => ({
 describe('町の地図', () => {
   it('行き先の札に、起きそうなことと、伸びる道が多い柱を2つまで出す', () => {
     const task = taskOf([
-      spotAt(4, { sceneId: '祭り', follows: true, meets: ['はる'] }),
+      spotAt(8, { sceneId: '祭り', follows: true, meets: ['はる'] }),
     ]);
     expect(stopsOf({ task, me, age: 15 }, catalog)).toEqual([
       {
-        square: 4,
+        square: 8,
         kind: 'event',
         follows: true,
         meets: ['はる'],
-        direction: 'right',
+        path: [8],
         place: 'shopping-street',
         title: '祭り',
         rises: ['money', 'freeTime'],
@@ -93,6 +94,25 @@ describe('町の地図', () => {
     ]);
     const others = squaresOf({ board, task: { kind: 'wait' } });
     expect(others.some(({ follows }) => follows)).toBe(false);
+  });
+
+  it('1マスずつ選んだ道で、残りと、次に進めるマスがわかる', () => {
+    const spots = Array.from({ length: SQUARES }, (_, square) =>
+      spotAt(square, { follows: square === 22 }),
+    );
+    const start = walkOf(spots, 0, 3, []);
+    expect(start).toMatchObject({ at: 0, left: 3, next: [2, 1] });
+    expect(start.canStop).toBe(false);
+    expect(start.ends.map(({ square }) => square)).toContain(4);
+
+    // 続きのマスでは、目が余っていても止まれる。
+    const onStory = walkOf(spots, 0, 3, [1, 22]);
+    expect(onStory).toMatchObject({ at: 22, left: 1, canStop: true });
+    expect(onStory.ends.map(({ square }) => square).sort()).toEqual([21, 23]);
+
+    const end = walkOf(spots, 0, 3, [1, 22, 21]);
+    expect(end).toMatchObject({ at: 21, left: 0, next: [], ends: [] });
+    expect(end.canStop).toBe(true);
   });
 
   it('記録から、そのときに全員がいたマスがわかる', () => {

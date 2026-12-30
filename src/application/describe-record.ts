@@ -2,7 +2,8 @@ import { scripts } from '../domain/life-catalog/scripts.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
 import { CARD_TEXTS } from './stakes.ts';
-import { PLACE_NAMES, placeOfSquare, squareName } from './town.ts';
+import { placeOfSquare } from '../domain/match/board.ts';
+import { PLACE_NAMES, squareName } from './town.ts';
 import { upheavalOf } from './upheaval.ts';
 
 /** 記録を、年表に並べる1行の言葉にする。 */

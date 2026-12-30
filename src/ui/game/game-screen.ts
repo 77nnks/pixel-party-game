@@ -114,13 +114,15 @@ import {
 } from '../../application/life-change.ts';
 import { focusText } from '../../application/focus-texts.ts';
 import {
-  DIRECTIONS,
   PLACE_NAMES,
+  SQUARE_LABELS,
   squareName,
   squaresOf,
   whereabouts,
   type Stop,
   stopsOf,
+  type Walk,
+  walkOf,
 } from '../../application/town.ts';
 import { CARD_TEXTS, deedsOf, swaysOf } from '../../application/stakes.ts';
 import {
@@ -136,7 +138,7 @@ import { sound } from '../sound/index.ts';
 import { storage } from '../storage.ts';
 import { mountTitle } from '../title/index.ts';
 import { playOpening, showGate, type Trio } from '../title/opening.ts';
-import { createTown } from './town-map.ts';
+import { arrowTo, createTown } from './town-map.ts';
 import { createWheel, type WheelPart } from './wheel.ts';
 import { type Actor, createStage, type Setting, type Stage } from './stage.ts';
 
@@ -359,6 +361,8 @@ export function mountGame(root: HTMLElement): void {
   let selected: string | null = null;
   /** 選ぶときに、一緒に出すアイテム。相手を選ぶ前は、toがない。 */
   let hold: Play | null = null;
+  /** 出た目の分だけ、選んで進んだマス。仕様033。 */
+  let trail: readonly number[] = [];
   /** 番の始めに使うアイテム。目か相手を選ぶ前は、入っていない。仕様032。 */
   let walk: {
     readonly card: Card;
@@ -428,6 +432,7 @@ export function mountGame(root: HTMLElement): void {
     progress = seen;
     save = keep;
     selected = null;
+    trail = [];
     hold = null;
     walk = null;
     spun = new Set();
@@ -1438,22 +1443,31 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
-  /** 止まれるマスの札。1回目で選び、2回目で決める。仕様031。 */
-  const stopCard = (view: MatchView, stop: Stop, at: number) => {
+  /** 1マスずつ選んだ道で、今いる所。仕様033。 */
+  const myWalk = ({ task, board, me }: MatchView): Walk | null =>
+    task.kind === 'chooseSpot' && board.roll !== null
+      ? walkOf(task.spots, board.squares[me.id] ?? 0, board.roll, trail)
+      : null;
+  const step = (walk: Walk, square: number) => {
+    const end = walk.ends.find((each) => each.square === square);
+    if (!walk.next.includes(square) && !end) return;
+    // 隣のマスなら1マスだけ、光っているマスなら、そこまで一度に進む。
+    trail = walk.next.includes(square)
+      ? [...trail, square]
+      : [...trail, ...(end?.path ?? [])];
+    render();
+  };
+
+  /** 今いるマスに止まると、起きそうなこと。 */
+  const stopCard = (view: MatchView, stop: Stop) => {
     const { focus } = view.me;
-    const item = confirmable(`square:${stop.square}`, stop.title, '', () =>
-      game?.act({ kind: 'go', square: stop.square }),
-    );
-    item.classList.add(`on-${stop.kind}`);
-    item.prepend(
+    const item = el(
+      'div',
+      { className: `stop on-${stop.kind}` },
       el(
         'span',
         { className: 'marks' },
-        el(
-          'b',
-          {},
-          `${at + 1} ${DIRECTIONS[stop.direction]}${PLACE_NAMES[stop.place]}`,
-        ),
+        el('b', {}, PLACE_NAMES[stop.place]),
         el('i', { className: 'kind' }, squareName(stop.kind, view.age)),
         stop.follows && el('i', { className: 'follows' }, 'あの日の続き'),
         stop.meets.length > 0 &&
@@ -1463,6 +1477,7 @@ export function mountGame(root: HTMLElement): void {
             `${stop.meets.map((id) => nameOf(view, id)).join('と')}がいる`,
           ),
       ),
+      el('strong', {}, stop.title),
     );
     item.append(
       el(
@@ -1658,6 +1673,49 @@ export function mountGame(root: HTMLElement): void {
     ];
   };
 
+  /** 出た目の分だけ、1マスずつ進む。仕様033。 */
+  const walkBody = (view: MatchView, here: Walk): HTMLElement[] => {
+    const stop = here.canStop
+      ? stopsOf(view, lifeCatalog).find(({ square }) => square === here.at)
+      : undefined;
+    const kindOf = (square: number) => squaresOf(view)[square]?.kind ?? 'event';
+    const go = () => {
+      putDown();
+      game?.act({ kind: 'go', square: here.at });
+    };
+    return [
+      el(
+        'p',
+        { className: 'line' },
+        here.left === 0
+          ? 'ここに止まる？'
+          : trail.length === 0
+            ? `${here.left}が出た！ 光るマスまで、好きな道で進もう。`
+            : `あと${here.left}マス。`,
+      ),
+      ...(stop ? [stopCard(view, stop)] : []),
+      el(
+        'div',
+        { className: 'row steps' },
+        trail.length > 0 &&
+          button('1マス戻る', () => {
+            trail = trail.slice(0, -1);
+            render();
+          }),
+        ...here.next.map((square) =>
+          button(
+            `${arrowTo(here.at, square)} ${SQUARE_LABELS[kindOf(square)]}`,
+            () => {
+              step(here, square);
+            },
+            `step on-${kindOf(square)}`,
+          ),
+        ),
+        ...(stop ? [button('ここに止まる', go, 'primary')] : []),
+      ),
+    ];
+  };
+
   /** 相手を選び終えたアイテムだけを、一緒に出す。 */
   const heldPlay = (): { play?: Play } =>
     hold && (!isForOther(hold.card) || hold.to !== undefined)
@@ -1665,6 +1723,7 @@ export function mountGame(root: HTMLElement): void {
       : {};
   const putDown = () => {
     selected = null;
+    trail = [];
     hold = null;
     walk = null;
   };
@@ -1775,21 +1834,8 @@ export function mountGame(root: HTMLElement): void {
           ),
         ];
       case 'chooseSpot': {
-        const stops = stopsOf(view, lifeCatalog);
-        if (stops.length === 0) return rollBody(view);
-        const { roll } = view.board;
-        return [
-          el(
-            'p',
-            { className: 'line' },
-            `${roll ?? ''}が出た！ どっちへ進む？`,
-          ),
-          el(
-            'div',
-            { className: 'choices stops' },
-            ...stops.map((stop, i) => stopCard(view, stop, i)),
-          ),
-        ];
+        const walk = myWalk(view);
+        return walk ? walkBody(view, walk) : rollBody(view);
       }
       case 'chooseScene': {
         const scene = findScene(lifeCatalog, task.sceneId);
@@ -2934,14 +2980,19 @@ export function mountGame(root: HTMLElement): void {
     view: MatchView,
     squares: Readonly<Record<SiblingId, number>>,
     dice: readonly number[],
-    stops: readonly Stop[] = [],
     active: number | null = null,
+    here: Walk | null = null,
   ) => {
     place.textContent = '';
     main.classList.add('map');
     town.show({
       squares: squaresOf(view),
-      stops,
+      lit: here?.ends.map(({ square }) => square) ?? [],
+      next: here?.next ?? [],
+      trail: here ? trail : [],
+      pick: (square) => {
+        if (here) step(here, square);
+      },
       active,
       dice,
       walkers: view.order.map((id) => ({
@@ -2956,16 +3007,15 @@ export function mountGame(root: HTMLElement): void {
   /** 自分の番か、ほかの人が行き先を選んでいる間だけ、地図を広げる。 */
   const paintTown = (parts: Shell, view: MatchView) => {
     if (!view.onMap) return;
-    const stops = stopsOf(view, lifeCatalog);
-    const picked = stops.find(({ square }) => `square:${square}` === selected);
     const { squares, dice } = view.board;
+    const here = myWalk(view);
     openTown(
       parts,
       view,
-      picked ? { ...squares, [view.me.id]: picked.square } : squares,
+      here ? { ...squares, [view.me.id]: here.at } : squares,
       dice,
-      stops,
-      picked?.square ?? null,
+      here?.left === 0 ? here.at : null,
+      here,
     );
   };
 
@@ -2983,7 +3033,6 @@ export function mountGame(root: HTMLElement): void {
       view,
       whereabouts(view, index),
       roll > 6 || record.used?.card === 'twin' ? [] : [roll],
-      [],
       square,
     );
     sound.play(lucky === false ? 'surprise' : 'better');
@@ -3427,6 +3476,7 @@ export function mountGame(root: HTMLElement): void {
       beat.kind === 'now' && [
         view.task,
         selected,
+        trail,
         hold,
         walk,
         view.turn,

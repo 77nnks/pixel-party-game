@@ -1,6 +1,6 @@
 import type { LifeCatalog, Scene, SquareKind } from '../life-catalog/types.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
-import { HOME, RING } from './board.ts';
+import { HOME, placeOfSquare } from './board.ts';
 import type { MatchState, Sibling } from './match-state.ts';
 import {
   ADULT,
@@ -45,7 +45,6 @@ export function spotsFor(
   );
   const pickScene = pickUnseen(seenBefore, random);
   const layout = catalog.town.squares;
-  const placeAt = (square: number) => RING[Math.floor(square / 2)];
   const scenes = new Map<number, Scene>();
   const put = (scene: Scene, squares: readonly number[]) => {
     const square = squares.find((each) => !scenes.has(each));
@@ -67,7 +66,7 @@ export function spotsFor(
         ? [
             ...events,
             ...all.filter((square) => layout[square] !== 'family'),
-          ].filter((square) => placeAt(square) === scene.place)
+          ].filter((square) => placeOfSquare(square) === scene.place)
         : events,
     );
   }
@@ -76,7 +75,7 @@ export function spotsFor(
   for (const square of events) {
     if (scenes.has(square)) continue;
     const left = plain.filter((scene) => ![...scenes.values()].includes(scene));
-    const here = left.filter(({ place }) => place === placeAt(square));
+    const here = left.filter(({ place }) => place === placeOfSquare(square));
     const candidates =
       here.length > 0 ? here : left.filter(({ place }) => !place);
     if (candidates.length > 0) scenes.set(square, pickScene(candidates));
@@ -86,8 +85,7 @@ export function spotsFor(
   const kinds = layout.map((kind, square): SquareKind => {
     if (kind === 'family') return family ? kind : 'rest';
     if (kind !== 'event' || scenes.has(square)) return kind;
-    // 出来事が残っていなければ、わが家はひと休み、ほかは何が起きるかわからない。
-    return placeAt(square) === 'living-room' ? 'rest' : 'happening';
+    return catalog.town.instead[placeOfSquare(square)] ?? 'happening';
   });
   const called =
     milestone >= ADULT && !hasReturned(catalog, sibling, records)

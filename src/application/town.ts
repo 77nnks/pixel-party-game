@@ -4,9 +4,16 @@ import type {
   SquareKind,
 } from '../domain/life-catalog/types.ts';
 import type { Place } from '../domain/life-catalog/script.ts';
-import { type Direction, HOME, RING } from '../domain/match/board.ts';
+import {
+  HOME,
+  type Landing,
+  nextSquares,
+  placeOfSquare,
+} from '../domain/match/board.ts';
 import { swayOf } from '../domain/match/price.ts';
 import { HAND } from '../domain/match/cards.ts';
+import { reachableFrom } from '../domain/match/match.ts';
+import type { Spot } from '../domain/match/spots.ts';
 import { ADULT, findScene } from '../domain/match/scenes.ts';
 import type { MatchView } from '../domain/match/view.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
@@ -46,10 +53,6 @@ export const squareName = (kind: SquareKind, age: number): string => {
   }
 };
 
-/** マスのある場所。 */
-export const placeOfSquare = (square: number): Place =>
-  RING[Math.floor(square / 2)] ?? 'living-room';
-
 /** 止まれるマスの札。 */
 export interface Stop {
   readonly square: number;
@@ -61,14 +64,9 @@ export interface Stop {
   readonly rises: readonly LifePillar[];
   readonly follows: boolean;
   readonly meets: readonly SiblingId[];
-  readonly direction: Direction;
+  /** 通るマス。 */
+  readonly path: readonly number[];
 }
-
-export const DIRECTIONS: Readonly<Record<Direction, string>> = {
-  right: '右回りで',
-  left: '左回りで',
-  stay: '動かずに',
-};
 
 /** 四択のないマスで起きること。 */
 const effectOf = (
@@ -102,21 +100,67 @@ export const stopsOf = (
 ): Stop[] =>
   task.kind !== 'chooseSpot'
     ? []
-    : task.reachable.map(
-        ({ square, kind, sceneId, follows, meets, direction }) => {
-          const spot = { square, kind, follows, meets, direction };
-          const place = placeOfSquare(square);
-          if (sceneId === undefined || kind === 'family') {
-            return { ...spot, place, ...effectOf(kind, { age, me }) };
-          }
-          const { title, choices } = findScene(catalog, sceneId);
-          const ups = choices.flatMap((choice) => swayOf(choice).up ?? []);
-          const waysTo = (pillar: LifePillar) =>
-            ups.filter((up) => up === pillar).length;
-          const rises = [...new Set(ups)].sort((a, b) => waysTo(b) - waysTo(a));
-          return { ...spot, place, title, rises: rises.slice(0, 2) };
-        },
-      );
+    : task.reachable.map(({ square, kind, sceneId, follows, meets, path }) => {
+        const spot = { square, kind, follows, meets, path };
+        const place = placeOfSquare(square);
+        if (sceneId === undefined || kind === 'family') {
+          return { ...spot, place, ...effectOf(kind, { age, me }) };
+        }
+        const { title, choices } = findScene(catalog, sceneId);
+        const ups = choices.flatMap((choice) => swayOf(choice).up ?? []);
+        const waysTo = (pillar: LifePillar) =>
+          ups.filter((up) => up === pillar).length;
+        const rises = [...new Set(ups)].sort((a, b) => waysTo(b) - waysTo(a));
+        return { ...spot, place, title, rises: rises.slice(0, 2) };
+      });
+
+/** 1マスずつ進んでいる途中。仕様033。 */
+export interface Walk {
+  /** 今いるマス。 */
+  readonly at: number;
+  /** 残りの数。 */
+  readonly left: number;
+  /** 次に進めるマス。 */
+  readonly next: readonly number[];
+  /** ここから、残りの数で止まれるマスと、そこまでの道。 */
+  readonly ends: readonly Landing[];
+  /** 今いるマスに、止まってよい。 */
+  readonly canStop: boolean;
+}
+
+/** 選んだ道を、出た目の分だけたどる。 */
+export const walkOf = (
+  spots: readonly Spot[],
+  from: number,
+  roll: number,
+  trail: readonly number[],
+): Walk => {
+  const at = trail.at(-1) ?? from;
+  const left = Math.max(0, roll - trail.length);
+  const before = [from, ...trail].at(-2);
+  const { follows = false, calls = false } =
+    spots.find(({ square }) => square === at) ?? {};
+  return {
+    at,
+    left,
+    next:
+      left > 0 ? nextSquares(at, trail.length > 0 ? before : undefined) : [],
+    ends:
+      left > 0
+        ? reachableFrom(
+            spots,
+            at,
+            left,
+            trail.length > 0 ? before : undefined,
+          ).filter(
+            // 目が足りずに、元のマスへ戻ることはない。
+            ({ square, path }) =>
+              path.length > 0 && (square !== from || path.length <= left),
+          )
+        : [],
+    canStop: left === 0 || follows || calls,
+  };
+};
 
 /** 地図に並ぶマス。仕様031、032。 */
 export interface TownSquare {

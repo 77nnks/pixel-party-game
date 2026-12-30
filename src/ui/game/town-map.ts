@@ -1,27 +1,77 @@
-import {
-  SQUARE_LABELS,
-  type Stop,
-  type TownSquare,
-} from '../../application/town.ts';
+import { SQUARE_LABELS, type TownSquare } from '../../application/town.ts';
+import { ROADS } from '../../domain/match/board.ts';
 import type { SiblingId } from '../../domain/shared/types.ts';
 import townMap from '../assets/town-map.png';
 import { el } from '../dom.ts';
 
-/** マスの真ん中。わが家から右回りに並ぶ。左上からの割合（%）。 */
+/** 縦の列と横の道の、真ん中。左上からの割合（%）。 */
+const X = [5, 15, 25, 34.5, 44.5, 54.5, 64.5, 75, 85, 95] as const;
+const Y = { top: 52, middle: 73, bottom: 94 } as const;
+/** マスの真ん中。番号の順に、場所ごとに4つずつ並ぶ。仕様033。 */
 const SQUARES: readonly (readonly [x: number, y: number])[] = [
-  [25, 91],
-  [12, 91],
-  [12, 53],
-  [25, 53],
-  [44, 53],
-  [57, 53],
-  [76, 53],
-  [89, 53],
-  [89, 91],
-  [76, 91],
-  [57, 91],
-  [44, 91],
+  // わが家
+  [X[1], Y.bottom],
+  [X[2], Y.bottom],
+  [X[0], Y.bottom],
+  [X[0], Y.middle],
+  // 学校
+  [X[0], Y.top],
+  [X[1], Y.top],
+  [X[2], Y.top],
+  [X[3], Y.top],
+  // 商店街
+  [X[4], Y.top],
+  [X[5], Y.top],
+  [X[6], Y.top],
+  [X[6], Y.middle],
+  // 会社
+  [X[7], Y.top],
+  [X[8], Y.top],
+  [X[9], Y.top],
+  [X[9], Y.middle],
+  // アパート
+  [X[9], Y.bottom],
+  [X[8], Y.bottom],
+  [X[7], Y.bottom],
+  [X[6], Y.bottom],
+  // お店
+  [X[5], Y.bottom],
+  [X[4], Y.bottom],
+  [X[3], Y.bottom],
+  [X[3], Y.middle],
 ];
+
+/** 並んだ顔の、1人分の幅（%）。 */
+const FACE = 7.8;
+
+/** 隣のマスが、どちらにあるか。 */
+export const arrowTo = (from: number, to: number): string => {
+  const [x = 0, y = 0] = SQUARES[from] ?? [];
+  const [toX = 0, toY = 0] = SQUARES[to] ?? [];
+  if (toX !== x) return toX > x ? '→' : '←';
+  return toY > y ? '↓' : '↑';
+};
+
+const SVG = 'http://www.w3.org/2000/svg';
+/** マスをつなぐ道。 */
+const roads = (): SVGElement => {
+  const map = document.createElementNS(SVG, 'svg');
+  map.setAttribute('viewBox', '0 0 100 100');
+  map.setAttribute('preserveAspectRatio', 'none');
+  map.classList.add('roads');
+  for (const className of ['edge', 'road']) {
+    for (const road of ROADS) {
+      const line = document.createElementNS(SVG, 'polyline');
+      line.setAttribute(
+        'points',
+        road.map((square) => SQUARES[square]?.join() ?? '').join(' '),
+      );
+      line.classList.add(className);
+      map.append(line);
+    }
+  }
+  return map;
+};
 
 export interface Walker {
   readonly id: SiblingId;
@@ -32,8 +82,13 @@ export interface Walker {
 
 export interface TownView {
   readonly squares: readonly TownSquare[];
-  /** 出た目で止まれる所。札と同じ順に並ぶ。 */
-  readonly stops: readonly Stop[];
+  /** 押すと進めるマス。光らせる。 */
+  readonly lit: readonly number[];
+  /** 隣の、次に進めるマス。 */
+  readonly next: readonly number[];
+  /** 選んだ道。 */
+  readonly trail: readonly number[];
+  readonly pick: (square: number) => void;
   /** 選んでいるか、止まったマス。 */
   readonly active: number | null;
   readonly walkers: readonly Walker[];
@@ -74,6 +129,7 @@ export const createTown = () => {
     'div',
     { className: 'board' },
     el('img', { className: 'pixels', src: townMap, alt: '町の地図' }),
+    roads(),
     tiles,
     people,
     dice,
@@ -84,24 +140,34 @@ export const createTown = () => {
 
   const tile = (
     { square, kind, follows }: TownSquare,
-    { stops, active }: TownView,
+    { lit, next, trail, active, pick }: TownView,
   ) => {
-    const at = stops.findIndex((stop) => stop.square === square);
-    const item = el(
-      'span',
-      {
-        className: [
-          'tile',
-          `on-${kind}`,
-          at >= 0 && 'landing',
-          square === active && 'active',
-        ]
-          .filter(Boolean)
-          .join(' '),
-      },
-      at >= 0 && el('b', {}, String(at + 1)),
-      `${follows ? '★' : ''}${SQUARE_LABELS[kind]}`,
-    );
+    const isNext = next.includes(square);
+    const className = [
+      'tile',
+      `on-${kind}`,
+      lit.includes(square) && 'landing',
+      isNext && 'next',
+      trail.includes(square) && 'walked',
+      square === active && 'active',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const label = `${follows ? '★' : ''}${SQUARE_LABELS[kind]}`;
+    const item =
+      isNext || lit.includes(square)
+        ? el(
+            'button',
+            {
+              type: 'button',
+              className,
+              onclick: () => {
+                pick(square);
+              },
+            },
+            label,
+          )
+        : el('span', { className }, label);
     const [x, y] = SQUARES[square] ?? [50, 50];
     item.style.setProperty('--x', `${x}%`);
     item.style.setProperty('--y', `${y}%`);
@@ -133,13 +199,15 @@ export const createTown = () => {
         const here = view.walkers.filter((each) => each.square === square);
         const shift = here.findIndex((each) => each.id === id);
         const [x, y] = SQUARES[square] ?? [50, 50];
-        token.style.setProperty('--own', own);
-        token.style.setProperty('--x', `${x}%`);
-        token.style.setProperty('--y', `${y - 3}%`);
-        token.style.setProperty(
-          '--shift',
-          String(shift - (here.length - 1) / 2),
+        const middle = (here.length - 1) / 2;
+        // 端のマスに集まっても、顔が地図からはみ出さないようにする。
+        const center = Math.min(
+          100 - FACE * (middle + 0.5),
+          Math.max(FACE * (middle + 0.5), x),
         );
+        token.style.setProperty('--own', own);
+        token.style.setProperty('--x', `${center + FACE * (shift - middle)}%`);
+        token.style.setProperty('--y', `${y - 3}%`);
       }
       element.hidden = false;
     },

@@ -176,15 +176,13 @@ When(
             kind: 'choosingSpot',
             sibling,
             roll: 1,
-            spots: [
-              {
-                square: 1,
-                kind: 'event',
-                sceneId,
-                follows: false,
-                meets: [],
-              },
-            ],
+            spots: lifeCatalog.town.squares.map((_, square) => ({
+              square,
+              kind: 'event',
+              sceneId,
+              follows: false,
+              meets: [],
+            })),
           }
         : {
             kind: 'cheeringLove',
