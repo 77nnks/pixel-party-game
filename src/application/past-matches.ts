@@ -1,15 +1,14 @@
 import type { Avatar } from '../domain/avatar/index.ts';
-import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
 import {
   type LifeReview,
   reviewLives,
 } from '../domain/life-review/life-review.ts';
 import type { LifePillars } from '../domain/life-catalog/types.ts';
-import type { GoalProgress } from '../domain/match/happiness.ts';
 import type { LifeRecord } from '../domain/match/match-state.ts';
 import type { EntrustedChoice } from '../domain/room/room.ts';
 import { MILESTONES, type SiblingId } from '../domain/shared/types.ts';
 import { describeRecord } from './describe-record.ts';
+import { pathName } from './life-paths.ts';
 import type { LifeResult } from './results.ts';
 
 const VERSION = 1;
@@ -27,8 +26,10 @@ export interface PastLife {
   readonly rank: number;
   readonly total: number;
   readonly pillars: LifePillars;
+  /** 進路の名前。前の版の記録では、秘密の目標。 */
   readonly goal: string;
-  readonly progress: GoalProgress;
+  /** 進んだ段階。前の版の記録にはない。 */
+  readonly stage?: number;
   readonly goalPoints: number;
   readonly nickname: string;
   readonly type: LifeReview['type'];
@@ -58,7 +59,10 @@ export function pastMatchOf(
   /** 四択も事件もなかった年は、止まったマスを残す。 */
   const storyOf = (id: SiblingId) => {
     const lived = records.filter(
-      ({ sibling, type }) => sibling === id || type === 'upheaval',
+      (record) =>
+        (record.sibling === id || record.type === 'upheaval') &&
+        // 試練は、夢が進んだものだけを残す。
+        (record.type !== 'tried' || (record.succeeded && !record.encore)),
     );
     const told = lived.filter(({ type }) => type !== 'landed');
     const quiet = MILESTONES.filter(
@@ -82,9 +86,9 @@ export function pastMatchOf(
       rank: life.rank,
       total: life.total,
       pillars: life.pillars,
-      goal: lifeCatalog.goals.find(({ id }) => id === life.goalId)?.name ?? '',
-      progress: life.progress,
-      goalPoints: life.goal,
+      goal: pathName(life.path),
+      stage: life.path.stage,
+      goalPoints: life.dream,
       nickname: review.nickname,
       type: review.type,
       highlights: review.highlights.map(chapter),

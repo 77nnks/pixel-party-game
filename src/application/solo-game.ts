@@ -11,7 +11,7 @@ import {
 import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
 import type { LifeLength } from '../domain/life-catalog/types.ts';
 import { act } from '../domain/match/action.ts';
-import { lastMatchOf, renewTurn, startMatch } from '../domain/match/match.ts';
+import { lastMatchOf, startMatch } from '../domain/match/match.ts';
 import type { LastMatch, MatchState } from '../domain/match/match-state.ts';
 import { viewFor } from '../domain/match/view.ts';
 import type { Random, SiblingId } from '../domain/shared/types.ts';
@@ -30,7 +30,7 @@ const QUICK_TO = 1800;
 /** 行き先は、待たせないように、少し早く決める（仮）。 */
 const ROAM_FROM = 1200;
 const ROAM_TO = 2400;
-const SAVE_VERSION = 9;
+const SAVE_VERSION = 10;
 
 export interface Computer {
   readonly id: SiblingId;
@@ -75,7 +75,7 @@ function run(
   const context = { catalog: lifeCatalog, random };
   const thinking = new Map<SiblingId, ReturnType<typeof setTimeout>>();
   const listeners: (() => void)[] = [];
-  let state = renewTurn(initial, context);
+  let state = initial;
   let stopped = false;
 
   const update = (next: MatchState) => {

@@ -13,11 +13,10 @@ export const HURRY = 30 * SECOND;
 /** 選ぶ時間（仮）。仕様002、017。することがないときはnull。 */
 export const limitOf = ({ kind }: Task): number | null => {
   switch (kind) {
-    case 'chooseGoal':
+    case 'choosePath':
     case 'chooseScene':
     case 'love':
       return 2 * MINUTE;
-    case 'chooseFocus':
     case 'chooseSpot':
     case 'read':
     case 'reconsider':

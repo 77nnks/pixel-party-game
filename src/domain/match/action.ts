@@ -1,4 +1,3 @@
-import type { LifePillar } from '../life-catalog/types.ts';
 import type { LoveChoice } from '../romance/bond.ts';
 import type { SiblingId } from '../shared/types.ts';
 import type { Play, WalkPlay } from './cards.ts';
@@ -7,9 +6,8 @@ import {
   answerRequest,
   askForHelp,
   choose,
-  chooseFocus,
+  choosePath,
   cheerLove,
-  chooseGoal,
   go,
   love,
   milestoneOf,
@@ -31,9 +29,8 @@ import { keepStanding } from './standing.ts';
 
 /** 1人の遊ぶ人ができること。人もコンピューターも、同じ形で伝える。 */
 export type Action =
-  | { readonly kind: 'chooseGoal'; readonly goalId: string }
-  /** 今年がんばること。 */
-  | { readonly kind: 'chooseFocus'; readonly pillar: LifePillar }
+  /** 進路。子どもは方向（得意）、18歳からは夢。 */
+  | { readonly kind: 'choosePath'; readonly goal: string }
   /** サイコロを振ることと、止まるマスを選ぶこと。 */
   | { readonly kind: 'roll'; readonly use?: WalkPlay }
   | { readonly kind: 'go'; readonly square: number }
@@ -81,10 +78,8 @@ function perform(
   context: MatchContext,
 ): MatchState {
   switch (action.kind) {
-    case 'chooseGoal':
-      return chooseGoal(state, id, action.goalId, context);
-    case 'chooseFocus':
-      return chooseFocus(state, id, action.pillar, context);
+    case 'choosePath':
+      return choosePath(state, id, action.goal, context);
     case 'roll':
       return roll(state, id, context, action.use);
     case 'go':

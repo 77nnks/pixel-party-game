@@ -232,7 +232,7 @@ export const at65: readonly Episode[] = [
     65,
     {
       title: 'だれもいない、バス停',
-      place: 'shopping-street',
+      place: 'station',
       season: 'spring',
       when: '春、2時間に1本のバス停',
       lines: [
@@ -410,7 +410,7 @@ export const at65: readonly Episode[] = [
     65,
     {
       title: '山の上の、宿帳',
-      place: 'one-room',
+      place: 'mountain',
       season: 'autumn',
       when: '秋、雲の上の山小屋',
       lines: [

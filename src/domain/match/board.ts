@@ -1,42 +1,83 @@
 import type { Place } from '../life-catalog/script.ts';
 import type { Random } from '../shared/types.ts';
 
-/** 町の場所。マスは場所ごとに4つずつ、この順に番号が付く。仕様033。 */
-const PLACES = [
-  'living-room',
-  'classroom',
-  'shopping-street',
-  'office',
-  'one-room',
-  'shop',
-] as const satisfies readonly Place[];
-const EACH = 4;
-export const SQUARES = PLACES.length * EACH;
-/** 始めは、全員がわが家にいる。 */
-export const HOME = 0;
-
-/** マスのある場所。 */
-export const placeOfSquare = (square: number): Place =>
-  PLACES[Math.floor(square / EACH)] ?? 'living-room';
-
-/** 町の道。並んだマスは、隣どうしでつながる。輪が3つできる。 */
-export const ROADS: readonly (readonly number[])[] = [
-  // 上の大通り。学校、商店街、会社の前を通る。
-  [4, 5, 6, 7, 8, 9, 10, 12, 13, 14],
-  // 下の通り。わが家、お店、アパートの前を通る。
-  [2, 0, 1, 22, 21, 20, 19, 18, 17, 16],
-  // 縦の道。
-  [4, 3, 2],
-  [7, 23, 22],
-  [10, 11, 19],
-  [14, 15, 16],
+/** 町の場所の並び。横に5つ、縦に3つ。仕様035。 */
+const TOWN: readonly (readonly Place[])[] = [
+  ['mountain', 'university', 'station', 'library', 'hospital'],
+  ['stadium', 'classroom', 'park', 'shopping-street', 'office'],
+  ['workshop', 'living-room', 'shop', 'hall', 'one-room'],
 ];
+/** 隣の場所までの、横と縦のマスの数。場所のマスも数える。 */
+const ACROSS = 3;
+const DOWN = 2;
+const COLUMNS = ((TOWN[0]?.length ?? 0) - 1) * ACROSS + 1;
+const ROWS = (TOWN.length - 1) * DOWN + 1;
 
-export const neighborsOf = (square: number): number[] =>
-  ROADS.flatMap((road) => {
-    const at = road.indexOf(square);
-    return at < 0 ? [] : [road[at - 1], road[at + 1]];
-  }).filter((each) => each !== undefined);
+export interface Position {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** マスのある所。左上から右下へ、順に番号が付く。横の道と、場所をつなぐ縦の道だけにある。 */
+export const POSITIONS: readonly Position[] = Array.from(
+  { length: COLUMNS * ROWS },
+  (_, i) => ({ x: i % COLUMNS, y: Math.floor(i / COLUMNS) }),
+).filter(({ x, y }) => y % DOWN === 0 || x % ACROSS === 0);
+export const SQUARES = POSITIONS.length;
+/** 地図の、横と縦のマスの数。 */
+export const TOWN_SIZE = { columns: COLUMNS, rows: ROWS } as const;
+
+const squareAt = (x: number, y: number): number =>
+  POSITIONS.findIndex((each) => each.x === x && each.y === y);
+
+/** そのマスのある場所。道のマスは、いちばん近い場所のものとする。 */
+const PLACE_OF: readonly Place[] = POSITIONS.map(
+  ({ x, y }) =>
+    TOWN[Math.ceil(y / DOWN)]?.[Math.round(x / ACROSS)] ?? 'living-room',
+);
+export const placeOfSquare = (square: number): Place =>
+  PLACE_OF[square] ?? 'living-room';
+
+/** 場所の入り口。道の交差点にある。 */
+export const ENTRANCES: ReadonlyMap<Place, number> = new Map(
+  TOWN.flatMap((row, y) =>
+    row.map((place, x) => [place, squareAt(x * ACROSS, y * DOWN)] as const),
+  ),
+);
+export const entranceOf = (place: Place): number => ENTRANCES.get(place) ?? -1;
+
+/** 始めは、全員がわが家にいる。 */
+export const HOME = entranceOf('living-room');
+
+const NEIGHBORS: readonly (readonly number[])[] = POSITIONS.map(({ x, y }) =>
+  [
+    squareAt(x, y - 1),
+    squareAt(x - 1, y),
+    squareAt(x + 1, y),
+    squareAt(x, y + 1),
+  ].filter((each) => each >= 0),
+);
+export const neighborsOf = (square: number): readonly number[] =>
+  NEIGHBORS[square] ?? [];
+
+const measured = new Map<number, readonly number[]>();
+/** 町のどこからでも、そのマスまで何マスあるか。 */
+export function distancesTo(square: number): readonly number[] {
+  const known = measured.get(square);
+  if (known) return known;
+  const distances = Array.from({ length: SQUARES }, () => Infinity);
+  distances[square] = 0;
+  const queue = [square];
+  for (const at of queue) {
+    for (const next of neighborsOf(at)) {
+      if (distances[next] !== Infinity) continue;
+      distances[next] = (distances[at] ?? 0) + 1;
+      queue.push(next);
+    }
+  }
+  measured.set(square, distances);
+  return distances;
+}
 
 /** 次に進めるマス。来た道は、すぐには引き返せない。 */
 export const nextSquares = (at: number, before?: number): number[] =>

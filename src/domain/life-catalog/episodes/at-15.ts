@@ -381,7 +381,7 @@ export const at15: readonly Episode[] = [
     15,
     {
       title: '急に決まった、代役',
-      place: 'classroom',
+      place: 'hall',
       season: 'autumn',
       when: '文化祭の朝、舞台の袖',
       lines: [

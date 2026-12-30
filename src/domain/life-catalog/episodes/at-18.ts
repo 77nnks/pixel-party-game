@@ -357,7 +357,7 @@ export const at18: readonly Episode[] = [
     18,
     {
       title: '町おこしの、大会',
-      place: 'shopping-street',
+      place: 'stadium',
       season: 'autumn',
       when: '秋、町の掲示板の前',
       lines: [
@@ -468,7 +468,7 @@ export const at18: readonly Episode[] = [
     18,
     {
       title: '夜行バスの、切符',
-      place: 'shopping-street',
+      place: 'station',
       season: 'summer',
       night: true,
       when: '夏の夜、駅前のバス乗り場',
@@ -593,7 +593,7 @@ export const at18: readonly Episode[] = [
     18,
     {
       title: '駅の、迷子',
-      place: 'shopping-street',
+      place: 'station',
       season: 'summer',
       when: '夏、大事な面接に行く途中',
       lines: [

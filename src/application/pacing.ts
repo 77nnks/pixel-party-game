@@ -33,7 +33,9 @@ export function pacingOf(
   const record = beat.kind === 'event' ? view.records[beat.record] : undefined;
   if (!present) {
     // ほかの人が進むところは、待たせないように、押さなくても進む。
-    const isMove = record?.type === 'landed' && record.sibling !== view.me.id;
+    const isMove =
+      (record?.type === 'landed' || record?.type === 'tried') &&
+      record.sibling !== view.me.id;
     return { lead: 'me', after: isMove ? MOVE : null };
   }
   switch (beat.kind) {

@@ -14,7 +14,6 @@ import {
   type Path,
 } from '../src/domain/life-catalog/types.ts';
 import { act, type Action } from '../src/domain/match/action.ts';
-import { progressOf } from '../src/domain/match/goal-progress.ts';
 import {
   changePillar,
   rankByHappiness,
@@ -46,16 +45,22 @@ const wander = (view: MatchView, random: Random): Action | null => {
       effort: random() < 0.5 ? 'all' : 'steady',
     };
   }
-  if (task.kind === 'chooseFocus') {
-    return { kind: 'chooseFocus', pillar: pick(task.options, random) };
+  if (task.kind === 'choosePath') {
+    return {
+      kind: 'choosePath',
+      goal: task.current ?? pick(task.options, random),
+    };
   }
   if (task.kind === 'chooseSpot') {
     return task.reachable.length === 0
       ? { kind: 'roll' }
-      : { kind: 'go', square: pick(task.reachable, random).square };
-  }
-  if (task.kind === 'chooseGoal') {
-    return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };
+      : {
+          kind: 'go',
+          square: (
+            task.reachable.find(({ goal }) => goal) ??
+            pick(task.reachable, random)
+          ).square,
+        };
   }
   const even = PERSONALITIES[3];
   return even ? decide(view, lifeCatalog, even, random) : null;
@@ -68,12 +73,8 @@ const plan = (view: MatchView, random: Random): Action | null => {
     const calm = PERSONALITIES[3];
     return calm ? decide(view, lifeCatalog, calm, random) : null;
   }
-  const goal = lifeCatalog.goals.find(({ id }) => id === me.goalId);
-  if (!goal) return null;
   const value = (way: Path) => {
     const helpful = way.helpfulSkill ? me.skills[way.helpfulSkill] : 0;
-    const skills = { ...me.skills };
-    for (const skill of way.grows) skills[skill] += 1;
     const price = priceOf(way);
     let sum = 0;
     let weights = 0;
@@ -87,13 +88,11 @@ const plan = (view: MatchView, random: Random): Action | null => {
           (changes[pillar] ?? 0) + (price[pillar] ?? 0),
         );
       }
-      const near =
-        Math.min(1, pillars[goal.pillar] / goal.pillarLevel[LENGTH]) +
-        Math.min(1, skills[goal.skill] / goal.skillLevel[LENGTH]);
       weights += weight;
-      sum += weight * (scoreLife(pillars, 'little').total + 7.5 * near);
+      sum += weight * scoreLife(pillars, 0).total;
     }
-    return sum / weights;
+    const grows = me.path && way.grows.includes(me.path.skill) ? 1.5 : 0;
+    return sum / weights + grows;
   };
   const [best] = findScene(lifeCatalog, task.sceneId)
     .choices.filter((c) => isAvailable(c, me, view.support))
@@ -109,12 +108,9 @@ const plan = (view: MatchView, random: Random): Action | null => {
 };
 
 const totals = (state: MatchState) =>
-  state.siblings.map((sibling) => {
-    const goal = lifeCatalog.goals.find(({ id }) => id === sibling.goalId);
-    if (!goal) throw new Error('目標がありません');
-    const progress = progressOf(goal, sibling, state.lifeLength);
-    return { progress, ...scoreLife(sibling.pillars, progress) };
-  });
+  state.siblings.map(({ pillars, path }) =>
+    scoreLife(pillars, path?.stage ?? 0),
+  );
 
 function play(players: readonly Player[], random: Random) {
   const context = { catalog: lifeCatalog, random };
@@ -154,8 +150,12 @@ const rate = (n: number, of: number) => `${((100 * n) / of).toFixed(1)}%`;
 
 const wins: Record<string, number> = {};
 const seats: Record<string, number> = {};
-const progress: Record<string, number> = {};
-const byGoal: Record<string, number[]> = {};
+const stages: Record<string, number> = {};
+const byDream: Record<
+  string,
+  { seats: number; wins: number; dream: number; money: number }
+> = {};
+const trials = { tried: 0, succeeded: 0 };
 const events: Record<string, number> = {};
 let comebacks = 0;
 let behind = 0;
@@ -171,17 +171,31 @@ for (let game = 0; game < games; game += 1) {
   players.forEach(({ name }, i) => {
     seats[name] = (seats[name] ?? 0) + 1;
     if (ranks[i] === 1) wins[name] = (wins[name] ?? 0) + 1 / winners;
-    const p = scores[i]?.progress ?? '';
-    progress[p] = (progress[p] ?? 0) + 1;
-    const g = state.siblings[i]?.goalId ?? '';
-    (byGoal[g] ??= []).push(p === 'achieved' ? 1 : 0);
+    const { path, pillars } = state.siblings[i] ?? {};
+    const stage = path?.stage ?? 0;
+    stages[stage] = (stages[stage] ?? 0) + 1;
+    const dream = (byDream[path?.dream ?? ''] ??= {
+      seats: 0,
+      wins: 0,
+      dream: 0,
+      money: 0,
+    });
+    dream.seats += 1;
+    dream.wins += ranks[i] === 1 ? 1 / winners : 0;
+    dream.dream += scores[i]?.dream ?? 0;
+    dream.money += pillars?.money ?? 0;
     if (before65[i] === Math.min(...before65)) {
       behind += 1;
       if (ranks[i] === 1) comebacks += 1;
     }
   });
   const counted = new Set<string>();
-  for (const { type } of state.records) {
+  for (const record of state.records) {
+    const { type } = record;
+    if (record.type === 'tried') {
+      trials.tried += 1;
+      if (record.succeeded) trials.succeeded += 1;
+    }
     events[type] = (events[type] ?? 0) + 1;
     if (['yielded', 'helped', 'refused'].includes(type)) counted.add(type);
   }
@@ -194,13 +208,11 @@ for (const [name, count] of Object.entries(wins)) {
   console.log(`  ${name}: ${rate(count, seats[name] ?? 1)}`);
 }
 console.log(`45歳の後に最下位だった人が1位: ${rate(comebacks, games)}`, behind);
-console.log('目標:', progress);
-for (const [goal, list] of Object.entries(byGoal)) {
+console.log('夢の段階:', stages);
+console.log(`試練の成功: ${rate(trials.succeeded, trials.tried)}`);
+for (const [id, { seats, wins, dream, money }] of Object.entries(byDream)) {
   console.log(
-    `  ${goal}: かなった ${rate(
-      list.reduce((a, b) => a + b, 0),
-      list.length,
-    )}（${list.length}人）`,
+    `  ${id}: 勝つ割合 ${rate(wins, seats)}、夢の点 ${(dream / seats).toFixed(1)}、お金 ${(money / seats).toFixed(1)}（${seats}人）`,
   );
 }
 console.log(`ゆずる、助ける、断るが1回以上: ${rate(related, games)}`);

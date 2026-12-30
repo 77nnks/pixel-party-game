@@ -1,4 +1,4 @@
-import type { Keepsake, LifePillar } from '../../domain/life-catalog/types.ts';
+import type { Keepsake } from '../../domain/life-catalog/types.ts';
 
 /** 居間に置く、1人分の品。色はきょうだいの色。 */
 export interface Shelf {
@@ -137,13 +137,3 @@ const icon = (rows: readonly string[]): HTMLCanvasElement => {
 /** 1つの品だけを描いた、小さな絵。 */
 export const keepsakeIcon = (picture: Keepsake['picture']) =>
   icon(PICTURES[picture]);
-
-const PILLAR_ROWS: Readonly<Record<LifePillar, readonly string[]>> = {
-  work: PICTURES.bag,
-  money: ['.oooo.', 'oyyyyo', 'oykkyo', 'oykkyo', 'oykkyo', 'oyyyyo', '.oooo.'],
-  love: ['......', 'oo..oo', 'orooro', 'orrrro', 'orrrro', '.orro.', '..oo..'],
-  siblings: PICTURES.photo,
-  freeTime: PICTURES.ball,
-};
-/** 暮らしの柱を表す、小さな絵。 */
-export const pillarIcon = (pillar: LifePillar) => icon(PILLAR_ROWS[pillar]);

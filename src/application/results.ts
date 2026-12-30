@@ -1,8 +1,5 @@
-import type { LifeCatalog } from '../domain/life-catalog/types.ts';
-import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
-import { progressOf } from '../domain/match/goal-progress.ts';
+import type { LifePath } from '../domain/match/life-path.ts';
 import {
-  type GoalProgress,
   type LifeScore,
   rankByHappiness,
   scoreLife,
@@ -13,28 +10,16 @@ import type { SiblingId } from '../domain/shared/types.ts';
 export interface LifeResult extends LifeScore {
   readonly id: SiblingId;
   readonly name: string;
-  readonly goalId: string;
-  readonly progress: GoalProgress;
+  readonly path: LifePath;
   readonly rank: number;
 }
 
 /** 全員の点と順位。対戦が終わるまではnull。 */
-export function resultsOf(
-  state: MatchState,
-  catalog: LifeCatalog = lifeCatalog,
-): LifeResult[] | null {
+export function resultsOf(state: MatchState): LifeResult[] | null {
   if (state.phase.kind !== 'finished') return null;
-  const scores = state.siblings.map((sibling) => {
-    const goal = catalog.goals.find(({ id }) => id === sibling.goalId);
-    if (!goal) throw new Error('目標がありません');
-    const progress = progressOf(goal, sibling, state.lifeLength);
-    return {
-      id: sibling.id,
-      name: sibling.name,
-      goalId: goal.id,
-      progress,
-      ...scoreLife(sibling.pillars, progress),
-    };
+  const scores = state.siblings.map(({ id, name, path, pillars }) => {
+    if (!path) throw new Error('進路がありません');
+    return { id, name, path, ...scoreLife(pillars, path.stage) };
   });
   const ranks = rankByHappiness(scores.map(({ total }) => total));
   return scores.map((score, i) => ({ ...score, rank: ranks[i] ?? 0 }));

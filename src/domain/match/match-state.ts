@@ -12,7 +12,9 @@ import type { Contest } from '../minigame/contest.ts';
 import type { Bond, LoveChoice } from '../romance/bond.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
 import type { Card, Play, WalkPlay } from './cards.ts';
+import type { Place } from '../life-catalog/script.ts';
 import type { Effort, Wheel } from './effort.ts';
+import type { LifePath } from './life-path.ts';
 import type { Spot } from './spots.ts';
 
 export interface MatchContext {
@@ -23,12 +25,10 @@ export interface MatchContext {
 export interface Sibling {
   readonly id: SiblingId;
   readonly name: string;
-  readonly goalCandidates: readonly string[];
-  readonly goalId: string | null;
+  /** 進路。5歳の始めに選ぶまではnull。だれにでも見せる。仕様035。 */
+  readonly path: LifePath | null;
   readonly skills: Skills;
   readonly pillars: LifePillars;
-  /** 今の節目でがんばっている柱。まだ決めたことがなければnull。仕様027。 */
-  readonly focus: LifePillar | null;
   readonly memories: readonly string[];
   /** 持っているアイテム。本人だけに見せる。 */
   readonly hand: readonly Card[];
@@ -74,8 +74,6 @@ export type LifeRecord = {
       readonly failed?: true;
       /** 結果の決まり方。どう転んでも同じなら入らない。 */
       readonly wheel?: Wheel;
-      /** 今年がんばることに決めた柱が、伸びた。 */
-      readonly focused?: true;
       /** この結果に使われた、アイテム。使った順に並ぶ。 */
       readonly plays?: readonly Played[];
       /** 1人の番で、ほかの人が読んだこと。 */
@@ -121,8 +119,37 @@ export type LifeRecord = {
       /** ハプニングで起きたこと。 */
       readonly text?: string;
       readonly lucky?: boolean;
+      /** 目的地に着いて、試練に挑んだ。 */
+      readonly goal?: true;
+      /** お金のマスで、職業に応じた給料をもらった。 */
+      readonly path?: LifePath;
+      /** 自分の店に来てもらって、お金が増えたきょうだい。 */
+      readonly served?: readonly SiblingId[];
       /** もらったアイテム。本人だけに見せる。 */
       readonly card?: Card;
+      /** 上限や下限を反映した、実際の変化。本人だけに見せる。 */
+      readonly changes?: {
+        readonly pillars: Partial<Readonly<Record<LifePillar, number>>>;
+        readonly skills: readonly Skill[];
+      };
+    }
+  /** 進路を決めたか、変えたこと。仕様035。 */
+  | { readonly type: 'headed'; readonly path: LifePath }
+  /** 目的地の試練に挑んだこと。だれにでも見せる。仕様035。 */
+  | {
+      readonly type: 'tried';
+      readonly place: Place;
+      /** 試練の名前。 */
+      readonly trial: string;
+      readonly topic: string;
+      readonly score: number;
+      /** 成功に必要だった記録。 */
+      readonly mark: number;
+      readonly succeeded: boolean;
+      /** 挑んだ後の進路。 */
+      readonly path: LifePath;
+      /** すでにいちばん上にいて、給料をもらった。 */
+      readonly encore?: true;
       /** 上限や下限を反映した、実際の変化。本人だけに見せる。 */
       readonly changes?: {
         readonly pillars: Partial<Readonly<Record<LifePillar, number>>>;
@@ -182,7 +209,7 @@ export interface Played {
   readonly amount?: number;
 }
 
-/** ミニゲームをする理由。望みが重なった勝負か、家族の行事か。 */
+/** 順位を決めるミニゲームをする理由。望みが重なった勝負か、家族の行事か。 */
 export type Occasion = 'showdown' | 'family';
 
 export type Reconsideration = 'compete' | 'yield';
@@ -213,7 +240,7 @@ interface SceneRound {
   readonly reads: BySibling<string | null>;
 }
 
-/** 対戦の途中の、全員の幸せ点。目標の点は入っていない。仕様029。 */
+/** 対戦の途中の、全員の幸せ点。夢の段階の点も入る。仕様029、035。 */
 export interface Standing {
   readonly age: Milestone;
   /** ここまでの記録の数。画面が、見終わった分だけを出すために使う。 */
@@ -228,11 +255,12 @@ export interface LastMatch {
 }
 
 export type Phase =
-  | { readonly kind: 'choosingGoals' }
-  /** 節目の始めに、今年がんばることを全員が選ぶ。 */
+  /** 節目の始めに、進路を全員が決める。今のままでもよい。仕様035。 */
   | {
-      readonly kind: 'choosingFocus';
-      readonly focuses: BySibling<LifePillar>;
+      readonly kind: 'choosingPath';
+      /** 選べる進路。子どもは方向（得意）、18歳からは夢。 */
+      readonly options: BySibling<readonly string[]>;
+      readonly decided: readonly SiblingId[];
     }
   /** 番の人が、地図から行き先を選ぶ。 */
   | {
@@ -246,6 +274,18 @@ export type Phase =
       readonly dice?: readonly number[];
       /** 振るときに使ったアイテム。 */
       readonly used?: WalkPlay;
+    }
+  /** 目的地の試練。番の人が、1人でミニゲームをする。仕様035。 */
+  | {
+      readonly kind: 'trial';
+      readonly sibling: SiblingId;
+      readonly place: Place;
+      /** 試練の名前。 */
+      readonly trial: string;
+      /** 成功に必要な記録。 */
+      readonly mark: number;
+      readonly ease: number;
+      readonly contest: Contest;
     }
   | ({ readonly kind: 'choosing' } & SceneRound)
   | ({

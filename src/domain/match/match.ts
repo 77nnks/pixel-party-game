@@ -3,7 +3,6 @@ import {
   type Happening,
   LIFE_PILLARS,
   type LifeCatalog,
-  type LifeGoal,
   type LifeLength,
   type LifePillar,
   type LifePillars,
@@ -16,14 +15,15 @@ import {
 import {
   awaited,
   type Contest,
+  NO_RECORD,
   record,
   startContest,
 } from '../minigame/contest.ts';
 import { chooseTopic } from '../minigame/topics.ts';
+import { easeOf, kindOf, passMark } from '../minigame/trial.ts';
 import {
   type Milestone,
   MILESTONES,
-  type Random,
   type Ranking,
   type SiblingId,
 } from '../shared/types.ts';
@@ -57,8 +57,24 @@ import {
 } from './effort.ts';
 import { priceOf } from './price.ts';
 import { type Spot, spotsFor } from './spots.ts';
-import { DIE, HOME, type Landing, landingsOf, rollDie } from './board.ts';
-import { progressOf } from './goal-progress.ts';
+import {
+  DIE,
+  entranceOf,
+  HOME,
+  type Landing,
+  landingsOf,
+  rollDie,
+} from './board.ts';
+import {
+  advance,
+  currentChoice,
+  challengeOf,
+  dreamOf,
+  headFor,
+  isAtTop,
+  pathOptions,
+} from './life-path.ts';
+import { salaryOf } from './salary.ts';
 import { changePillar, scoreLife } from './happiness.ts';
 import { standingAt } from './standing.ts';
 import { isSuccess, planUpheavals, upheavalChanges } from './upheaval.ts';
@@ -100,15 +116,16 @@ const FAMILY_EVENTS: Readonly<Record<LifeLength, readonly Milestone[]>> = {
   normal: [10, 30, 65],
   long: [5, 10, 30, 65],
 };
-const GOAL_CANDIDATES = 3;
 /** 始めの柱の段階（仮）。 */
 const STARTING_LEVEL = 2;
 /** 全員がゆずり合ったときに、きょうだい仲が深まる量（仮）。 */
 const MUTUAL_YIELD = 1;
 /** 追い風の柱が、余分に上がる量（仮）。 */
 const TREND = 1;
-/** 今年がんばることに決めた柱が、余分に上がる量（仮）。仕様027。 */
-const FOCUS = 1;
+/** 自分の店に、きょうだいが来たときに上がるお金（仮）。仕様035。 */
+const CUSTOM = 1;
+/** 店を開いたといえる段階（仮）。 */
+const OPENED = 3;
 /** 同じマスで会った人の、きょうだい仲が上がる量（仮）。仕様028。 */
 const MEETING = 1;
 /** 読みが当たった人に起きること（仮）。 */
@@ -136,26 +153,6 @@ export const milestoneOf = (state: MatchState): Milestone => {
   return milestone;
 };
 
-const shuffle = <T>(items: readonly T[], random: Random): T[] => {
-  const rest = [...items];
-  const shuffled: T[] = [];
-  while (rest.length > 0) {
-    const [item] = rest.splice(Math.floor(random() * rest.length), 1);
-    if (item !== undefined) shuffled.push(item);
-  }
-  return shuffled;
-};
-
-/** 中心になる柱がすべて違う候補を選ぶ。 */
-const pickGoals = (goals: readonly LifeGoal[], random: Random): string[] => {
-  const picked: LifeGoal[] = [];
-  for (const goal of shuffle(goals, random)) {
-    if (picked.length === GOAL_CANDIDATES) break;
-    if (!picked.some(({ pillar }) => pillar === goal.pillar)) picked.push(goal);
-  }
-  return picked.map(({ id }) => id);
-};
-
 const STARTING_PILLARS: LifePillars = {
   work: STARTING_LEVEL,
   money: STARTING_LEVEL,
@@ -166,8 +163,9 @@ const STARTING_PILLARS: LifePillars = {
 
 export function startMatch(
   setup: MatchSetup,
-  { catalog, random }: MatchContext,
+  context: MatchContext,
 ): MatchState {
+  const { catalog, random } = context;
   const count = setup.siblings.length;
   if (count < 2 || count > 4) {
     throw new RuleViolation('きょうだいは2人から4人です');
@@ -185,18 +183,16 @@ export function startMatch(
   const siblings = setup.siblings.map(({ id, name }) => ({
     id,
     name,
-    goalCandidates: pickGoals(catalog.goals, random),
-    goalId: null,
+    path: null,
     skills,
     pillars: STARTING_PILLARS,
-    focus: null,
     memories: [],
     hand: [],
     bond: null,
     pastLoves: [],
   }));
 
-  return {
+  const born: MatchState = {
     lifeLength: setup.lifeLength,
     familyId: family.id,
     siblings,
@@ -212,8 +208,9 @@ export function startMatch(
     records: [],
     standings: [standingAt(siblings, MILESTONES[0], 0)],
     upheavals: planUpheavals(catalog, setup.lifeLength, random),
-    phase: { kind: 'choosingGoals' },
+    phase: { kind: 'finished' },
   };
+  return enterMilestone(born, 0, context);
 }
 
 const siblingOf = (state: MatchState, id: SiblingId): Sibling => {
@@ -235,27 +232,6 @@ function phaseOf<K extends MatchState['phase']['kind']>(
 const once = (answers: object, id: SiblingId) => {
   if (Object.hasOwn(answers, id)) throw new RuleViolation('もう決めています');
 };
-
-export function chooseGoal(
-  state: MatchState,
-  id: SiblingId,
-  goalId: string,
-  context: MatchContext,
-): MatchState {
-  phaseOf(state, 'choosingGoals');
-  const sibling = siblingOf(state, id);
-  if (sibling.goalId) throw new RuleViolation('もう決めています');
-  if (!sibling.goalCandidates.includes(goalId)) {
-    throw new RuleViolation('候補にない目標です');
-  }
-  const siblings = state.siblings.map((other) =>
-    other.id === id ? { ...other, goalId } : other,
-  );
-  const next = { ...state, siblings };
-  return siblings.every((other) => other.goalId)
-    ? enterMilestone(next, 0, context)
-    : next;
-}
 
 function enterMilestone(
   state: MatchState,
@@ -288,36 +264,50 @@ function enterMilestone(
     milestoneIndex,
     round: 0,
     support,
-    phase: { kind: 'choosingFocus', focuses: {} },
+    phase: {
+      kind: 'choosingPath',
+      options: Object.fromEntries(
+        siblings.map((sibling) => [
+          sibling.id,
+          pathOptions(sibling, milestone, context.catalog),
+        ]),
+      ),
+      decided: [],
+    },
   };
 }
 
-/** 同じことを続けては選べない。仕様027。 */
-export const focusOptions = ({ focus }: Pick<Sibling, 'focus'>) =>
-  LIFE_PILLARS.filter((pillar) => pillar !== focus);
-
-/** 今年がんばることを決める。全員が決めると、場面が届く。 */
-export function chooseFocus(
+/** 進路を決める。全員が決めると、番が始まる。仕様035。 */
+export function choosePath(
   state: MatchState,
   id: SiblingId,
-  pillar: LifePillar,
+  goal: string,
   context: MatchContext,
 ): MatchState {
-  const { focuses } = phaseOf(state, 'choosingFocus');
+  const phase = phaseOf(state, 'choosingPath');
+  const { decided } = phase;
   const sibling = siblingOf(state, id);
-  once(focuses, id);
-  if (!focusOptions(sibling).includes(pillar)) {
-    throw new RuleViolation('続けては選べません');
+  const age = milestoneOf(state);
+  const { catalog } = context;
+  if (decided.includes(id)) throw new RuleViolation('もう決めています');
+  if (!phase.options[id]?.includes(goal)) {
+    throw new RuleViolation('今は選べない進路です');
   }
-  const all = { ...focuses, [id]: pillar };
-  if (state.siblings.some((other) => !Object.hasOwn(all, other.id))) {
-    return { ...state, phase: { kind: 'choosingFocus', focuses: all } };
-  }
-  const siblings = state.siblings.map((other) => ({
-    ...other,
-    focus: all[other.id] ?? other.focus,
-  }));
-  return startRound({ ...state, siblings }, context);
+  const path = headFor(sibling.path, goal, age, catalog);
+  const isNew = currentChoice(sibling.path, age) !== goal;
+  const next: MatchState = {
+    ...changeSibling(state, id, (lived) => ({ ...lived, path })),
+    ...(isNew && {
+      records: [
+        ...state.records,
+        { milestone: age, sibling: id, type: 'headed', path },
+      ],
+    }),
+    phase: { ...phase, decided: [...decided, id] },
+  };
+  return decided.length + 1 < state.siblings.length
+    ? next
+    : startRound(next, context);
 }
 
 /** 全員に、1回ずつ番を回す。始める人は、回ごとにずれる。 */
@@ -359,23 +349,6 @@ function startTurn(state: MatchState, context: MatchContext): MatchState {
     phase: { kind: 'choosingSpot', sibling: id, spots, roll: null },
   };
 }
-
-/** 前の版で開いた地図が残っていれば、今の町に作り直す。 */
-export const renewTurn = (
-  state: MatchState,
-  context: MatchContext,
-): MatchState => {
-  const { phase } = state;
-  const isOld =
-    phase.kind === 'choosingSpot' &&
-    phase.spots.length !== context.catalog.town.squares.length;
-  return isOld
-    ? startTurn(
-        { ...state, upcoming: [phase.sibling, ...state.upcoming] },
-        context,
-      )
-    : state;
-};
 
 /** 自分の番に、サイコロを振る。進むためのアイテムを1つ使える。仕様031、032。 */
 export function roll(
@@ -442,9 +415,9 @@ export const reachableFrom = (
   before?: number,
 ): Reachable[] =>
   landingsOf(
-    spots.map(({ square, follows, calls = false }) => ({
+    spots.map(({ square, follows, calls = false, goal = false }) => ({
       square,
-      passable: follows,
+      passable: follows || goal,
       stayable: follows,
       calls,
     })),
@@ -477,9 +450,9 @@ export function go(
     (each) => each.square === square,
   );
   if (!spot) throw new RuleViolation('行けない場所です');
-  const { sceneId, kind, meets } = spot;
+  const { sceneId, kind, meets, goal } = spot;
   const effect =
-    sceneId === undefined
+    sceneId === undefined && !goal
       ? squareEffect(state, siblingOf(state, id), kind, context)
       : null;
   const { hand } = siblingOf(state, id);
@@ -504,6 +477,15 @@ export function go(
       pillars: addPillars(sibling.pillars, { siblings: MEETING }),
     }));
   }
+  // 自分の店に来てもらった人は、もうかる。仕様035。
+  const served = keepersOf(state, square, id, context);
+  for (const keeper of served) {
+    next = changeSibling(next, keeper, (sibling) => ({
+      ...sibling,
+      pillars: addPillars(sibling.pillars, { money: CUSTOM }),
+    }));
+  }
+  const { path } = siblingOf(state, id);
   const card = effect?.hand?.find((each) => !hand.includes(each));
   next = {
     ...next,
@@ -522,6 +504,9 @@ export function go(
           text: effect.happening.text,
           lucky: effect.happening.lucky,
         }),
+        ...(kind === 'pay' && !goal && path?.dream && { path }),
+        ...(served.length > 0 && { served }),
+        ...(goal && { goal }),
         ...(card && { card }),
         changes: {
           pillars: movedPillars(
@@ -533,6 +518,7 @@ export function go(
       },
     ],
   };
+  if (goal && path) return startTrial(next, id, context);
   if (sceneId === undefined) return proceed(next, context);
   const scenes =
     kind === 'family'
@@ -543,6 +529,96 @@ export function go(
     dealtScenes: [...state.dealtScenes, sceneId],
     phase: { kind: 'choosing', ...openRound(scenes) },
   };
+}
+
+/** そのマスに店を開いている、ほかのきょうだい。 */
+const keepersOf = (
+  { siblings }: MatchState,
+  square: number,
+  visitor: SiblingId,
+  { catalog }: MatchContext,
+): SiblingId[] =>
+  siblings.flatMap(({ id, path }) => {
+    const dream = dreamOf(path, catalog);
+    const isOpen =
+      dream?.keepsShop &&
+      (path?.stage ?? 0) >= OPENED &&
+      entranceOf(dream.places[1]) === square;
+    return isOpen && id !== visitor ? [id] : [];
+  });
+
+/** 目的地で、進路の試練に挑む。仕様035。 */
+function startTrial(
+  state: MatchState,
+  id: SiblingId,
+  context: MatchContext,
+): MatchState {
+  const { path, skills } = siblingOf(state, id);
+  if (!path) throw new RuleViolation('進路がありません');
+  const contest = contestOf(state, [id], context);
+  const ease = easeOf(skills[path.skill], path.stage);
+  return {
+    ...state,
+    phase: {
+      kind: 'trial',
+      sibling: id,
+      ...challengeOf(path, context.catalog),
+      mark: passMark(kindOf(contest.topic), ease),
+      ease,
+      contest,
+    },
+  };
+}
+
+/** 試練の結果。失敗しても何も下がらず、得意が育つ。仕様035。 */
+function finishTrial(
+  state: MatchState,
+  { sibling: id, place, trial, mark, contest }: Omit<PhaseOf<'trial'>, 'kind'>,
+  context: MatchContext,
+): MatchState {
+  const before = siblingOf(state, id);
+  if (!before.path) throw new RuleViolation('進路がありません');
+  const score = contest.scores[id] ?? NO_RECORD;
+  const succeeded = score >= mark;
+  const encore = succeeded && isAtTop(before.path);
+  const age = milestoneOf(state);
+  const path = succeeded ? advance(before.path) : before.path;
+  const salary = encore
+    ? salaryOf(before.path, age, context.catalog, context.random)
+    : {};
+  const skills = succeeded ? [] : [before.path.skill];
+  const next = changeSibling(state, id, (sibling) => ({
+    ...sibling,
+    path,
+    pillars: addPillars(sibling.pillars, salary),
+    skills: grow(sibling.skills, skills),
+  }));
+  return proceed(
+    {
+      ...next,
+      records: [
+        ...state.records,
+        {
+          milestone: age,
+          sibling: id,
+          type: 'tried',
+          place,
+          trial,
+          topic: contest.topic,
+          score,
+          mark,
+          succeeded,
+          path,
+          ...(encore && { encore }),
+          changes: {
+            pillars: movedPillars(before.pillars, siblingOf(next, id).pillars),
+            skills,
+          },
+        },
+      ],
+    },
+    context,
+  );
 }
 
 /** よいことが起きるハプニングの割合（仮）。 */
@@ -560,19 +636,20 @@ function squareEffect(
   readonly hand?: readonly Card[];
   readonly happening?: Happening;
 } {
-  const boosted = (changes: Changes) =>
-    withBoost(withBoost(changes, state.trend, TREND), sibling.focus, FOCUS);
+  const boosted = (changes: Changes) => withBoost(changes, state.trend, TREND);
   switch (kind) {
     case 'item':
       return sibling.hand.length < HAND.max
         ? { hand: draw(sibling.hand, random) }
         : { pillars: boosted({ money: 1 }) };
     case 'pay':
-      return { pillars: boosted({ money: 1 }) };
-    case 'study': {
-      const goal = catalog.goals.find(({ id }) => id === sibling.goalId);
-      return { skills: goal ? [goal.skill] : [] };
-    }
+      return {
+        pillars: boosted(
+          salaryOf(sibling.path, milestoneOf(state), catalog, random),
+        ),
+      };
+    case 'study':
+      return { skills: sibling.path ? [sibling.path.skill] : [] };
     case 'happening': {
       const age = milestoneOf(state);
       const lucky = random() < LUCK;
@@ -945,7 +1022,7 @@ const contestOf = (
   { random }: MatchContext,
 ): Contest => {
   const played = state.records.flatMap((each) =>
-    each.type === 'contested' ? [each.topic] : [],
+    each.type === 'contested' || each.type === 'tried' ? [each.topic] : [],
   );
   const { name } = chooseTopic(milestoneOf(state), played, random);
   return startContest(name, players);
@@ -1160,7 +1237,11 @@ export function submitScore(
   context: MatchContext,
 ): MatchState {
   const { phase } = state;
-  if (phase.kind !== 'showdown' && phase.kind !== 'familyEvent') {
+  if (
+    phase.kind !== 'showdown' &&
+    phase.kind !== 'familyEvent' &&
+    phase.kind !== 'trial'
+  ) {
     throw new RuleViolation(`今はできません: ${phase.kind}`);
   }
   if (!awaited(phase.contest).includes(id)) {
@@ -1168,6 +1249,9 @@ export function submitScore(
   }
   const { contest, ranking } = record(phase.contest, id, score, context.random);
   if (!ranking) return { ...state, phase: { ...phase, contest } };
+  if (phase.kind === 'trial') {
+    return finishTrial(state, { ...phase, contest }, context);
+  }
 
   const occasion: Occasion = phase.kind === 'showdown' ? 'showdown' : 'family';
   const next: MatchState = {
@@ -1267,18 +1351,11 @@ const weakestOf = (pillars: LifePillars): LifePillar =>
   );
 
 /** いちばん苦労している人。並んでいれば、いないことにする。 */
-const underdogOf = (
-  { siblings, lifeLength }: MatchState,
-  { goals }: LifeCatalog,
-): SiblingId | null => {
-  const totals = siblings.map((sibling) => {
-    const goal = goals.find(({ id }) => id === sibling.goalId);
-    const progress = goal ? progressOf(goal, sibling, lifeLength) : 'little';
-    return {
-      id: sibling.id,
-      total: scoreLife(sibling.pillars, progress).total,
-    };
-  });
+const underdogOf = ({ siblings }: MatchState): SiblingId | null => {
+  const totals = siblings.map(({ id, pillars, path }) => ({
+    id,
+    total: scoreLife(pillars, path?.stage ?? 0).total,
+  }));
   const least = Math.min(...totals.map(({ total }) => total));
   const [last, ...tied] = totals.filter(({ total }) => total === least);
   return last && tied.length === 0 ? last.id : null;
@@ -1300,7 +1377,7 @@ const sumChanges = (...all: readonly Changes[]): Changes =>
     ]),
   );
 
-/** 追い風の柱と、がんばる柱は、上がるときに多く上がる。仕様025、027。 */
+/** 追い風の柱は、上がるときに多く上がる。仕様025。 */
 const withBoost = (
   changes: Changes,
   pillar: LifePillar | null,
@@ -1460,7 +1537,7 @@ function reflect(
   const milestone = milestoneOf(state);
   // 最後の節目では、全力の上がり下がりが大きくなる。
   const finale = milestone === 65 ? ALL_OUT.finale : 0;
-  const underdog = milestone === 65 ? underdogOf(state, context.catalog) : null;
+  const underdog = milestone === 65 ? underdogOf(state) : null;
   const members = state.siblings
     .map(({ id }) => id)
     .filter((id) => Object.hasOwn(round.scenes, id));
@@ -1525,13 +1602,7 @@ function reflect(
           id === underdog ? { [weakestOf(sibling.pillars)]: SPRING_BACK } : {},
           mutual.includes(id) ? { siblings: MUTUAL_YIELD } : {},
         );
-    const changes = withBoost(
-      withBoost(earned, state.trend, TREND),
-      sibling.focus,
-      FOCUS,
-    );
-    const focused =
-      (sibling.focus && (earned[sibling.focus] ?? 0) > 0) || undefined;
+    const changes = withBoost(earned, state.trend, TREND);
     // 柱が上限か下限で止まった分は、アイテムの相手にしない。
     centers[id] = {
       pillar,
@@ -1564,7 +1635,6 @@ function reflect(
           support: missed ? 'missed' : choice.claim ? 'used' : 'none',
           effort,
           ...(failed && { failed }),
-          ...(focused && { focused }),
           ...(outcome.wheel && { wheel: outcome.wheel }),
           ...(own &&
             !isForOther(own.card) && {

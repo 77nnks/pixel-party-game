@@ -354,7 +354,7 @@ export const at5: readonly Episode[] = [
     5,
     {
       title: 'ブランコの順番',
-      place: 'shopping-street',
+      place: 'park',
       season: 'spring',
       when: '春、公園のブランコ',
       lines: [

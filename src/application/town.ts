@@ -16,6 +16,7 @@ import { reachableFrom } from '../domain/match/match.ts';
 import type { Spot } from '../domain/match/spots.ts';
 import { ADULT, findScene } from '../domain/match/scenes.ts';
 import type { MatchView } from '../domain/match/view.ts';
+import { destinationFrom, shortPathName } from './life-paths.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
 
 /** 町の地図での、場所の名前。仕様028。 */
@@ -26,6 +27,15 @@ export const PLACE_NAMES: Readonly<Record<Place, string>> = {
   'living-room': 'わが家',
   shop: 'お店',
   'one-room': 'アパート',
+  mountain: '山',
+  university: '大学',
+  library: '図書館',
+  hospital: '病院',
+  station: '駅',
+  stadium: '競技場',
+  park: '公園',
+  workshop: '工房',
+  hall: '文化会館',
 };
 
 /** 地図のマスに書く、短い名前。仕様032。 */
@@ -63,6 +73,8 @@ export interface Stop {
   /** 伸びそうな柱。伸びる道が多いものから2つまで。 */
   readonly rises: readonly LifePillar[];
   readonly follows: boolean;
+  /** 進路の目的地。止まると、試練に挑む。 */
+  readonly goal: boolean;
   readonly meets: readonly SiblingId[];
   /** 通るマス。 */
   readonly path: readonly number[];
@@ -71,7 +83,7 @@ export interface Stop {
 /** 四択のないマスで起きること。 */
 const effectOf = (
   kind: SquareKind,
-  { age, me }: Pick<MatchView, 'age' | 'me'>,
+  { me }: Pick<MatchView, 'me'>,
 ): { readonly title: string; readonly rises: readonly LifePillar[] } => {
   switch (kind) {
     case 'family':
@@ -82,11 +94,13 @@ const effectOf = (
         : { title: 'アイテムがいっぱい。代わりにお金', rises: ['money'] };
     case 'pay':
       return {
-        title: `${age < ADULT ? 'おこづかい' : 'お給料'}をもらう`,
+        title: me.path?.dream
+          ? `${shortPathName(me.path)}のお給料をもらう`
+          : 'おこづかいをもらう',
         rises: ['money'],
       };
     case 'study':
-      return { title: '目標に役立つ得意が育つ', rises: [] };
+      return { title: '進路の得意が育つ', rises: [] };
     case 'happening':
       return { title: 'いいことか、悪いことが起きる', rises: [] };
     default:
@@ -95,16 +109,27 @@ const effectOf = (
 };
 
 export const stopsOf = (
-  { task, age, me }: Pick<MatchView, 'task' | 'age' | 'me'>,
+  { task, me }: Pick<MatchView, 'task' | 'me'>,
   catalog: LifeCatalog,
 ): Stop[] =>
   task.kind !== 'chooseSpot'
     ? []
-    : task.reachable.map(({ square, kind, sceneId, follows, meets, path }) => {
-        const spot = { square, kind, follows, meets, path };
+    : task.reachable.map((each) => {
+        const { square, kind, sceneId, follows, meets, path } = each;
+        const goal = each.goal ?? false;
+        const spot = { square, kind, follows, goal, meets, path };
         const place = placeOfSquare(square);
+        const target = goal ? destinationFrom(me.path, square) : null;
+        if (target) {
+          return {
+            ...spot,
+            place,
+            title: `「${target.trial}」に挑む`,
+            rises: [],
+          };
+        }
         if (sceneId === undefined || kind === 'family') {
-          return { ...spot, place, ...effectOf(kind, { age, me }) };
+          return { ...spot, place, ...effectOf(kind, { me }) };
         }
         const { title, choices } = findScene(catalog, sceneId);
         const ups = choices.flatMap((choice) => swayOf(choice).up ?? []);
@@ -138,8 +163,11 @@ export const walkOf = (
   const at = trail.at(-1) ?? from;
   const left = Math.max(0, roll - trail.length);
   const before = [from, ...trail].at(-2);
-  const { follows = false, calls = false } =
-    spots.find(({ square }) => square === at) ?? {};
+  const {
+    follows = false,
+    calls = false,
+    goal = false,
+  } = spots.find(({ square }) => square === at) ?? {};
   return {
     at,
     left,
@@ -158,7 +186,7 @@ export const walkOf = (
               path.length > 0 && (square !== from || path.length <= left),
           )
         : [],
-    canStop: left === 0 || follows || calls,
+    canStop: left === 0 || (trail.length > 0 && goal) || follows || calls,
   };
 };
 

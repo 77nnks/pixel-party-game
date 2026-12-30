@@ -1,4 +1,4 @@
-import { DIE } from '../match/board.ts';
+import { DIE, distancesTo } from '../match/board.ts';
 import {
   HAND,
   isForOther,
@@ -10,28 +10,35 @@ import { priceOf } from '../match/price.ts';
 import type { Effort } from '../match/effort.ts';
 import {
   type Choice,
+  type Dream,
   type LifeCatalog,
-  type LifeGoal,
   LIFE_PILLARS,
-  type LifePillar,
   type Path,
+  type Skill,
 } from '../life-catalog/types.ts';
 import type { Action } from '../match/action.ts';
+import { isAtTop } from '../match/life-path.ts';
 import { loveProspect, reachableFrom } from '../match/match.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
 import type { Spot } from '../match/spots.ts';
 import type { MatchView } from '../match/view.ts';
 import { TOPICS } from '../minigame/topics.ts';
+import { trialScore } from '../minigame/trial.ts';
 import { LOVE_REWARDS, type LoveChoice } from '../romance/bond.ts';
 import { type Random, type SiblingId } from '../shared/types.ts';
 import type { Personality } from './personality.ts';
 
 /** 大きいほど、性格に合う道へ選択が集まる（仮）。 */
 const FOCUS = 1.2;
-const GOAL_PILLAR = 0.6;
 const GOAL_SKILL = 0.8;
-/** 今年がんばる柱に合う道、前の続き、きょうだいに会えることの、うれしさ（仮）。 */
-const FOCUS_PILLAR = 0.8;
+/** 目的地に着くことと、1マス近づくことの、うれしさ（仮）。仕様035。 */
+const ARRIVAL = 4;
+const CLOSER = 0.35;
+/** いちばん上まで進んだ後の、目的地のうれしさ（仮）。給料だけのため、遠回りはしない。 */
+const ENCORE = 2;
+/** 今の進路を続けたい気持ち（仮）。 */
+const LOYALTY = 3;
+/** 前の続きと、きょうだいに会えることの、うれしさ（仮）。 */
 const FOLLOW_UP = 1;
 const MEETING = 0.8;
 
@@ -67,61 +74,76 @@ const weightedPick = <T>(
   return items[index] ?? pick(items, random);
 };
 
-/** その道で起きそうなことを、性格の好みと自分の目標で見積もる。 */
+/** その道で起きそうなことを、性格の好みと自分の進路で見積もる。 */
 const attraction = (
   way: Path,
   personality: Pick<Personality, 'likes'>,
-  goal: LifeGoal | undefined,
-  focus: LifePillar | null = null,
+  wanted: Skill | undefined,
 ): number => {
   const price = priceOf(way);
   const total = way.aftermaths.reduce(
     (sum, { pillars }) =>
       sum +
       LIFE_PILLARS.reduce((inner, pillar) => {
-        const wish =
-          (goal?.pillar === pillar ? GOAL_PILLAR : 0) +
-          (focus === pillar ? FOCUS_PILLAR : 0);
-        return (
-          inner +
-          ((pillars[pillar] ?? 0) + (price[pillar] ?? 0)) *
-            (personality.likes[pillar] + wish)
-        );
+        const change = (pillars[pillar] ?? 0) + (price[pillar] ?? 0);
+        return inner + change * personality.likes[pillar];
       }, 0),
     0,
   );
-  const skill = goal && way.grows.includes(goal.skill) ? GOAL_SKILL : 0;
+  const skill = wanted && way.grows.includes(wanted) ? GOAL_SKILL : 0;
   return total / way.aftermaths.length + skill;
 };
 
 /** 四択のないマスの、うれしさ（仮）。柱が動くものは、好みで決まる。仕様032。 */
 const SQUARE_APPEAL = { item: 2, study: 2, happening: 0.4 } as const;
 
+/** 給料の高さが、夢を選ぶ気持ちに効く割合（仮）。 */
+const AMBITION = 0.2;
+
+/** 目的地までの、残りのマス数。 */
+const waysToGoal = ({ task }: MatchView): readonly number[] => {
+  const goal =
+    task.kind === 'chooseSpot' ? task.spots.find((each) => each.goal) : null;
+  return goal ? distancesTo(goal.square) : [];
+};
+
+/** 夢に向いているか。よく動く柱が、好みに合うほど大きい（仮）。 */
+const dreamAppeal = (
+  { skill, pay }: Dream,
+  { skills }: MatchView['me'],
+  { likes }: Personality,
+): number =>
+  skills[skill] / 3 +
+  (AMBITION *
+    (pay.amounts.at(-1) ?? []).reduce((sum, each) => sum + each, 0) *
+    likes.money) /
+    (pay.amounts.at(-1)?.length ?? 1) +
+  (pay.aside ? pay.aside.change * likes[pay.aside.pillar] : 0);
+
 /** そのマスに止まりたい気持ち。 */
 const spotAppeal = (
-  { kind, sceneId, follows, meets }: Spot,
+  { square, kind, sceneId, follows, meets, goal }: Spot,
   view: MatchView,
   catalog: LifeCatalog,
   personality: Personality,
 ): number => {
   const { me } = view;
-  const goal = catalog.goals.find(({ id }) => id === me.goalId);
   const meeting = meets.length > 0 ? MEETING * personality.likes.siblings : 0;
+  const isDone = me.path !== null && isAtTop(me.path);
+  if (goal) return (isDone ? ENCORE : ARRIVAL) + meeting;
+  const near = isDone ? 0 : -CLOSER * (waysToGoal(view)[square] ?? 0);
   if (sceneId !== undefined) {
     const ways = findScene(catalog, sceneId)
       .choices.filter((choice) => isAvailable(choice, me, view.support))
-      .map((choice) => attraction(choice, personality, goal, me.focus));
-    return Math.max(...ways) + (follows ? FOLLOW_UP : 0) + meeting;
+      .map((choice) => attraction(choice, personality, me.path?.skill));
+    return Math.max(...ways) + (follows ? FOLLOW_UP : 0) + meeting + near;
   }
   if (kind === 'item' || kind === 'study' || kind === 'happening') {
-    return SQUARE_APPEAL[kind] + meeting;
+    return SQUARE_APPEAL[kind] + meeting + near;
   }
   const pillar = kind === 'pay' ? 'money' : 'freeTime';
-  const wish =
-    (goal?.pillar === pillar ? GOAL_PILLAR : 0) +
-    (me.focus === pillar ? FOCUS_PILLAR : 0) +
-    (view.trend === pillar ? 1 : 0);
-  return personality.likes[pillar] + wish + meeting;
+  const wish = view.trend === pillar ? 1 : 0;
+  return personality.likes[pillar] + wish + meeting + near;
 };
 
 /** 番の始めに使うアイテムを選ぶ。使わないならnull。 */
@@ -226,27 +248,19 @@ export function decide(
 ): Action | null {
   const { task, me } = view;
   switch (task.kind) {
-    case 'chooseGoal': {
-      const goals = catalog.goals.filter(({ id }) =>
-        me.goalCandidates.includes(id),
-      );
+    case 'choosePath': {
       const goal = weightedPick(
-        goals,
-        ({ pillar }) => personality.likes[pillar],
-        random,
-      );
-      return { kind: 'chooseGoal', goalId: goal.id };
-    }
-    case 'chooseFocus': {
-      const goal = catalog.goals.find(({ id }) => id === me.goalId);
-      const pillar = weightedPick(
         task.options,
-        (option) =>
-          personality.likes[option] +
-          (goal?.pillar === option ? GOAL_PILLAR : 0),
+        (option) => {
+          const dream = catalog.dreams.find(({ id }) => id === option);
+          return (
+            (option === task.current ? LOYALTY : 0) +
+            (dream ? dreamAppeal(dream, me, personality) : 0)
+          );
+        },
         random,
       );
-      return { kind: 'chooseFocus', pillar };
+      return { kind: 'choosePath', goal };
     }
     case 'chooseSpot': {
       if (task.reachable.length === 0) {
@@ -261,12 +275,11 @@ export function decide(
       return { kind: 'go', square: spot.square };
     }
     case 'chooseScene': {
-      const goal = catalog.goals.find(({ id }) => id === me.goalId);
       const choices = findScene(catalog, task.sceneId).choices.filter(
         (choice) => isAvailable(choice, me, view.support),
       );
       const score = (choice: Choice) =>
-        attraction(choice, personality, goal, me.focus) +
+        attraction(choice, personality, me.path?.skill) +
         (choice.claim ? personality.claim : 0) +
         (choice.yields ? personality.yield : 0);
       const choice = weightedPick(choices, score, random);
@@ -316,7 +329,9 @@ export function decide(
     case 'playMinigame':
       return {
         kind: 'play',
-        score: playMinigame(view.contest?.topic ?? '', random),
+        score: task.trial
+          ? trialScore(task.trial.mark, task.trial.ease, random)
+          : playMinigame(view.contest?.topic ?? '', random),
       };
     case 'askForHelp': {
       const [first] = [...task.candidates].sort(

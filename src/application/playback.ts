@@ -82,12 +82,14 @@ const isBigLove = (record: LifeRecord, me: SiblingId): boolean =>
   record.choice === 'confess' ||
   record.choice === 'marry';
 
-/** 出来事が続けて始まるだけなら、止まったことは別に見せない。仕様032。 */
-const isQuiet = (record: LifeRecord): boolean =>
-  record.type === 'landed' &&
-  (record.kind === 'event' || record.kind === 'family') &&
-  !record.used &&
-  record.met.length === 0;
+/** 出来事か試練が続けて始まるだけなら、止まったことは別に見せない。進路は、右の欄でわかる。仕様032、035。 */
+export const isQuiet = (record: LifeRecord): boolean =>
+  record.type === 'headed' ||
+  (record.type === 'landed' &&
+    (record.kind === 'event' || record.kind === 'family' || !!record.goal) &&
+    !record.used &&
+    !record.served &&
+    record.met.length === 0);
 
 export function nextBeat(
   view: MatchView,
@@ -115,12 +117,13 @@ export function nextBeat(
 
   const [first] = pending;
   if (first === undefined) {
-    // 目標を選び終えて、ほかの人を待っている間は、まだ生まれたばかり。
+    // 始めの進路を選び終えて、ほかの人を待っている間は、まだ生まれたばかり。
     const isBorn =
-      ['chooseFocus', 'chooseSpot', 'chooseScene'].includes(task.kind) ||
+      ['chooseSpot', 'chooseScene'].includes(task.kind) ||
       view.onMap ||
       turn ||
-      records.length > 0;
+      view.contest ||
+      records.some(({ type }) => type !== 'headed');
     if (!isBorn) return { kind: 'now' };
     const growing = grow(view.age);
     if (growing) return growing;

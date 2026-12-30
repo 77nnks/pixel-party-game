@@ -33,6 +33,15 @@ export const PLACES = [
   'one-room',
   'office',
   'shop',
+  'mountain',
+  'university',
+  'library',
+  'hospital',
+  'station',
+  'stadium',
+  'park',
+  'workshop',
+  'hall',
 ] as const;
 export type Place = (typeof PLACES)[number];
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;

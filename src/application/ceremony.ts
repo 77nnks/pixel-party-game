@@ -2,11 +2,11 @@ import { LIFE_PILLARS, type LifePillar } from '../domain/life-catalog/types.ts';
 import type { SiblingId } from '../domain/shared/types.ts';
 import type { LifeResult } from './results.ts';
 
-/** 結果発表の1段。柱、目標、順位の順に見せる。仕様021。 */
-export type CeremonyStep = LifePillar | 'goal' | 'rank';
+/** 結果発表の1段。柱、夢、順位の順に見せる。仕様021。 */
+export type CeremonyStep = LifePillar | 'dream' | 'rank';
 export const CEREMONY: readonly CeremonyStep[] = [
   ...LIFE_PILLARS,
-  'goal',
+  'dream',
   'rank',
 ];
 
@@ -28,11 +28,11 @@ export const ceremonyAt = (
   at: number,
 ): CeremonyRow[] => {
   const shown = CEREMONY.slice(0, at + 1);
-  return results.map(({ id, pillars, goal, rank }) => {
+  return results.map(({ id, pillars, dream, rank }) => {
     const parts = shown.flatMap((step) =>
       step === 'rank'
         ? []
-        : [{ step, points: step === 'goal' ? goal : pillars[step] }],
+        : [{ step, points: step === 'dream' ? dream : pillars[step] }],
     );
     return {
       id,

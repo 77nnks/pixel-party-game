@@ -34,7 +34,23 @@ export interface Player {
   readonly decide: Decide;
 }
 
-/** 目標と性格に合わせて、考えて選ぶ人。 */
+/** 始めから決めた夢へ、まっすぐ進む人。 */
+export const headingFor = (
+  dream: string,
+  personality: Personality,
+  id: string,
+): Player => {
+  const skill = lifeCatalog.dreams.find((each) => each.id === dream)?.skill;
+  return {
+    id,
+    decide: (view, random) =>
+      view.task.kind === 'choosePath'
+        ? { kind: 'choosePath', goal: (view.age < 18 ? skill : dream) ?? '' }
+        : decide(view, lifeCatalog, personality, random),
+  };
+};
+
+/** 進路と性格に合わせて、考えて選ぶ人。 */
 export const thinker = (
   personality: Personality,
   id: string = personality.id,
@@ -43,7 +59,7 @@ export const thinker = (
   decide: (view, random) => decide(view, lifeCatalog, personality, random),
 });
 
-/** 幸せ点と目標がいちばん伸びそうな道を、毎回計算して選ぶ人。 */
+/** 幸せ点と進路の得意がいちばん伸びそうな道を、毎回計算して選ぶ人。 */
 export const planner = (id = '計算'): Player => ({
   id,
   decide: (view, random) => {
@@ -51,7 +67,6 @@ export const planner = (id = '計算'): Player => ({
     if (task.kind !== 'chooseScene') {
       return decide(view, lifeCatalog, EASYGOING, random);
     }
-    const goal = lifeCatalog.goals.find((each) => each.id === me.goalId);
     const gainOf = (way: Path) => {
       const skill = way.helpfulSkill ? me.skills[way.helpfulSkill] : 0;
       const price = priceOf(way);
@@ -60,15 +75,14 @@ export const planner = (id = '計算'): Player => ({
         gain: LIFE_PILLARS.reduce((sum, pillar) => {
           const change = (pillars[pillar] ?? 0) + (price[pillar] ?? 0);
           const after = changePillar(me.pillars, pillar, change)[pillar];
-          const wish = goal?.pillar === pillar ? change : 0;
-          return (
-            sum + pillarPoints(after) - pillarPoints(me.pillars[pillar]) + wish
-          );
+          return sum + pillarPoints(after) - pillarPoints(me.pillars[pillar]);
         }, 0),
       }));
       const whole = chances.reduce((sum, { weight }) => sum + weight, 0);
       const gain = chances.reduce((sum, c) => sum + c.weight * c.gain, 0);
-      return gain / whole + (goal && way.grows.includes(goal.skill) ? 2 : 0);
+      return (
+        gain / whole + (me.path && way.grows.includes(me.path.skill) ? 1.5 : 0)
+      );
     };
     const [best] = findScene(lifeCatalog, task.sceneId)
       .choices.filter((choice) => isAvailable(choice, me, support))
@@ -83,21 +97,28 @@ export const planner = (id = '計算'): Player => ({
   },
 });
 
-/** どの選択肢も同じ割合で、無作為に選ぶ人。ミニゲームは、ふつうに遊ぶ。 */
+/** 四択と道を、無作為に選ぶ人。目的地に届くときは止まる。ミニゲームは、ふつうに遊ぶ。 */
 export const wanderer = (id = '無作為'): Player => ({
   id,
   decide: (view, random) => {
     const { task, me, support } = view;
     const coin = random() < 0.5;
     switch (task.kind) {
-      case 'chooseGoal':
-        return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };
-      case 'chooseFocus':
-        return { kind: 'chooseFocus', pillar: pick(task.options, random) };
+      case 'choosePath':
+        return {
+          kind: 'choosePath',
+          goal: task.current ?? pick(task.options, random),
+        };
       case 'chooseSpot':
         return task.reachable.length === 0
           ? { kind: 'roll' }
-          : { kind: 'go', square: pick(task.reachable, random).square };
+          : {
+              kind: 'go',
+              square: (
+                task.reachable.find(({ goal }) => goal) ??
+                pick(task.reachable, random)
+              ).square,
+            };
       case 'chooseScene': {
         const open = findScene(lifeCatalog, task.sceneId).choices.filter(
           (choice) => isAvailable(choice, me, support),

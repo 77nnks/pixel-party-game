@@ -220,7 +220,7 @@ export const at45: readonly Episode[] = [
     45,
     {
       title: '45歳の、発表会',
-      place: 'classroom',
+      place: 'hall',
       season: 'winter',
       when: '冬、音楽教室の廊下',
       lines: [
