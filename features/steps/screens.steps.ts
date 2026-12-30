@@ -157,6 +157,15 @@ export const openFresh = async (
     },
     Object.entries({ ...world.stored, ...stored }),
   );
+  // 運で結果が変わらないように、画面の中の乱数を決めておく。
+  await page.addInitScript(() => {
+    let state = 1;
+    Math.random = () => {
+      const { nextRandom } = window as { nextRandom?: number };
+      state = (state * 1103515245 + 12345) % 2 ** 31;
+      return nextRandom ?? state / 2 ** 31;
+    };
+  });
   await world.preparePage?.(page);
   assert.ok(server);
   await page.goto(`http://${server.address}:${server.port}/${query}`);
