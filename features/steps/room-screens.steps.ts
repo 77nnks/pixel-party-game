@@ -6,9 +6,8 @@ import { openFresh, type ScreenWorld, SLOW } from './screens.steps.ts';
 interface RoomWorld extends ScreenWorld {
   host: Page;
   guests: Page[];
-  goal: string;
+  path: string;
   address: string;
-  pillar: string;
   disconnectedAt: number;
 }
 const names = ['あき', 'はる', 'なつ', 'ふゆ'];
@@ -24,11 +23,11 @@ const hostBadge = (page: Page) =>
   page.locator('.sibling').filter({ hasText: 'あき' });
 const choose = async (page: Page) => {
   const choice = page.locator('.choices .choice').first();
-  const goal = await choice.locator('b').innerText();
+  const path = await choice.locator('b').innerText();
   await choice.click();
   await choice.click();
-  await page.locator('.my-goal').filter({ hasText: goal }).waitFor();
-  return goal;
+  await page.locator('.my-goal').filter({ hasText: path }).waitFor();
+  return path;
 };
 
 Given(
@@ -103,12 +102,12 @@ Then(
     assert.equal(families.size, 1);
   },
 );
-When('あきが目標を決めて画面を閉じる', SLOW, async function (this: RoomWorld) {
-  this.goal = await choose(this.host);
+When('あきが進路を決めて画面を閉じる', SLOW, async function (this: RoomWorld) {
+  this.path = await choose(this.host);
   await this.host.close();
 });
 Then(
-  '残った全員にあきの通信切れが見え、はるは目標を決められる',
+  '残った全員にあきの通信切れが見え、はるは進路を決められる',
   SLOW,
   async function (this: RoomWorld) {
     for (const guest of this.guests)
@@ -130,12 +129,12 @@ When(
   },
 );
 Then(
-  'あきの目標が残り、全員にあきの復帰が見える',
+  'あきの進路が残り、全員にあきの復帰が見える',
   SLOW,
   async function (this: RoomWorld) {
     await this.host
       .locator('.my-goal')
-      .filter({ hasText: this.goal })
+      .filter({ hasText: this.path })
       .waitFor();
     await hostBadge(this.host).getByText('あなた', { exact: true }).waitFor();
     for (const guest of this.guests)
@@ -144,7 +143,7 @@ Then(
 );
 
 When(
-  'あきが目標を選ぶ前に切断し、はるだけが目標を決める',
+  'あきが進路を選ぶ前に切断し、はるだけが進路を決める',
   SLOW,
   async function (this: RoomWorld) {
     await this.host.locator('.choices .choice').first().waitFor();
@@ -174,36 +173,27 @@ When(
   },
 );
 Then(
-  'あきには目標があり、5歳の方針を自分で決められる',
+  'あきには進路があり、5歳の番を自分で進められる',
   SLOW,
   async function (this: RoomWorld) {
     const page = this.host;
     await page.locator('.my-goal').waitFor();
-    assert.match(await page.locator('.my-goal').innerText(), /^目標: .+/);
-    const choice = page.locator('.focuses .choice').first();
-    await choice.waitFor({ timeout: 15000 });
-    this.pillar = await choice.locator('b').innerText();
-    await choice.click();
-    await choice.click();
-    await choice.waitFor({ state: 'hidden' });
+    this.path = await page.locator('.my-goal').innerText();
+    assert.match(this.path, /^.+の道 ☆{4}$/);
+    await page.locator('.town .tile').first().waitFor({ timeout: 15000 });
+    const roll = page.getByRole('button', { name: /サイコロを振る$/ });
+    await roll.click({ timeout: 15000 });
+    await page.locator('.pad').waitFor();
   },
 );
-Then(
-  'はるが決めるまではあきの方針は見えず、決めると両方の端末に見える',
-  SLOW,
-  async function (this: RoomWorld) {
-    const [haru] = this.guests;
-    assert.ok(haru);
-    const choice = haru.locator('.focuses .choice').last();
-    await choice.waitFor();
-    await hostBadge(haru).getByText('✓ 決めた', { exact: true }).waitFor();
-    assert.equal(await hostBadge(haru).locator('.focus').count(), 0);
-    await choice.click();
-    await choice.click();
-    for (const page of [this.host, haru]) {
-      await hostBadge(page)
-        .getByText('★' + this.pillar, { exact: true })
-        .waitFor();
-    }
-  },
-);
+Then('両方の端末に、同じ進路が見える', SLOW, async function (this: RoomWorld) {
+  const [haru] = this.guests;
+  assert.ok(haru);
+  const shown = await Promise.all(
+    [this.host, haru].map((page) =>
+      hostBadge(page).locator('.path').innerText(),
+    ),
+  );
+  assert.equal(shown[0], shown[1]);
+  assert.ok(this.path.startsWith(shown[0]?.split(' ')[0] ?? '違う'));
+});

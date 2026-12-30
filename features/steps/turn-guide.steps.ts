@@ -239,8 +239,7 @@ Given(
     const life = (id: string, total: number, rank: number): LifeResult => ({
       id,
       name: id,
-      goalId: '',
-      progress: 'achieved',
+      path: { skill: 'craft', dream: 'own-shop', stage: 4, encores: 0 },
       pillars: {
         work: total - 25,
         money: 4,
@@ -248,7 +247,7 @@ Given(
         siblings: 2,
         freeTime: 1,
       },
-      goal: 15,
+      dream: 15,
       total,
       rank,
     });
@@ -258,14 +257,14 @@ Given(
 When('結果発表を1段ずつ進める', function (this: GuideWorld) {
   this.steps = CEREMONY.map((_, at) => ceremonyAt(this.results, at));
 });
-Then('5 つの柱、目標、順位の順に見える', function (this: GuideWorld) {
-  assert.deepEqual(CEREMONY.slice(5), ['goal', 'rank']);
+Then('5 つの柱、夢、順位の順に見える', function (this: GuideWorld) {
+  assert.deepEqual(CEREMONY.slice(5), ['dream', 'rank']);
   assert.deepEqual(
     this.steps.map(([row]) => row?.parts.length),
     [1, 2, 3, 4, 5, 6, 6],
   );
 });
-Then('目標を見せるまで、目標の点は合計に入らない', function (this: GuideWorld) {
+Then('夢を見せるまで、夢の点は合計に入らない', function (this: GuideWorld) {
   assert.deepEqual(
     this.steps.slice(4, 6).map(([row]) => row?.total),
     [45, 60],

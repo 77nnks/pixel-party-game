@@ -125,7 +125,7 @@ Then(
         life.total,
         Object.values(life.pillars).reduce(
           (sum, points) => sum + points,
-          life.goal,
+          life.dream,
         ),
       );
       assert.equal(
@@ -147,7 +147,7 @@ Then(
           await article.locator('dl dd').allTextContents(),
           LIFE_PILLARS.map((key) => String(life.pillars[key])),
         );
-        await article.getByText('（' + life.goal + '点）').waitFor();
+        await article.getByText('（' + life.dream + '点）').waitFor();
         assert.equal(
           await article.locator('.total').innerText(),
           '幸せ点 ' + life.total,
@@ -162,21 +162,21 @@ When('全員が結果発表の後でもう一度遊ぶ', async function (this: M
     await page.getByRole('button', { name: 'もう一度、同じ部屋で' }).click();
 });
 Then(
-  '同じ部屋の全員が新しい人生の目標を選べる',
+  '同じ部屋の全員が新しい人生の進路を選べる',
   async function (this: MatchWorld) {
     for (const { page } of this.devices)
       await page.locator('.choices .choice').first().waitFor();
     for (const { room, page } of this.devices) {
       assert.equal(room?.code, this.code);
       assert.equal(room?.play?.number, 2);
-      assert.equal(room?.play?.view.task.kind, 'chooseGoal');
+      assert.equal(room?.play?.view.task.kind, 'choosePath');
       assert.equal(room?.play?.results, null);
       assert.equal(room?.play?.view.records.length, 0);
       assert.deepEqual(
         room?.members.map((member) => member.id),
         this.players,
       );
-      assert.equal(await page.locator('.choices .choice').count(), 3);
+      assert.equal(await page.locator('.choices .choice').count(), 5);
     }
   },
 );

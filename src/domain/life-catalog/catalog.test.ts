@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { ENTRANCES } from '../match/board.ts';
 import { MILESTONES } from '../shared/types.ts';
+import { SKILLS } from './types.ts';
 import { lifeCatalog } from './catalog.ts';
 
-const { families, goals, scenes } = lifeCatalog;
+const { directions, dreams, families, scenes } = lifeCatalog;
 const choices = scenes.flatMap((scene) =>
   scene.choices.map((choice) => ({ scene, choice })),
 );
@@ -103,13 +105,42 @@ describe('一生のつながり', () => {
   });
 });
 
-describe('家族と目標', () => {
-  it('家族は6種類、目標は6つある', () => {
+describe('家族と進路', () => {
+  it('家族は6種類、方向は5つ、夢は方向ごとに2つある', () => {
     expect(families).toHaveLength(6);
-    expect(goals).toHaveLength(6);
+    expect(directions.map(({ skill }) => skill)).toEqual([...SKILLS]);
+    for (const skill of SKILLS) {
+      expect(dreams.filter((each) => each.skill === skill)).toHaveLength(2);
+    }
   });
 
-  it('目標の中心になる柱は、5つともそろっている', () => {
-    expect(new Set(goals.map(({ pillar }) => pillar)).size).toBe(5);
+  it('夢の目的地は、続けて同じ場所にならない', () => {
+    for (const dream of dreams) {
+      const direction = directions.find(({ skill }) => skill === dream.skill);
+      const places = [...(direction?.places ?? []), ...dream.places];
+      places.forEach((place, i) => {
+        expect(place, dream.id).not.toBe(places[i - 1]);
+      });
+      expect(dream.places[0]).not.toBe(dream.places[1]);
+    }
+  });
+
+  it('どの夢も、4つの段階まで給料が決まっていて、いちばん上がいちばん高い', () => {
+    for (const { id, pay } of dreams) {
+      expect(pay.amounts, id).toHaveLength(5);
+      const averages = pay.amounts.map(
+        (each) => each.reduce((sum, amount) => sum + amount, 0) / each.length,
+      );
+      expect(averages.at(-1), id).toBe(Math.max(...averages));
+    }
+  });
+
+  it('15の場所のどこにも、出来事がある', () => {
+    for (const place of ENTRANCES.keys()) {
+      expect(
+        scenes.some((scene) => scene.place === place),
+        place,
+      ).toBe(true);
+    }
   });
 });

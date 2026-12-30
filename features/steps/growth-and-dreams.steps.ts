@@ -7,10 +7,9 @@ import { lifeCatalog } from '../../src/domain/life-catalog/catalog.ts';
 import {
   LIFE_PILLARS,
   type Choice,
-  type LifeGoal,
   type Scene,
 } from '../../src/domain/life-catalog/types.ts';
-import { choose, startMatch } from '../../src/domain/match/match.ts';
+import { choose } from '../../src/domain/match/match.ts';
 import type {
   MatchState,
   Sibling,
@@ -29,7 +28,7 @@ import {
   begin,
   catalogOf,
   choice,
-  chooseGoals,
+  choosePaths,
   contextOf,
   find,
   fullScenes,
@@ -45,7 +44,6 @@ interface GrowthWorld extends World {
   goodRates: Record<string, number>;
   fewest: number;
   results: readonly LifeResult[];
-  goals: readonly LifeGoal[];
   personality: string;
   counts: Record<string, number>;
   scene: Scene;
@@ -87,7 +85,7 @@ When(
         ...fullScenes.filter(({ milestone }) => milestone !== 5),
       ]),
     );
-    const state = chooseGoals(begin(3, context), context);
+    const state = choosePaths(begin(3, context), context);
     assert.equal(find(state, name).skills.craft, this.craft[name]);
     this.state = SIBLINGS.reduce(
       (next, id) => choose(next, id, helpAtBakery.id, context),
@@ -250,51 +248,9 @@ Then(
   },
 );
 
-// ---- 007 目標と幸せ点 ----
+// ---- 007 夢と幸せ点 ----
 
-const newMatch = (seed: number) =>
-  startMatch(
-    {
-      lifeLength: 'short',
-      siblings: SIBLINGS.map((name) => ({ id: name, name })),
-    },
-    { catalog: lifeCatalog, random: seededRandom(seed) },
-  );
-const goalOf = (id: string | null): LifeGoal =>
-  lifeCatalog.goals.find((goal) => goal.id === id) ?? assert.fail(String(id));
-
-When(
-  '{string} に人生の目標の候補が 3 つ配られる',
-  function (this: GrowthWorld, name: string) {
-    this.picks = Array.from({ length: 100 }, (_, seed) =>
-      find(newMatch(seed), name).goalCandidates.join(),
-    );
-  },
-);
-Then('3 つの目標の中心になる柱は、すべて違う', function (this: GrowthWorld) {
-  for (const candidates of this.picks) {
-    const pillars = candidates.split(',').map((id) => goalOf(id).pillar);
-    assert.equal(new Set(pillars).size, 3);
-  }
-});
-
-Given(
-  '同じ目標が、「短め」と「じっくり」の対戦で配られた',
-  function (this: GrowthWorld) {
-    this.goals = lifeCatalog.goals;
-  },
-);
-When('目標をかなえる条件を比べる', function (this: GrowthWorld) {
-  assert.ok(this.goals.length > 0);
-});
-Then('「じっくり」のほうが、必要な段階が高い', function (this: GrowthWorld) {
-  // 柱は10段階で止まるので、得意の段階で差をつける。
-  for (const { skillLevel, pillarLevel } of this.goals) {
-    assert.ok(skillLevel.long > skillLevel.short);
-    assert.ok(pillarLevel.long >= pillarLevel.short);
-  }
-});
-
+const SHOP = 'own-shop';
 const played = lastOf(
   playMatch(
     (['dreamer', 'caring', 'competitive'] as const).map((id, i) =>
@@ -307,13 +263,13 @@ When('全員の一生が終わる', function (this: GrowthWorld) {
   this.state ??= played;
   this.results = resultsOf(this.state) ?? assert.fail();
 });
-Then('全員の、5つの柱の点と目標の点が見える', function (this: GrowthWorld) {
+Then('全員の、5つの柱の点と夢の点が見える', function (this: GrowthWorld) {
   assert.equal(this.results.length, 3);
-  for (const { pillars, goal, total } of this.results) {
+  for (const { pillars, dream, total } of this.results) {
     const points = LIFE_PILLARS.map((pillar) => pillars[pillar]);
     assert.equal(points.length, 5);
     assert.equal(
-      points.reduce((sum, point) => sum + point, goal),
+      points.reduce((sum, point) => sum + point, dream),
       total,
     );
   }
@@ -358,90 +314,52 @@ Then(
   },
 );
 Then(
-  '{string} の柱の段階、目標、目標の点は見えない',
+  '{string} の柱の段階と得意は見えない',
   function (this: GrowthWorld, name: string) {
     const other = this.view.others.find(({ id }) => id === name);
     assert.deepEqual(Object.keys(other ?? {}).sort(), [
       'bond',
       'cards',
       'decided',
-      'focus',
       'id',
       'name',
+      'path',
     ]);
     assert.equal(resultsOf(this.state), null);
   },
 );
 
 Given(
-  '{string} と {string} は、どちらも「自分の店を持つ」を目標に選んだ',
+  '{string} と {string} は、どちらも自分の店を持つ夢を 4 段階まで進めた',
   function (this: GrowthWorld, a: string, b: string) {
     this.state = {
       ...played,
-      siblings: played.siblings.map((sibling) => ({
-        ...sibling,
-        goalId: [a, b].includes(sibling.id) ? 'own-shop' : 'warm-home',
-      })),
-    };
-  },
-);
-Given('2 人とも目標をかなえた', function (this: GrowthWorld) {
-  this.state = {
-    ...this.state,
-    siblings: this.state.siblings.map((sibling) => ({
-      ...sibling,
-      pillars: { ...sibling.pillars, work: 8 },
-      skills: { ...sibling.skills, craft: 5 },
-    })),
-  };
-});
-Then(
-  '{string} と {string} に、目標の点が 15 点ずつ加わる',
-  function (this: GrowthWorld, a: string, b: string) {
-    for (const { id, goal } of this.results) {
-      if ([a, b].includes(id)) assert.equal(goal, 15);
-    }
-  },
-);
-Then('2 人が同じ目標だったことが、全員に見える', function (this: GrowthWorld) {
-  for (const id of SIBLINGS) {
-    const { me, others } = viewFor(this.state, id);
-    const goals = [me.goalId, ...others.map(({ goalId }) => goalId)];
-    assert.equal(goals.filter((goal) => goal === 'own-shop').length, 2);
-  }
-});
-
-const SHOP = '自分の店を持つ';
-Given(
-  '{string} は「自分の店を持つ」を目標に選んだ',
-  function (this: GrowthWorld, name: string) {
-    this.state = begin(3, contextOf());
-    this.picks = [name];
-  },
-);
-When(
-  '{string} も「自分の店を持つ」を選ぶ',
-  function (this: GrowthWorld, name: string) {
-    this.picks = [...this.picks, name];
-    this.state = {
-      ...this.state,
-      siblings: this.state.siblings.map((sibling) =>
-        this.picks.includes(sibling.id)
-          ? { ...sibling, goalId: SHOP }
+      siblings: played.siblings.map((sibling) =>
+        [a, b].includes(sibling.id)
+          ? {
+              ...sibling,
+              path: { skill: 'craft', dream: SHOP, stage: 4, encores: 0 },
+            }
           : sibling,
       ),
     };
   },
 );
 Then(
-  'どちらにも、目標が重なったことは知らされない',
-  function (this: GrowthWorld) {
-    for (const id of this.picks) {
-      const { others } = viewFor(this.state, id);
-      assert.ok(!JSON.stringify(others).includes(SHOP));
+  '{string} と {string} に、夢の点が 15 点ずつ加わる',
+  function (this: GrowthWorld, a: string, b: string) {
+    for (const { id, dream } of this.results) {
+      if ([a, b].includes(id)) assert.equal(dream, 15);
     }
   },
 );
+Then('2 人が同じ夢だったことが、全員に見える', function (this: GrowthWorld) {
+  for (const id of SIBLINGS) {
+    const { me, others } = viewFor(this.state, id);
+    const dreams = [me, ...others].map(({ path }) => path?.dream);
+    assert.equal(dreams.filter((dream) => dream === SHOP).length, 2);
+  }
+});
 
 // ---- 016 コンピューターの選び方 ----
 
@@ -466,14 +384,17 @@ const quarrelContext = contextOf(
     { 5: 1 },
   ),
 );
-const quarrelView = (goals: Readonly<Record<string, string>> = {}) => {
-  const state = chooseGoals(begin(3, quarrelContext), quarrelContext);
+const quarrelView = (levels: Readonly<Record<string, number>> = {}) => {
+  const state = choosePaths(begin(3, quarrelContext), quarrelContext);
   return viewFor(
     {
       ...state,
       siblings: state.siblings.map((sibling) => ({
         ...sibling,
-        goalId: goals[sibling.id] ?? sibling.goalId,
+        pillars: {
+          ...sibling.pillars,
+          love: levels[sibling.id] ?? sibling.pillars.love,
+        },
       })),
     },
     'はる',
@@ -515,7 +436,7 @@ Then('ほかの選択も 1 回以上選ぶ', function (this: GrowthWorld) {
 });
 
 Given(
-  '{string} の目標だけが違う、2 つの対戦がある',
+  '{string} の柱だけが違う、2 つの対戦がある',
   function (this: GrowthWorld, name: string) {
     this.picks = [name];
   },
@@ -524,8 +445,8 @@ When(
   /^どちらの対戦でも、同じ偶然で "[^"]*" に選ばせる$/,
   function (this: GrowthWorld) {
     const [name = ''] = this.picks;
-    this.picks = ['自分の店を持つ', '家族を支え続ける'].map((goalId) =>
-      thinkAs(quarrelView({ [name]: goalId }), 'competitive', 100).join(),
+    this.picks = [0, 9].map((level) =>
+      thinkAs(quarrelView({ [name]: level }), 'competitive', 100).join(),
     );
   },
 );

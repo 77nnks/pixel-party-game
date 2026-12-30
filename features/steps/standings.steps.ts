@@ -27,7 +27,7 @@ import {
 } from '../../tests/computer-match.ts';
 import {
   begin,
-  chooseGoalsOnly,
+  choosePathsOnly,
   contextOf,
   withPillars,
 } from '../../tests/match-fixture.ts';
@@ -37,7 +37,6 @@ import {
   savedAt,
   type ScreenWorld,
   seenAll,
-  skipText,
   SLOW,
 } from './screens.steps.ts';
 
@@ -51,7 +50,7 @@ interface StandingsWorld extends World {
 }
 
 const context = contextOf();
-const started = () => chooseGoalsOnly(begin(3, context), context);
+const started = () => choosePathsOnly(begin(3, context), context);
 const rowOf = (rows: readonly StandingRow[] | undefined, name: string) =>
   rows?.find(({ id }) => id === name) ?? assert.fail(name);
 
@@ -95,10 +94,11 @@ Given(
   },
 );
 Given(
-  '{string} は目標の条件を満たし、柱の合計は {int} 点である',
+  '{string} の夢は 4 段階まで進み、柱の合計は {int} 点である',
   function (this: StandingsWorld, name: string, points: number) {
-    // 目標「自分の店を持つ」は、仕事が6段階、手先が2段階。
     const state = withPillars(started(), name, { work: 6 });
+    const before = keepStanding(state, 5).standings?.at(-1);
+    assert.equal(before?.points[name], points);
     this.state = keepStanding(
       {
         ...state,
@@ -106,15 +106,18 @@ Given(
           sibling.id === name
             ? {
                 ...sibling,
-                goalId: '自分の店を持つ',
-                skills: { ...sibling.skills, craft: 2 },
+                path: {
+                  skill: 'craft',
+                  dream: 'own-shop',
+                  stage: 4,
+                  encores: 0,
+                } as const,
               }
             : sibling,
         ),
       },
       5,
     );
-    assert.equal(this.state.standings?.at(-1)?.points[name], points);
   },
 );
 Given('3 人の対戦が始まったところである', function (this: StandingsWorld) {
@@ -134,11 +137,11 @@ Then(
   },
 );
 Then(
-  '{string} には、ほかの人の柱の段階と目標が見えない',
+  '{string} には、ほかの人の柱の段階と得意が見えない',
   function (this: StandingsWorld, viewer: string) {
     assert.equal(this.view.me.id, viewer);
     for (const other of this.view.others) {
-      assert.ok(!('pillars' in other) && !('goalId' in other));
+      assert.ok(!('pillars' in other) && !('skills' in other));
     }
     for (const standing of this.view.standings) {
       assert.deepEqual(Object.keys(standing).sort(), [
@@ -332,13 +335,6 @@ Then('全員の順位と点が、上から順に並ぶ', async function (this: S
     points.toSorted((a, b) => b - a),
   );
 });
-Then(
-  '目標の点がまだ入っていないことが見える',
-  async function (this: ScreenWorld) {
-    await skipText(this);
-    await this.page.getByText('秘密の目標の点は、まだ入っていません').waitFor();
-  },
-);
 When('「次へ」を押す', async function (this: ScreenWorld) {
   await this.page.getByRole('button', { name: '次へ', exact: true }).click();
 });

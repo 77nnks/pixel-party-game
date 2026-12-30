@@ -54,7 +54,7 @@ const romanceAt = (
     phase: { kind: 'romance', choices: {} },
     siblings: state.siblings.map((sibling, i) => ({
       ...sibling,
-      goalId: sibling.goalCandidates[0] ?? null,
+      path: { skill: 'study', dream: null, stage: 0, encores: 0 } as const,
       bond: {
         character: others[i] ?? '',
         closeness: 0,

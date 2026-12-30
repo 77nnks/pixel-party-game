@@ -58,7 +58,7 @@ Then(
   '合言葉を入れずに、コンピューターのきょうだい {int} 人との対戦を始められる',
   function (this: SoloWorld, count: number) {
     assert.equal(this.game.computers.length, count);
-    assert.equal(this.game.view().task.kind, 'chooseGoal');
+    assert.equal(this.game.view().task.kind, 'choosePath');
   },
 );
 
@@ -85,11 +85,11 @@ Then('{int} 人の性格は違う', function (this: SoloWorld, count: number) {
 });
 
 When(
-  '{int} 人が、がんばることを選ぶところになる',
+  '{int} 人が、進路を選ぶところになる',
   function (this: SoloWorld, count: number) {
     start(this, 'あき');
     assert.equal(this.game.view().others.length + 1, count);
-    playUntil(this.game, () => this.game.view().task.kind === 'chooseFocus');
+    playUntil(this.game, () => this.game.view().task.kind === 'choosePath');
   },
 );
 Then(
@@ -110,15 +110,12 @@ Then(
   },
 );
 Then(
-  '{string} が選び終えるまで、{int} 人が何を選んだかは見えない',
-  function (this: SoloWorld, name: string, count: number) {
-    const { me, records, others } = this.game.view();
+  '{int} 人の進路は、決めるとすぐに {string} に見える',
+  function (this: SoloWorld, count: number, name: string) {
+    const { me, others, task } = this.game.view();
     assert.equal(me.name, name);
-    assert.equal(others.length, count);
-    assert.deepEqual(records, []);
-    for (const other of others) {
-      assert.equal(other.focus, null);
-    }
+    assert.equal(task.kind, 'choosePath');
+    assert.equal(others.filter(({ path }) => path).length, count);
   },
 );
 

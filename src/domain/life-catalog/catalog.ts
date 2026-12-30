@@ -26,13 +26,14 @@ const KINDS: Readonly<Record<string, SquareKind>> = {
   R: 'rest',
   H: 'happening',
 };
-/** 町のマスの種類（仮）。地図と同じ並び。場所の入り口は、どれも出来事。仕様035。 */
+/** 町のマスの種類（仮）。地図と同じ並び。場所の入り口は、わが家のほかは出来事。
+ * 家族のマスは、だれの近くにもあるように、町に散らす。仕様035。 */
 const layout = [
-  'EPIESHEIREHIE',
-  'H  E  R  E  P',
-  'EIHESREIEEPEE',
-  'I  E  H  S  E',
-  'EPFREIEPHEIPE',
+  'EPIESHEIFEHIE',
+  'H  E  F  E  P',
+  'EIHESFEIEEPEE',
+  'I  E  F  S  E',
+  'EPFREIEPFEIPE',
 ].flatMap((row) => [...row].flatMap((mark) => KINDS[mark] ?? []));
 
 /** 最初の試作の人生カタログ。 */

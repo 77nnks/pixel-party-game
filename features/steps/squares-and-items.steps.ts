@@ -8,7 +8,12 @@ import type {
   SquareKind,
 } from '../../src/domain/life-catalog/types.ts';
 import { act, type Action } from '../../src/domain/match/action.ts';
-import { HOME, placeOfSquare, SQUARES } from '../../src/domain/match/board.ts';
+import {
+  HOME,
+  neighborsOf,
+  placeOfSquare,
+  SQUARES,
+} from '../../src/domain/match/board.ts';
 import {
   type Card,
   CARDS,
@@ -31,7 +36,7 @@ import {
 import {
   begin,
   besideSquare,
-  chooseGoalsOnly,
+  choosePathsOnly,
   find,
 } from '../../tests/match-fixture.ts';
 
@@ -42,7 +47,10 @@ interface TownWorld extends World {
 }
 
 const NAMES = ['あき', 'はる', 'なつ'];
-const PAY = 13;
+/** 隣のマスから、1で止まれるお金のマス。 */
+const PAY = lifeCatalog.town.squares.findIndex(
+  (kind, square) => kind === 'pay' && neighborsOf(square).includes(square - 1),
+);
 /** 本物の町で遊ぶ。大事件は混ぜない。 */
 const catalog: LifeCatalog = { ...lifeCatalog, upheavals: [] };
 const contextWith = (random = () => 0, from = catalog) => ({
@@ -57,19 +65,14 @@ const inOrder = (values: readonly number[]) => {
 /** その目が出る偶然。 */
 const face = (value: number) => (value - 0.5) / 6;
 
-/** 5歳で、全員ががんばることを決めて、「あき」の番が来たところ。 */
+/** 5歳で、全員が進路を決めて、「あき」の番が来たところ。 */
 const inTown = (
   from = catalog,
   squares: MatchState['squares'] = {},
 ): MatchState => {
   const context = contextWith(() => 0, from);
-  let state: MatchState = {
-    ...chooseGoalsOnly(begin(3, context), context),
-    squares,
-  };
-  for (const id of NAMES) {
-    state = act(state, id, { kind: 'chooseFocus', pillar: 'love' }, context);
-  }
+  const born: MatchState = { ...begin(3, context), squares };
+  const state = choosePathsOnly(born, context);
   assert.equal(viewFor(state, 'あき').onMap, 'あき');
   return state;
 };
@@ -104,12 +107,9 @@ const landing = (state: MatchState, viewer: string) => {
 
 // ---- 節目の進み方 ----
 
-Given(
-  '"あき" たち3人が、5 歳で今年がんばることを決めた',
-  function (this: TownWorld) {
-    this.state = inTown();
-  },
-);
+Given('"あき" たち3人が、5 歳で進路を決めた', function (this: TownWorld) {
+  this.state = inTown();
+});
 Then(
   '{string} は、サイコロを振るところである',
   function (this: TownWorld, id: string) {
@@ -153,7 +153,7 @@ Given('町で {string} の番が来た', function (this: TownWorld, id: string) 
   this.state = inTown();
   isToRoll(this.state, id);
 });
-Then('全員に、24 のマスの種類が見える', function (this: TownWorld) {
+Then('全員に、49 のマスの種類が見える', function (this: TownWorld) {
   for (const id of NAMES) {
     const { kinds } = viewFor(this.state, id).board;
     lifeCatalog.town.squares.forEach((kind, square) => {
@@ -226,18 +226,14 @@ Then('{string} は、自分の時間が上がる', function (this: TownWorld, id
 Then('{string} は、お金が上がる', function (this: TownWorld, id: string) {
   rose(this, id, 'money');
 });
-Then(
-  '{string} は、目標に役立つ得意が育つ',
-  function (this: TownWorld, id: string) {
-    const { goalId, skills } = find(this.before, id);
-    const { skill } =
-      lifeCatalog.goals.find((goal) => goal.id === goalId) ?? assert.fail();
-    assert.deepEqual(find(this.state, id).skills, {
-      ...skills,
-      [skill]: skills[skill] + 1,
-    });
-  },
-);
+Then('{string} は、進路の得意が育つ', function (this: TownWorld, id: string) {
+  const { path, skills } = find(this.before, id);
+  const { skill } = path ?? assert.fail();
+  assert.deepEqual(find(this.state, id).skills, {
+    ...skills,
+    [skill]: skills[skill] + 1,
+  });
+});
 Then(
   '{string} は、アイテムが1つ増える',
   function (this: TownWorld, id: string) {
@@ -394,7 +390,8 @@ When(
 Then(
   '{string} は、ちょうど {int} マス先に止まれる',
   function (this: TownWorld, id: string, steps: number) {
-    const spots = reachable(this.state, id);
+    // 目的地には、通るときにも止まれる。
+    const spots = reachable(this.state, id).filter(({ goal }) => !goal);
     assert.ok(spots.length >= 2);
     for (const { path } of spots) assert.equal(path.length, steps);
   },

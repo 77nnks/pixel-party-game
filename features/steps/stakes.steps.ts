@@ -97,7 +97,7 @@ const reach = (age: Milestone): MatchState => {
     siblings: state.siblings.map((sibling) => ({
       ...sibling,
       pillars: EVEN,
-      goalId: state.siblings[0]?.goalId ?? null,
+      path: state.siblings[0]?.path ?? null,
       skills: state.siblings[0]?.skills ?? sibling.skills,
     })),
   };
@@ -465,7 +465,7 @@ Given('「短め」の対戦を最後まで進めた', function (this: StakeWorl
     (_, i) =>
       states.find(
         ({ milestoneIndex, phase }) =>
-          milestoneIndex === i && phase.kind !== 'choosingGoals',
+          milestoneIndex === i && phase.kind !== 'choosingPath',
       )?.trend ?? null,
   );
 });

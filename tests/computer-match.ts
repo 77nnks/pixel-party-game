@@ -11,7 +11,11 @@ import {
   type Path,
 } from '../src/domain/life-catalog/types.ts';
 import { type Action, act } from '../src/domain/match/action.ts';
-import { changePillar, pillarPoints } from '../src/domain/match/happiness.ts';
+import {
+  changePillar,
+  pillarPoints,
+  scoreLife,
+} from '../src/domain/match/happiness.ts';
 import { priceOf } from '../src/domain/match/price.ts';
 import { startMatch } from '../src/domain/match/match.ts';
 import { findScene, isAvailable, pick } from '../src/domain/match/scenes.ts';
@@ -177,3 +181,49 @@ export const lastOf = (states: readonly MatchState[]): MatchState => {
   if (!last) throw new Error('状態がありません');
   return last;
 };
+
+export interface DreamTally {
+  readonly seats: number;
+  readonly wins: number;
+  readonly stage: number;
+  readonly money: number;
+  readonly total: number;
+}
+
+/** 同じ性格の3人が、ちがう夢へまっすぐ進む対戦を繰り返し、夢ごとに数える。1位が並んだら、勝ちを分ける。 */
+export function surveyDreams(
+  games: number,
+  lifeLength: LifeLength = 'short',
+): Record<string, DreamTally> {
+  const random = seededRandom(20261230);
+  const tally: Record<string, DreamTally> = {};
+  for (let game = 0; game < games; game += 1) {
+    const personality = pick(PERSONALITIES, random);
+    const chosen = [...lifeCatalog.dreams]
+      .map(({ id }) => ({ id, key: random() }))
+      .sort((a, b) => a.key - b.key)
+      .slice(0, 3)
+      .map(({ id }) => id);
+    const players = chosen.map((dream) =>
+      headingFor(dream, personality, dream),
+    );
+    const { siblings } = lastOf(playMatch(players, game, lifeLength));
+    const totals = siblings.map(
+      ({ pillars, path }) => scoreLife(pillars, path?.stage ?? 0).total,
+    );
+    const best = Math.max(...totals);
+    const winners = totals.filter((total) => total === best).length;
+    siblings.forEach(({ id, path, pillars }, i) => {
+      const total = totals[i] ?? 0;
+      const each = tally[id];
+      tally[id] = {
+        seats: (each?.seats ?? 0) + 1,
+        wins: (each?.wins ?? 0) + (total === best ? 1 / winners : 0),
+        stage: (each?.stage ?? 0) + (path?.stage ?? 0),
+        money: (each?.money ?? 0) + pillars.money,
+        total: (each?.total ?? 0) + total,
+      };
+    });
+  }
+  return tally;
+}

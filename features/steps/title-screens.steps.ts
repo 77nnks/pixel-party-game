@@ -69,7 +69,7 @@ Given(
       [PAST]: JSON.stringify([{ version: 1, lives: [] }]),
       'solo-game': JSON.stringify({
         game: savings(),
-        progress: { age: 18, done: [], focus: null },
+        progress: { age: 18, done: [] },
       }),
     });
     await this.page.getByText('前回までの記録').waitFor();
@@ -193,13 +193,13 @@ Then(
   },
 );
 Then(
-  '目的、がんばることと行き先、選び方、勝ち方、ピンチの助け合い、大事件、読みとアイテム、友達との始め方が順に読める',
+  '目的、進路と行き先、選び方、勝ち方、ピンチの助け合い、大事件、読みとアイテム、友達との始め方が順に読める',
   async function (this: ScreenWorld) {
     for (const word of [
       '幸せな人生',
       '行き先',
       'どうするか',
-      '目標',
+      '夢',
       'ピンチ',
       '大事件',
       '手を出す',

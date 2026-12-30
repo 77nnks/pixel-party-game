@@ -89,9 +89,13 @@ export function spotsFor(
 
   const family = nextFamilyScene(catalog, milestone, state, random);
   const kinds = layout.map((kind, square): SquareKind => {
-    if (kind === 'family') return family && square !== goal ? kind : 'rest';
-    if (kind !== 'event' || scenes.has(square)) return kind;
-    return catalog.town.instead[placeOfSquare(square)] ?? 'happening';
+    const isOpen =
+      kind === 'family'
+        ? family !== null && square !== goal
+        : kind !== 'event' || scenes.has(square);
+    return isOpen
+      ? kind
+      : (catalog.town.instead[placeOfSquare(square)] ?? 'happening');
   });
   const called =
     milestone >= ADULT && !hasReturned(catalog, sibling, records)

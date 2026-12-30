@@ -4,7 +4,7 @@ import {
   catalogOf,
   choice,
   claimChoice,
-  chooseGoals,
+  choosePaths,
   contextOf,
   familyScene,
   fullScenes,
@@ -24,7 +24,7 @@ const catalog = catalogOf([
   ]),
   ...fullScenes,
 ]);
-const view = viewFor(chooseGoals(begin(3, contextOf(catalog))), 'あき');
+const view = viewFor(choosePaths(begin(3, contextOf(catalog))), 'あき');
 const decide = (task: Task) => entrust({ ...view, task }, catalog, () => 0.99);
 const skilled = (level: number) => ({
   ...view,

@@ -8,11 +8,10 @@ import {
   savedAt,
   type ScreenWorld,
   seenAll,
-  skipText,
   SLOW,
 } from './screens.steps.ts';
 
-// がんばることと、町の地図の画面。`npm run test:screens` のときだけ動く。
+// 町の地図の画面。`npm run test:screens` のときだけ動く。
 
 const ME = 'me';
 
@@ -56,42 +55,6 @@ const misplaced = async (
       ),
   ).length;
 };
-
-Given(
-  'がんばることを選ぶ画面が出ている',
-  SLOW,
-  async function (this: ScreenWorld) {
-    const game = savedAt(
-      (state) => viewFor(state, ME).task.kind === 'chooseFocus',
-    );
-    await open(this, game, seenAll(game.state, 5, []));
-    await skipText(this);
-    await this.page.locator('.focuses .choice').first().waitFor();
-    await this.page.clock.runFor(1000);
-  },
-);
-Then(
-  '5 つの札が、スクロールしなくても見える',
-  async function (this: ScreenWorld) {
-    assert.equal(await this.page.locator('.focuses .choice .icon').count(), 5);
-    assert.equal(await misplaced(this, '.focuses .choice'), 0);
-  },
-);
-When('「自分の時間」の札を押して決める', async function (this: ScreenWorld) {
-  const card = this.page.locator('.choice', { hasText: '自分の時間' });
-  await card.click();
-  await card.click();
-  // コンピューターも決めるまで待つ。
-  await this.page.clock.runFor(6000);
-});
-Then(
-  '自分とコンピューターのがんばることが、画面に見える',
-  async function (this: ScreenWorld) {
-    const shown = await this.page.locator('.sibling .focus').allTextContents();
-    assert.equal(shown.length, 3);
-    assert.equal(shown[0], '★自分の時間');
-  },
-);
 
 Given(
   '{int}×{int} の画面に、町のすごろくが出ている',

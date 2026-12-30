@@ -105,6 +105,22 @@ export interface StopSquare {
   readonly calls?: boolean;
 }
 
+/** たどってきた道の、最後の1マス。 */
+interface Walked {
+  readonly at: number;
+  readonly came?: Walked;
+}
+
+const pathOf = (walk: Walked, steps: number): number[] => {
+  const path: number[] = [];
+  let each: Walked | undefined = walk;
+  for (let i = 0; i < steps && each; i += 1) {
+    path.unshift(each.at);
+    each = each.came;
+  }
+  return path;
+};
+
 /** 出た目で止まれるマス。いくつも道があれば、短いものを使う。 */
 export function landingsOf(
   stops: readonly StopSquare[],
@@ -114,34 +130,35 @@ export function landingsOf(
   before?: number,
 ): Landing[] {
   const found = new Map<number, Landing>();
-  const land = (square: number, path: readonly number[]) => {
-    if (!found.has(square)) found.set(square, { square, path });
-  };
-  const stopAt = (square: number) =>
-    stops.find((each) => each.square === square);
-  if (stopAt(from)?.stayable) land(from, []);
+  const stopAt = new Map(stops.map((each) => [each.square, each]));
+  if (stopAt.get(from)?.stayable) found.set(from, { square: from, path: [] });
+  // 呼ばれているマスがあれば、全部に着くまで先を調べる。
+  const calling = new Set(
+    stops.filter(({ calls }) => calls).map(({ square }) => square),
+  );
 
-  let walks: (readonly number[])[] = [[]];
-  // 呼ばれているマスがあれば、着くまで先を調べる。どこへも、マスの数より多く進まずに着く。
-  const isCalled = stops.some(({ calls }) => calls);
-  const far = isCalled ? Math.max(roll, SQUARES) : roll;
-  for (let steps = 1; steps <= far; steps += 1) {
-    const ends = new Map<string, readonly number[]>();
-    for (const path of walks) {
-      const at = path.at(-1) ?? from;
-      const last = path.length === 0 ? before : [from, ...path].at(-2);
-      for (const next of nextSquares(at, last)) {
+  let walks: Walked[] = [
+    { at: from, ...(before !== undefined && { came: { at: before } }) },
+  ];
+  for (let steps = 1; steps <= roll || calling.size > 0; steps += 1) {
+    if (steps > SQUARES + roll) break;
+    const ends = new Map<number, Walked>();
+    for (const walk of walks) {
+      for (const at of nextSquares(walk.at, walk.came?.at)) {
         // 同じ向きに同じマスへ着く道は、1つだけ残す。
-        const key = `${at}-${next}`;
-        if (!ends.has(key)) ends.set(key, [...path, next]);
+        const key = walk.at * SQUARES + at;
+        if (!ends.has(key)) ends.set(key, { at, came: walk });
       }
     }
     walks = [...ends.values()];
-    for (const path of walks) {
-      const square = path.at(-1) ?? from;
-      const stop = stopAt(square);
+    for (const walk of walks) {
+      const stop = stopAt.get(walk.at);
       const isOnWay = steps < roll && stop?.passable;
-      if (steps === roll || isOnWay || stop?.calls) land(square, path);
+      if (steps !== roll && !isOnWay && !stop?.calls) continue;
+      calling.delete(walk.at);
+      if (!found.has(walk.at)) {
+        found.set(walk.at, { square: walk.at, path: pathOf(walk, steps) });
+      }
     }
   }
   return [...found.values()].sort((a, b) => a.path.length - b.path.length);

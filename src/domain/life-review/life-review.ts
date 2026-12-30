@@ -77,6 +77,8 @@ function highlights(records: readonly LifeRecord[]) {
       (r) => r.type === 'chose' && r.choiceId === 'give',
     );
   }
+  // きょうだいとのやりとりがなければ、いちばん進んだ試練を残す。
+  if (social < 0) social = records.findLastIndex((r) => r.type === 'tried');
   const middle =
     social > 0 && social < records.length - 1
       ? social
@@ -129,7 +131,10 @@ export function reviewLives(
         r.type !== 'recovered' &&
         r.type !== 'contested' &&
         r.type !== 'upheaval' &&
-        r.type !== 'loved',
+        r.type !== 'loved' &&
+        r.type !== 'landed' &&
+        r.type !== 'headed' &&
+        (r.type !== 'tried' || (r.succeeded && !r.encore)),
     );
     const choices = own.filter((r) => r.type === 'chose');
     return {

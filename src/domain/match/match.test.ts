@@ -1,5 +1,6 @@
-import { startContest } from '../minigame/contest.ts';
 import { describe, expect, it } from 'vitest';
+import { startContest } from '../minigame/contest.ts';
+import { HOME } from './board.ts';
 import {
   advanceTo,
   ageOf,
@@ -7,7 +8,7 @@ import {
   catalogOf,
   choice,
   chooseAll,
-  chooseGoals,
+  choosePaths,
   claimChoice,
   contextOf,
   familyScene,
@@ -22,7 +23,7 @@ import {
   answerRequest,
   askForHelp,
   choose,
-  chooseGoal,
+  choosePath,
   reconsider,
   settleShowdown,
   startMatch,
@@ -41,7 +42,7 @@ const owed = (state: MatchState) =>
     status,
   ]);
 
-describe('誕生と目標', () => {
+describe('誕生と進路', () => {
   it.each([1, 5])('%i 人では始められない', (count) => {
     const siblings = Array.from({ length: count }, (_, i) => ({
       id: `${i}`,
@@ -52,27 +53,26 @@ describe('誕生と目標', () => {
     ).toThrow(RuleViolation);
   });
 
-  it('候補は3つで、中心の柱が重ならない', () => {
-    const { goals } = context.catalog;
-    for (const { goalCandidates } of begin(4).siblings) {
-      const pillars = goalCandidates.map(
-        (id) => goals.find((goal) => goal.id === id)?.pillar,
-      );
-      expect(new Set(pillars).size).toBe(3);
-    }
+  it('選べない進路と、選び直しは受け付けない', () => {
+    const state = begin(2);
+    const decided = choosePath(state, 'あき', 'craft', context);
+
+    // 夢は18歳から。
+    expect(() => choosePath(state, 'あき', 'architect', context)).toThrow(
+      RuleViolation,
+    );
+    expect(() => choosePath(decided, 'あき', 'craft', context)).toThrow(
+      RuleViolation,
+    );
   });
 
-  it('候補にない目標と、選び直しは受け付けない', () => {
-    const state = begin(2);
-    const [candidate = ''] = find(state, 'あき').goalCandidates;
-    const decided = chooseGoal(state, 'あき', candidate, context);
-
-    expect(() => chooseGoal(state, 'あき', '大統領', context)).toThrow(
-      RuleViolation,
-    );
-    expect(() => chooseGoal(decided, 'あき', candidate, context)).toThrow(
-      RuleViolation,
-    );
+  it('決めたときと変えたときだけ、記録に残る', () => {
+    const headedOf = (state: MatchState) =>
+      state.records.filter(({ type }) => type === 'headed');
+    expect(headedOf(choosePaths(begin(2)))).toHaveLength(2);
+    expect(headedOf(advanceTo(begin(2), 15))).toHaveLength(2);
+    // 18歳では、全員が夢を決める。
+    expect(headedOf(advanceTo(begin(2), 65))).toHaveLength(4);
   });
 
   it('順番に合わない操作は受け付けない', () => {
@@ -81,13 +81,13 @@ describe('誕生と目標', () => {
     expect(() => askForHelp(state, 'あき', null, context)).toThrow(
       RuleViolation,
     );
-    expect(() => chooseGoal(state, 'だれか', '目標', context)).toThrow(
+    expect(() => choosePath(state, 'だれか', 'craft', context)).toThrow(
       RuleViolation,
     );
   });
 
-  it('全員が目標を決めると5歳になる', () => {
-    const state = chooseGoals(begin());
+  it('全員が進路を決めると、5歳の場面が始まる', () => {
+    const state = choosePaths(begin());
     expect(ageOf(state)).toBe(5);
     expect(state.phase.kind).toBe('choosing');
   });
@@ -119,12 +119,12 @@ describe('場面', () => {
       { kind: 'event', sceneId: '犬の続き' },
     ]);
     expect(spots.filter(({ kind }) => kind === 'family')).toMatchObject([
-      { square: 0, sceneId: '家族10', follows: false },
+      { square: HOME, sceneId: '家族10', follows: false },
     ]);
   });
 
   it('同じ場面は、家族の場面を除いて2人に届かない', () => {
-    let state = chooseGoals(begin(4, context, 'long'));
+    let state = choosePaths(begin(4, context, 'long'));
     const dealt: string[] = [];
     while (state.phase.kind === 'choosing') {
       dealt.push(...new Set(Object.values(state.phase.scenes)));
@@ -143,7 +143,7 @@ describe('場面', () => {
         plainScene('石', 5),
       ]),
     );
-    const state = chooseGoals(begin(2, ctx), ctx);
+    const state = choosePaths(begin(2, ctx), ctx);
     expect(() => choose(state, 'あき', '開く', ctx)).toThrow(RuleViolation);
   });
 
@@ -220,7 +220,7 @@ describe('家の力', () => {
 
   it('残っていなければ望めない', () => {
     const ctx = contextOf(catalogOf([familyScene(5), ...fullScenes], {}));
-    const state = chooseGoals(begin(2, ctx), ctx);
+    const state = choosePaths(begin(2, ctx), ctx);
     expect(() => choose(state, 'あき', claimChoice.id, ctx)).toThrow(
       RuleViolation,
     );

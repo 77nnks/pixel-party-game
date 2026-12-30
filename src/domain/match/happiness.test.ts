@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LifePillars } from '../life-catalog/types.ts';
 import {
   changePillar,
-  goalPoints,
+  dreamPoints,
   pillarPoints,
   rankByHappiness,
   scoreLife,
@@ -52,18 +52,23 @@ describe('幸せ点', () => {
   });
 
   it.each([
-    ['achieved', 15],
-    ['almost', 10],
-    ['halfway', 5],
-    ['little', 0],
-  ] as const)('目標が %s なら %i 点', (progress, points) => {
-    expect(goalPoints(progress)).toBe(points);
+    [0, 0],
+    [1, 3],
+    [2, 6],
+    [3, 10],
+    [4, 15],
+  ])('夢の段階が %i なら %i 点', (stage, points) => {
+    expect(dreamPoints(stage)).toBe(points);
   });
 
-  it('柱と目標の内訳と合計を返す', () => {
-    expect(scoreLife(pillars({ work: 5, freeTime: 5 }), 'almost')).toEqual({
+  it('夢の段階は、0から4まで', () => {
+    expect(() => dreamPoints(5)).toThrow(RangeError);
+  });
+
+  it('柱と夢の内訳と合計を返す', () => {
+    expect(scoreLife(pillars({ work: 5, freeTime: 5 }), 3)).toEqual({
       pillars: pillars({ work: 13, freeTime: 13 }),
-      goal: 10,
+      dream: 10,
       total: 36,
     });
   });

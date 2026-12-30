@@ -5,8 +5,8 @@ import {
   begin,
   catalogOf,
   chooseAll,
-  chooseGoals,
-  chooseGoalsOnly,
+  choosePaths,
+  choosePathsOnly,
   contextOf,
   familyScene,
   fullScenes,
@@ -53,12 +53,12 @@ const watch = (state: MatchState, viewer: string, from = nothingSeen) => {
 const kinds = (beats: readonly Beat[]) => beats.map(({ kind }) => kind);
 
 describe('見せる順番', () => {
-  it('目標がそろうまでは、年をとらない', () => {
+  it('進路がそろうまでは、年をとらない', () => {
     expect(kinds(watch(begin(3, context), 'あき').beats)).toEqual(['now']);
   });
 
   it('年月がたち、会話を見てから、選ぶ', () => {
-    const { beats } = watch(chooseGoals(begin(3, context), context), 'あき');
+    const { beats } = watch(choosePaths(begin(3, context), context), 'あき');
     expect(beats).toEqual([
       { kind: 'years', from: 0, to: 5 },
       { kind: 'talk', sceneId: '家族5', owner: null },
@@ -66,15 +66,15 @@ describe('見せる順番', () => {
     ]);
   });
 
-  it('今年がんばることは、年月がたってから選ぶ', () => {
+  it('始めの進路は、生まれた日に選ぶ', () => {
     const before = begin(3, context);
     expect(watch(before, 'あき').beats).toEqual([{ kind: 'now' }]);
-    const { beats } = watch(chooseGoalsOnly(before, context), 'あき');
+    const { beats } = watch(choosePathsOnly(before, context), 'あき');
     expect(beats).toEqual([{ kind: 'years', from: 0, to: 5 }, { kind: 'now' }]);
   });
 
   it('家族の場面では、全員の選択を公開してから、1人ずつの結果と、立ち直りを見る', () => {
-    const start = chooseGoals(begin(3, context), context);
+    const start = choosePaths(begin(3, context), context);
     const { progress } = watch(start, 'はる');
     let state = start;
     for (const [id, pick] of [
@@ -86,10 +86,10 @@ describe('見せる順番', () => {
     }
     let seen = watch(state, 'はる', progress);
     expect(seen.beats).toEqual([
-      { kind: 'reveal', records: [1, 2, 3] },
-      { kind: 'result', records: [1] },
-      { kind: 'result', records: [2] },
-      { kind: 'result', records: [3] },
+      { kind: 'reveal', records: [4, 5, 6] },
+      { kind: 'result', records: [4] },
+      { kind: 'result', records: [5] },
+      { kind: 'result', records: [6] },
       { kind: 'now' },
     ]);
 
@@ -99,7 +99,7 @@ describe('見せる順番', () => {
       context,
     );
     seen = watch(state, 'はる', seen.progress);
-    expect(seen.beats[0]).toEqual({ kind: 'event', record: 4 });
+    expect(seen.beats[0]).toEqual({ kind: 'event', record: 7 });
   });
 
   it('1人ずつの場面では、ほかの人の会話、答え、結果を見てから、次の番になる', () => {
@@ -158,11 +158,11 @@ describe('最後まで見たとき', () => {
       const unseen = state.records.filter((_, i) => !seen.includes(i));
       expect(unseen.length).toBeGreaterThan(0);
       for (const record of unseen) {
+        if (record.type === 'headed') continue;
         expect(record).toMatchObject({ type: 'landed', met: [] });
         expect(record).not.toHaveProperty('used');
-        expect(['event', 'family']).toContain(
-          record.type === 'landed' && record.kind,
-        );
+        if (record.type !== 'landed' || record.goal) continue;
+        expect(['event', 'family']).toContain(record.kind);
       }
     },
   );

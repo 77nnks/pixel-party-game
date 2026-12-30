@@ -13,10 +13,12 @@ import {
   type Dream,
   type LifeCatalog,
   LIFE_PILLARS,
+  type LifePillar,
   type Path,
   type Skill,
 } from '../life-catalog/types.ts';
 import type { Action } from '../match/action.ts';
+import { changePillar } from '../match/happiness.ts';
 import { isAtTop } from '../match/life-path.ts';
 import { loveProspect, reachableFrom } from '../match/match.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
@@ -27,6 +29,15 @@ import { trialScore } from '../minigame/trial.ts';
 import { LOVE_REWARDS, type LoveChoice } from '../romance/bond.ts';
 import { type Random, type SiblingId } from '../shared/types.ts';
 import type { Personality } from './personality.ts';
+
+/** ほかの人の柱は見えないので、まん中の高さとして見積もる。 */
+const MIDDLE = {
+  work: 5,
+  money: 5,
+  love: 5,
+  siblings: 5,
+  freeTime: 5,
+} as const;
 
 /** 大きいほど、性格に合う道へ選択が集まる（仮）。 */
 const FOCUS = 1.2;
@@ -74,22 +85,40 @@ const weightedPick = <T>(
   return items[index] ?? pick(items, random);
 };
 
+/** 上限の柱は、もう上がらない。上がる分だけを、好みで見積もる。 */
+const worthOf = (
+  change: number,
+  pillar: LifePillar,
+  { pillars }: Pick<MatchView['me'], 'pillars'>,
+  { likes }: Pick<Personality, 'likes'>,
+): number =>
+  (changePillar(pillars, pillar, change)[pillar] - pillars[pillar]) *
+  likes[pillar];
+
 /** その道で起きそうなことを、性格の好みと自分の進路で見積もる。 */
 const attraction = (
   way: Path,
   personality: Pick<Personality, 'likes'>,
-  wanted: Skill | undefined,
+  me: Pick<MatchView['me'], 'pillars' | 'path'>,
 ): number => {
   const price = priceOf(way);
   const total = way.aftermaths.reduce(
     (sum, { pillars }) =>
       sum +
-      LIFE_PILLARS.reduce((inner, pillar) => {
-        const change = (pillars[pillar] ?? 0) + (price[pillar] ?? 0);
-        return inner + change * personality.likes[pillar];
-      }, 0),
+      LIFE_PILLARS.reduce(
+        (inner, pillar) =>
+          inner +
+          worthOf(
+            (pillars[pillar] ?? 0) + (price[pillar] ?? 0),
+            pillar,
+            me,
+            personality,
+          ),
+        0,
+      ),
     0,
   );
+  const wanted = me.path?.skill;
   const skill = wanted && way.grows.includes(wanted) ? GOAL_SKILL : 0;
   return total / way.aftermaths.length + skill;
 };
@@ -135,7 +164,7 @@ const spotAppeal = (
   if (sceneId !== undefined) {
     const ways = findScene(catalog, sceneId)
       .choices.filter((choice) => isAvailable(choice, me, view.support))
-      .map((choice) => attraction(choice, personality, me.path?.skill));
+      .map((choice) => attraction(choice, personality, me));
     return Math.max(...ways) + (follows ? FOLLOW_UP : 0) + meeting + near;
   }
   if (kind === 'item' || kind === 'study' || kind === 'happening') {
@@ -143,7 +172,7 @@ const spotAppeal = (
   }
   const pillar = kind === 'pay' ? 'money' : 'freeTime';
   const wish = view.trend === pillar ? 1 : 0;
-  return personality.likes[pillar] + wish + meeting + near;
+  return worthOf(1, pillar, me, personality) + wish + meeting + near;
 };
 
 /** 番の始めに使うアイテムを選ぶ。使わないならnull。 */
@@ -279,7 +308,7 @@ export function decide(
         (choice) => isAvailable(choice, me, view.support),
       );
       const score = (choice: Choice) =>
-        attraction(choice, personality, me.path?.skill) +
+        attraction(choice, personality, me) +
         (choice.claim ? personality.claim : 0) +
         (choice.yields ? personality.yield : 0);
       const choice = weightedPick(choices, score, random);
@@ -290,11 +319,15 @@ export function decide(
       };
     }
     case 'read': {
-      // ほかの人の得意や目標は見えないので、だれにでもよさそうな道から読む。
+      // ほかの人の得意は見えないので、進路と、だれにでもよさそうな道から読む。
+      const reader = {
+        pillars: MIDDLE,
+        path: view.others.find(({ id }) => id === task.sibling)?.path ?? null,
+      };
       const { choices } = findScene(catalog, task.sceneId);
       const guess = weightedPick(
         choices.filter(({ requires }) => !requires),
-        (choice) => attraction(choice, EVEN, undefined),
+        (choice) => attraction(choice, EVEN, reader),
         random,
       );
       const play = cardFor(view, [task.sibling], personality, random);
