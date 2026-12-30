@@ -30,14 +30,17 @@ const choose = async (page: Page) => {
   return path;
 };
 
-/** 今できることを1つ進める。サイコロも四択も、先に見つかったものを押す。 */
-const proceed = async (page: Page) => {
+/** 今できることを1つ進める。サイコロは、振ってよいときだけ振る。 */
+const proceed = async (page: Page, rolls: boolean) => {
   const ways = [
     // 学校と公園では試練が始まるので、下の道を右へ進む。
     page.locator('button.tile.next').last(),
     page.getByRole('button', {
-      name: /^(次へ|読まない|ここに止まる|サイコロを振る)$/,
+      name: /^(次へ|読まずに見守る|ここに止まる|結果を見る)$/,
     }),
+    ...(rolls
+      ? [page.getByRole('button', { name: 'サイコロを振る', exact: true })]
+      : []),
     // 先頭は、選んだ後に押すと、選び直しになる。
     page.locator('.choice:not(:disabled)').last(),
   ];
@@ -196,20 +199,22 @@ When(
 );
 Then(
   'あきには進路があり、5歳の番を自分で進められる',
-  { timeout: 90_000 },
+  { timeout: 170_000 },
   async function (this: RoomWorld) {
     const page = this.host;
     await page.locator('.my-goal').waitFor();
     this.path = await page.locator('.my-goal').innerText();
-    assert.match(this.path, /^.+の道 ☆{4}$/);
-    await page.locator('.town .tile').first().waitFor({ timeout: 15000 });
-    // いない間に、あきの1回目の番はおまかせで終わる。はるの番を進めて、次を待つ。
+    // いない間に、あきの1回目の番はおまかせで終わる。試練に成功していることもある。
+    assert.match(this.path, /^.+の道 [★☆]{4}$/);
+    // 部屋のサイコロは偶然なので、出来事や読みもありうる。2人で進めて、次の番を待つ。
+    // 試練は遊ばず、時間切れを待つ。
     const roll = page.getByRole('button', { name: /サイコロを振る$/ });
     const [haru] = this.guests;
     assert.ok(haru);
-    for (let i = 0; i < 80 && !(await roll.isVisible()); i += 1) {
-      await proceed(haru);
-      if (!(await roll.isVisible())) await proceed(page);
+    const until = performance.now() + 150_000;
+    while (!(await roll.isVisible()) && performance.now() < until) {
+      await proceed(haru, true);
+      await proceed(page, false);
       await page.waitForTimeout(200);
     }
     await roll.click({ timeout: 15000 });
