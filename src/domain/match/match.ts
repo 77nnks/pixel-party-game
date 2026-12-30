@@ -413,7 +413,7 @@ export function roll(
       const spots = phase.spots.map((spot) => ({
         ...spot,
         meets: state.siblings.flatMap((other) =>
-          other.id !== id && squares[other.id] === spot.square
+          other.id !== id && squareOf({ squares }, other.id) === spot.square
             ? [other.id]
             : [],
         ),

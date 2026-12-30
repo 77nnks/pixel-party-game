@@ -1666,6 +1666,7 @@ export function mountGame(root: HTMLElement): void {
   const putDown = () => {
     selected = null;
     hold = null;
+    walk = null;
   };
 
   /** 道を選んだ後に、堅実に進むか、全力で挑むかを決める。仕様023。 */

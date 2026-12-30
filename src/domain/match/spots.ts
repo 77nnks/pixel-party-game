@@ -1,6 +1,6 @@
 import type { LifeCatalog, Scene, SquareKind } from '../life-catalog/types.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
-import { RING } from './board.ts';
+import { HOME, RING } from './board.ts';
 import type { MatchState, Sibling } from './match-state.ts';
 import {
   ADULT,
@@ -102,7 +102,9 @@ export function spotsFor(
       follows: follows.has(square),
       ...(square === called && { calls: true }),
       meets: state.siblings.flatMap(({ id }) =>
-        id !== sibling.id && state.squares?.[id] === square ? [id] : [],
+        id !== sibling.id && (state.squares?.[id] ?? HOME) === square
+          ? [id]
+          : [],
       ),
     };
   });

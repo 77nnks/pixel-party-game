@@ -313,3 +313,25 @@ When('{int} 秒待つ', async function (this: ScreenWorld, seconds: number) {
 Then('押さなくても、次へ進んでいる', async function (this: ScreenWorld) {
   assert.equal(await this.page.locator('.tile.active.on-pay').count(), 0);
 });
+
+When('次の自分の番まで進める', SLOW, async function (this: ScreenWorld) {
+  const { page } = this;
+  const roll = page.getByRole('button', { name: /サイコロを振る$/ });
+  for (let i = 0; i < 80 && !(await roll.isVisible()); i += 1) {
+    const next = page.getByRole('button', { name: /^(次へ|読まない)$/ });
+    const choice = page.locator('.choice:not(:disabled)');
+    if (await next.first().isVisible()) await next.first().click();
+    else if (await choice.first().isVisible()) await choice.first().click();
+    await page.clock.runFor(1500);
+  }
+  await roll.waitFor();
+});
+Then(
+  'アイテムを選ばずに、サイコロを振れる',
+  async function (this: ScreenWorld) {
+    const roll = this.page.getByRole('button', { name: 'サイコロを振る' });
+    assert.equal(await roll.textContent(), 'サイコロを振る');
+    await roll.click();
+    await this.page.locator('.stops .choice').first().waitFor();
+  },
+);

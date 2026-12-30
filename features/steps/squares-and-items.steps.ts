@@ -8,6 +8,7 @@ import type {
   SquareKind,
 } from '../../src/domain/life-catalog/types.ts';
 import { act, type Action } from '../../src/domain/match/action.ts';
+import { HOME } from '../../src/domain/match/board.ts';
 import {
   type Card,
   CARDS,
@@ -315,6 +316,15 @@ Then(
       );
       assert.equal(siblings?.change, 1);
     }
+  },
+);
+
+Then(
+  'わが家のマスには、{string} と {string} がいる',
+  function (this: TownWorld, a: string, b: string) {
+    const { task } = viewFor(this.state, 'あき');
+    assert.ok(task.kind === 'chooseSpot');
+    assert.deepEqual(task.spots[HOME]?.meets, [a, b]);
   },
 );
 
