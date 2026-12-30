@@ -212,7 +212,7 @@ Then(
       view.others.map(({ decided }) => decided),
       [true, true],
     );
-    assert.deepEqual(view.records, []);
+    assert.ok(view.records.every(({ type }) => type === 'landed'));
     assert.ok(!JSON.stringify(view).includes('はい'));
   },
 );
@@ -225,7 +225,9 @@ const assertRevealed = (world: MatchWorld) => {
   for (const { id } of world.state.siblings) {
     const { records } = viewFor(world.state, id);
     assert.deepEqual(
-      records.map((r) => (r.type === 'chose' ? [r.sibling, r.choiceId] : [])),
+      records.flatMap((r) =>
+        r.type === 'chose' ? [[r.sibling, r.choiceId]] : [],
+      ),
       world.state.siblings.map((sibling) => [sibling.id, 'はい']),
     );
   }

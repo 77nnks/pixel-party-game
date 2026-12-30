@@ -1,4 +1,11 @@
-import { HAND, isForOther, type Play } from '../match/cards.ts';
+import { DIE } from '../match/board.ts';
+import {
+  HAND,
+  isForOther,
+  isForWalk,
+  type Play,
+  type WalkPlay,
+} from '../match/cards.ts';
 import { priceOf } from '../match/price.ts';
 import type { Effort } from '../match/effort.ts';
 import {
@@ -10,7 +17,7 @@ import {
   type Path,
 } from '../life-catalog/types.ts';
 import type { Action } from '../match/action.ts';
-import { loveProspect } from '../match/match.ts';
+import { loveProspect, reachableFrom } from '../match/match.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
 import type { Spot } from '../match/spots.ts';
 import type { MatchView } from '../match/view.ts';
@@ -87,6 +94,67 @@ const attraction = (
   return total / way.aftermaths.length + skill;
 };
 
+/** 四択のないマスの、うれしさ（仮）。柱が動くものは、好みで決まる。仕様032。 */
+const SQUARE_APPEAL = { item: 2, study: 2, happening: 0.4 } as const;
+
+/** そのマスに止まりたい気持ち。 */
+const spotAppeal = (
+  { kind, sceneId, follows, meets }: Spot,
+  view: MatchView,
+  catalog: LifeCatalog,
+  personality: Personality,
+): number => {
+  const { me } = view;
+  const goal = catalog.goals.find(({ id }) => id === me.goalId);
+  const meeting = meets.length > 0 ? MEETING * personality.likes.siblings : 0;
+  if (sceneId !== undefined) {
+    const ways = findScene(catalog, sceneId)
+      .choices.filter((choice) => isAvailable(choice, me, view.support))
+      .map((choice) => attraction(choice, personality, goal, me.focus));
+    return Math.max(...ways) + (follows ? FOLLOW_UP : 0) + meeting;
+  }
+  if (kind === 'item' || kind === 'study' || kind === 'happening') {
+    return SQUARE_APPEAL[kind] + meeting;
+  }
+  const pillar = kind === 'pay' ? 'money' : 'freeTime';
+  const wish =
+    (goal?.pillar === pillar ? GOAL_PILLAR : 0) +
+    (me.focus === pillar ? FOCUS_PILLAR : 0) +
+    (view.trend === pillar ? 1 : 0);
+  return personality.likes[pillar] + wish + meeting;
+};
+
+/** 番の始めに使うアイテムを選ぶ。使わないならnull。 */
+const walkWith = (
+  view: MatchView,
+  catalog: LifeCatalog,
+  personality: Personality,
+  random: Random,
+): WalkPlay | null => {
+  const { task, me, board, others } = view;
+  const cards = me.hand.filter(isForWalk);
+  if (task.kind !== 'chooseSpot' || cards.length === 0) return null;
+  if (me.hand.length < HAND.max && random() >= PLAYS) return null;
+  switch (pick(cards, random)) {
+    case 'twin':
+      return { card: 'twin' };
+    case 'swap':
+      return { card: 'swap', to: pick(others, random).id };
+    default: {
+      const bestOf = (value: number) =>
+        Math.max(
+          ...reachableFrom(task.spots, board.squares[me.id] ?? 0, value).map(
+            (spot) => spotAppeal(spot, view, catalog, personality),
+          ),
+        );
+      const [value = 1] = Array.from({ length: DIE }, (_, i) => i + 1).sort(
+        (a, b) => bestOf(b) - bestOf(a),
+      );
+      return { card: 'aim', value };
+    }
+  }
+};
+
 /** 恋の場面で、その選び方にどれだけ気持ちが向くか。 */
 const loveAppeal = (
   option: LoveChoice,
@@ -109,10 +177,10 @@ const loveAppeal = (
 const EVEN = {
   likes: { work: 1, money: 1, love: 1, siblings: 1, freeTime: 1 },
 };
-/** とっておきを使う割合（仮）。手札がいっぱいなら、もったいないので使う。 */
+/** アイテムを使う割合（仮）。手札がいっぱいなら、もったいないので使う。 */
 const PLAYS = 0.4;
 
-/** ほかの人に使うとっておきを選ぶ。家族思いはエール、負けず嫌いはちゃっかりを好む。 */
+/** ほかの人に使うアイテムを選ぶ。家族思いはエール、負けず嫌いはちゃっかりを好む。 */
 const cardFor = (
   { me }: MatchView,
   targets: readonly SiblingId[],
@@ -130,7 +198,7 @@ const cardFor = (
   return { card, to: pick(targets, random) };
 };
 
-/** 全力で挑むかと、付けるとっておきを決める。 */
+/** 全力で挑むかと、付けるアイテムを決める。 */
 export function exertion(
   view: MatchView,
   choice: Path,
@@ -181,20 +249,16 @@ export function decide(
       return { kind: 'chooseFocus', pillar };
     }
     case 'chooseSpot': {
-      if (task.reachable.length === 0) return { kind: 'roll' };
-      const goal = catalog.goals.find(({ id }) => id === me.goalId);
-      const appeal = ({ sceneId, follows, meets }: Spot) => {
-        const ways = findScene(catalog, sceneId)
-          .choices.filter((choice) => isAvailable(choice, me, view.support))
-          .map((choice) => attraction(choice, personality, goal, me.focus));
-        return (
-          Math.max(...ways) +
-          (follows ? FOLLOW_UP : 0) +
-          (meets.length > 0 ? MEETING * personality.likes.siblings : 0)
-        );
-      };
-      const spot = weightedPick(task.reachable, appeal, random);
-      return { kind: 'go', sceneId: spot.sceneId };
+      if (task.reachable.length === 0) {
+        const use = walkWith(view, catalog, personality, random);
+        return { kind: 'roll', ...(use && { use }) };
+      }
+      const spot = weightedPick(
+        task.reachable,
+        (each) => spotAppeal(each, view, catalog, personality),
+        random,
+      );
+      return { kind: 'go', square: spot.square };
     }
     case 'chooseScene': {
       const goal = catalog.goals.find(({ id }) => id === me.goalId);

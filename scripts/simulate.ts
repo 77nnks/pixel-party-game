@@ -52,7 +52,7 @@ const wander = (view: MatchView, random: Random): Action | null => {
   if (task.kind === 'chooseSpot') {
     return task.reachable.length === 0
       ? { kind: 'roll' }
-      : { kind: 'go', sceneId: pick(task.reachable, random).sceneId };
+      : { kind: 'go', square: pick(task.reachable, random).square };
   }
   if (task.kind === 'chooseGoal') {
     return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };

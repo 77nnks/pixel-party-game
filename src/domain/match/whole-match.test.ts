@@ -49,17 +49,28 @@ describe.each([2, 3, 4])(
       }
     });
 
-    it('全員が、すべての節目で選び、10歳と30歳では2つずつ選んでいる', () => {
+    it('全員が、すべての節目で2回ずつ進み、四択も何度も選ぶ', () => {
       for (const states of matches) {
-        const last = states.at(-1);
-        const chose = last?.records.filter(({ type }) => type === 'chose');
-        expect(chose).toHaveLength(10 * count);
+        const { siblings, records } = lastOf(states);
+        for (const { id } of siblings) {
+          const mine = records.filter(({ sibling }) => sibling === id);
+          const landed = mine.filter(({ type }) => type === 'landed');
+          for (const age of MILESTONES) {
+            expect(
+              landed.filter(({ milestone }) => milestone === age),
+            ).toHaveLength(2);
+          }
+          const chose = mine.filter(({ type }) => type === 'chose');
+          expect(chose.length).toBeGreaterThanOrEqual(3);
+        }
       }
     });
 
     it('5歳の思い出の続きに、大人になってから必ず会いに行ける', () => {
       for (const states of matches) {
-        for (const { id } of states.at(-1)?.siblings ?? []) {
+        for (const { id, memories } of states.at(-1)?.siblings ?? []) {
+          // 5歳で四択に出会わなかった人には、続きがない。
+          if (!memories.some((memory) => childhood.includes(memory))) continue;
           const offered = states.flatMap((state) =>
             state.phase.kind === 'choosingSpot' &&
             state.phase.sibling === id &&
@@ -82,17 +93,17 @@ describe.each([2, 3, 4])(
 );
 
 describe.each([
-  ['normal', 2],
-  ['long', 4],
-] as const)('長さが%sのとき', (length, rounds) => {
-  it.each([2, 3, 4])('%i人の全員に、同じ数の場面が最後まで届く', (count) => {
+  ['normal', 3],
+  ['long', 5],
+] as const)('長さが%sのとき', (length, turns) => {
+  it.each([2, 3, 4])('%i人の全員に、同じ数の番が最後まで回る', (count) => {
     for (let seed = 0; seed < 10; seed += 1) {
       const { siblings, records } = lastOf(playAll(seed, count, length));
       for (const { id } of siblings) {
-        const chose = records.filter(
-          ({ type, sibling }) => type === 'chose' && sibling === id,
+        const landed = records.filter(
+          ({ type, sibling }) => type === 'landed' && sibling === id,
         );
-        expect(chose).toHaveLength(8 * rounds);
+        expect(landed).toHaveLength(8 * turns);
       }
     }
   });

@@ -1,6 +1,7 @@
 import { characters } from './characters.ts';
 import { episodes } from './episodes/index.ts';
 import { families } from './families.ts';
+import { happenings } from './happenings.ts';
 import { goals } from './goals.ts';
 import { familyScenes } from './scenes/family-scenes.ts';
 import { memoryScenes } from './scenes/memory-scenes.ts';
@@ -25,5 +26,23 @@ export const lifeCatalog: LifeCatalog = {
     return place ? { ...scene, place } : scene;
   }),
   characters,
+  happenings,
+  town: {
+    squares: [
+      'family',
+      'event',
+      'event',
+      'study',
+      'event',
+      'item',
+      'event',
+      'pay',
+      'event',
+      'happening',
+      'event',
+      'item',
+    ],
+    turns: { short: 2, normal: 3, long: 5 },
+  },
   upheavals,
 };

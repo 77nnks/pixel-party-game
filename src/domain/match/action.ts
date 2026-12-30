@@ -1,7 +1,7 @@
 import type { LifePillar } from '../life-catalog/types.ts';
 import type { LoveChoice } from '../romance/bond.ts';
 import type { SiblingId } from '../shared/types.ts';
-import type { Play } from './cards.ts';
+import type { Play, WalkPlay } from './cards.ts';
 import type { Effort } from './effort.ts';
 import {
   answerRequest,
@@ -35,8 +35,8 @@ export type Action =
   /** 今年がんばること。 */
   | { readonly kind: 'chooseFocus'; readonly pillar: LifePillar }
   /** サイコロを振ることと、止まるマスを選ぶこと。 */
-  | { readonly kind: 'roll' }
-  | { readonly kind: 'go'; readonly sceneId: string }
+  | { readonly kind: 'roll'; readonly use?: WalkPlay }
+  | { readonly kind: 'go'; readonly square: number }
   | {
       readonly kind: 'choose';
       readonly choiceId: string;
@@ -86,9 +86,9 @@ function perform(
     case 'chooseFocus':
       return chooseFocus(state, id, action.pillar, context);
     case 'roll':
-      return roll(state, id, context);
+      return roll(state, id, context, action.use);
     case 'go':
-      return go(state, id, action.sceneId);
+      return go(state, id, action.square, context);
     case 'choose':
       return choose(state, id, action.choiceId, context, action);
     case 'read':

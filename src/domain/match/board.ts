@@ -13,7 +13,7 @@ export const SQUARES = RING.length * 2;
 /** 始めは、全員がわが家にいる。 */
 export const HOME = 0;
 
-const DIE = 6;
+export const DIE = 6;
 
 export const rollDie = (random: Random): number =>
   1 + Math.floor(random() * DIE);
@@ -26,45 +26,42 @@ export interface Landing {
   readonly direction: Direction;
 }
 
-/** 出来事のあるマス。 */
-export interface OpenSquare {
+/** 途中でも止まれるマス。 */
+export interface StopSquare {
   readonly square: number;
-  readonly follows: boolean;
+  /** 通るときにも止まれる。 */
+  readonly passable: boolean;
+  /** 今いるなら、動かずに残れる。 */
+  readonly stayable?: boolean;
   /** 目が足りなくても止まれる。 */
   readonly calls?: boolean;
 }
 
-/** 出た目で止まれるマス。続きのマスは、通り過ぎるときにも止まれ、今いるなら残れる。 */
+/** 出た目で止まれるマス。両側から行けるマスは、近いほうから行く。 */
 export function landingsOf(
-  open: readonly OpenSquare[],
+  stops: readonly StopSquare[],
   from: number,
   roll: number,
 ): Landing[] {
-  if (open.length === 0) return [];
-  const walk = (direction: 'right' | 'left') => {
-    const step = direction === 'right' ? 1 : -1;
-    // 今いるマスは、1周した最後に来る。
-    const distance = ({ square }: OpenSquare) =>
-      (step * (square - from) + 2 * SQUARES - 1) % SQUARES;
-    const ahead = [...open].sort((a, b) => distance(a) - distance(b));
-    const goal = (roll - 1) % ahead.length;
-    return ahead.flatMap(({ square, follows, calls }, i) =>
-      i === goal || calls || (follows && i < roll)
-        ? [{ square, direction, steps: i + 1 }]
-        : [],
-    );
-  };
-  const here = open.filter(({ square, follows }) => follows && square === from);
-  const all = [
-    ...here.map(({ square }) => ({
-      square,
-      direction: 'stay' as const,
-      steps: 0,
-    })),
+  const stopAt = (square: number) =>
+    stops.find((each) => each.square === square);
+  const walk = (direction: 'right' | 'left') =>
+    Array.from({ length: SQUARES }, (_, i) => i + 1).flatMap((steps) => {
+      const step = direction === 'right' ? steps : -steps;
+      const square = (from + step + SQUARES) % SQUARES;
+      const stop = stopAt(square);
+      return steps === roll ||
+        (steps < SQUARES && (stop?.calls || (stop?.passable && steps < roll)))
+        ? [{ square, direction, steps }]
+        : [];
+    });
+  const all: (Landing & { steps: number })[] = [
+    ...(stopAt(from)?.stayable
+      ? [{ square: from, direction: 'stay' as const, steps: 0 }]
+      : []),
     ...walk('right'),
     ...walk('left'),
   ].sort((a, b) => a.steps - b.steps);
-  // 両側から行けるマスは、近いほうから行く。
   return all
     .filter(
       ({ square }, i) => all.findIndex((each) => each.square === square) === i,

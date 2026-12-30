@@ -6,11 +6,12 @@ import type {
   LifePillars,
   Skill,
   Skills,
+  SquareKind,
 } from '../life-catalog/types.ts';
 import type { Contest } from '../minigame/contest.ts';
 import type { Bond, LoveChoice } from '../romance/bond.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
-import type { Card, Play } from './cards.ts';
+import type { Card, Play, WalkPlay } from './cards.ts';
 import type { Effort, Wheel } from './effort.ts';
 import type { Spot } from './spots.ts';
 
@@ -29,7 +30,7 @@ export interface Sibling {
   /** 今の節目でがんばっている柱。まだ決めたことがなければnull。仕様027。 */
   readonly focus: LifePillar | null;
   readonly memories: readonly string[];
-  /** 持っているとっておき。本人だけに見せる。 */
+  /** 持っているアイテム。本人だけに見せる。 */
   readonly hand: readonly Card[];
   /** 今の縁。ひとりなら、出会う前だけnull。 */
   readonly bond: Bond | null;
@@ -75,9 +76,7 @@ export type LifeRecord = {
       readonly wheel?: Wheel;
       /** 今年がんばることに決めた柱が、伸びた。 */
       readonly focused?: true;
-      /** 同じ場所で会った、きょうだい。 */
-      readonly met?: readonly SiblingId[];
-      /** この結果に使われた、とっておき。使った順に並ぶ。 */
+      /** この結果に使われた、アイテム。使った順に並ぶ。 */
       readonly plays?: readonly Played[];
       /** 1人の番で、ほかの人が読んだこと。 */
       readonly read?: {
@@ -108,6 +107,27 @@ export type LifeRecord = {
       readonly sceneId: string;
       /** 実際に動いた柱。本人だけに見せる。 */
       readonly changes?: Partial<Readonly<Record<LifePillar, number>>>;
+    }
+  /** すごろくで進んで、止まったこと。仕様032。 */
+  | {
+      readonly type: 'landed';
+      readonly square: number;
+      readonly kind: SquareKind;
+      readonly roll: number;
+      /** 進む前の、アイテム。 */
+      readonly used?: WalkPlay;
+      /** 同じマスで会った、きょうだい。 */
+      readonly met: readonly SiblingId[];
+      /** ハプニングで起きたこと。 */
+      readonly text?: string;
+      readonly lucky?: boolean;
+      /** もらったアイテム。本人だけに見せる。 */
+      readonly card?: Card;
+      /** 上限や下限を反映した、実際の変化。本人だけに見せる。 */
+      readonly changes?: {
+        readonly pillars: Partial<Readonly<Record<LifePillar, number>>>;
+        readonly skills: readonly Skill[];
+      };
     }
   /** 恋の場面で起きたこと。 */
   | {
@@ -191,8 +211,6 @@ interface SceneRound {
   readonly plays: BySibling<Play>;
   /** 番の人が何を選ぶかの読み。読まなければnull。家族の場面では使わない。 */
   readonly reads: BySibling<string | null>;
-  /** 行き先で会った、きょうだい。 */
-  readonly met: readonly SiblingId[];
 }
 
 /** 対戦の途中の、全員の幸せ点。目標の点は入っていない。仕様029。 */
@@ -220,10 +238,14 @@ export type Phase =
   | {
       readonly kind: 'choosingSpot';
       readonly sibling: SiblingId;
-      /** マスごとの、出来事。 */
+      /** マスごとに起きること。 */
       readonly spots: readonly Spot[];
-      /** 出た目。振る前はnull。前の版で始めた番には、ない。仕様031。 */
-      readonly roll?: number | null;
+      /** 出た目。振る前はnull。仕様031。 */
+      readonly roll: number | null;
+      /** 2つ振ったときの、それぞれの目。 */
+      readonly dice?: readonly number[];
+      /** 振るときに使ったアイテム。 */
+      readonly used?: WalkPlay;
     }
   | ({ readonly kind: 'choosing' } & SceneRound)
   | ({
@@ -280,8 +302,8 @@ export interface MatchState {
   readonly round: number;
   /** 1人ずつの場面で、まだ来ていない番。 */
   readonly upcoming: readonly SiblingId[];
-  /** 今の回に、地図から行き先を選んだ人。 */
-  readonly visited: readonly Turn[];
+  /** 今の町の、マスの種類。だれにでも見せる。仕様032。 */
+  readonly town?: readonly SquareKind[];
   /** 全員がいるマス。なければ、わが家にいる。仕様031。 */
   readonly squares?: BySibling<number>;
   /** 1人ずつの場面を終えた回数。始める人をずらすために数える。 */

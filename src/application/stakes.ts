@@ -9,7 +9,7 @@ import {
   PILLAR_NAMES,
 } from './life-change.ts';
 
-/** とっておきの名前と、使う前に見せる説明。仕様024。 */
+/** アイテムの名前と、使う前に見せる説明。仕様024。 */
 export const CARD_TEXTS: Readonly<
   Record<Card, { readonly name: string; readonly hint: string }>
 > = {
@@ -17,6 +17,9 @@ export const CARD_TEXTS: Readonly<
   share: { name: '便乗', hint: '相手が伸びたら、自分も' },
   yell: { name: 'エール', hint: '相手も、2人の仲も上がる' },
   steal: { name: 'ちゃっかり', hint: '少しもらう。仲は下がる' },
+  twin: { name: 'ふたごのサイコロ', hint: '2つ振って、遠くへ進む' },
+  aim: { name: 'ねらいのサイコロ', hint: '好きな目を出せる' },
+  swap: { name: 'いれかわり', hint: '場所を入れ替えてから振る' },
 };
 
 /** 選ぶ前に見せる、伸びそうな柱と、下がりそうな柱。量は見せない。仕様023。 */
@@ -80,10 +83,13 @@ const describePlay = (
         direction: isMine ? 'up' : 'down',
       };
     }
+    // 進むためのアイテムは、結果には使わない。
+    default:
+      return { text: '', direction: 'up' };
   }
 };
 
-/** 1つの結果に、全力、とっておき、読みがどう効いたか。 */
+/** 1つの結果に、全力、アイテム、読みがどう効いたか。 */
 export const deedsOf = (
   {
     sibling: owner,
@@ -94,7 +100,6 @@ export const deedsOf = (
     read,
     changes,
     focused,
-    met = [],
   }: Chose,
   me: SiblingId,
   nameOf: (id: SiblingId) => string,
@@ -116,14 +121,6 @@ export const deedsOf = (
       : []),
     ...(focused
       ? [{ text: '今年のがんばりが、実った！', direction: 'up' as const }]
-      : []),
-    ...(met.length > 0
-      ? [
-          {
-            text: `${names(met)}と、ばったり！ 仲が深まった`,
-            direction: 'up' as const,
-          },
-        ]
       : []),
     ...(changes?.sprang
       ? [

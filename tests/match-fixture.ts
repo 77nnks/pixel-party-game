@@ -17,10 +17,10 @@ import {
   go,
   love,
   read,
-  roll,
   startMatch,
   submitScore,
 } from '../src/domain/match/match.ts';
+import { SQUARES } from '../src/domain/match/board.ts';
 import { viewFor } from '../src/domain/match/view.ts';
 import { awaited } from '../src/domain/minigame/contest.ts';
 import type {
@@ -124,6 +124,12 @@ export const catalogOf = (
   characters: lifeCatalog.characters,
   // 流れを確かめるテストに、大事件が混ざらないようにする。
   upheavals: [],
+  // 四択の流れを確かめやすいように、出来事と家族のマスだけにする。
+  town: {
+    squares: ['family', ...Array.from({ length: 11 }, () => 'event' as const)],
+    turns: { short: 1, normal: 2, long: 4 },
+  },
+  happenings: lifeCatalog.happenings,
 });
 
 /** どの節目にも、4人が「じっくり」遊べるだけの場面を置く。 */
@@ -177,6 +183,21 @@ export const chooseGoalsOnly = (
     state,
   );
 
+/** 番の人を、止まりたいマスの隣に立たせて、1が出たことにする。だれとも会わない。 */
+export const besideSquare = (state: MatchState, square: number): MatchState => {
+  const { phase } = state;
+  if (phase.kind !== 'choosingSpot') throw new Error(phase.kind);
+  return {
+    ...state,
+    squares: { ...state.squares, [phase.sibling]: (square + 1) % SQUARES },
+    phase: {
+      ...phase,
+      spots: phase.spots.map((spot) => ({ ...spot, meets: [] })),
+      roll: 1,
+    },
+  };
+};
+
 /** 今年がんばることと行き先を、どれかに決めて、出来事が始まるところまで進める。 */
 export const setOut = (
   state: MatchState,
@@ -193,10 +214,14 @@ export const setOut = (
       }
     } else if (phase.kind === 'choosingSpot') {
       const { sibling } = phase;
-      next = roll(next, sibling, context);
-      const { task } = viewFor(next, sibling);
-      const [spot] = task.kind === 'chooseSpot' ? task.reachable : [];
-      next = go(next, sibling, spot?.sceneId ?? '');
+      const family = phase.spots.find(({ kind }) => kind === 'family');
+      const spot = family ?? phase.spots.find(({ kind }) => kind === 'event');
+      if (!spot) throw new Error('出来事のマスがありません');
+      // 家族の出来事は、全員の1回分の番として数える。
+      if (family) {
+        next = { ...next, upcoming: [], turnRounds: next.turnRounds - 1 };
+      }
+      next = go(besideSquare(next, spot.square), sibling, spot.square, context);
     } else return next;
   }
 };

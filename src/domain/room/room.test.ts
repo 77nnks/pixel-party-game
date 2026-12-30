@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Avatar, initialAvatar } from '../avatar/index.ts';
 import { entrust } from '../computer/autopilot.ts';
 import { lifeCatalog } from '../life-catalog/catalog.ts';
+import type { LifeRecord } from '../match/match-state.ts';
 import { viewFor } from '../match/view.ts';
 import {
   absentees,
@@ -230,13 +231,41 @@ describe('いなくなった人', () => {
     const end = finish(room, ['p1']);
     expect(stateOf(end).phase.kind).toBe('finished');
     expect(presenceOf(end, 'p2')).toBe('quit');
-    expect(end.play?.entrusted).toHaveLength(10 * 3);
+    // やめた3人が選んだ道は、すべておまかせになる。
+    expect(end.play?.entrusted).toHaveLength(
+      stateOf(end).records.filter(
+        ({ type, sibling }) => type === 'chose' && sibling !== 'p1',
+      ).length,
+    );
     // おまかせの人は、だれにも頼らない。
     expect(
       stateOf(end).records.filter(
         ({ type, sibling }) => type === 'helped' && sibling === 'p1',
       ),
     ).toEqual([]);
+  });
+
+  it('ミニゲームが2つ続いても、前の残り時間を引き継がない', () => {
+    const room = playing(2);
+    const play = room.play ?? expect.fail();
+    const contest = {
+      ...{ topic: 'stopwatch', players: ['p1', 'p2'] },
+      ...{ scores: {}, tied: [], replays: {} },
+    };
+    const phase = { kind: 'familyEvent', contest } as const;
+    const first = tick(
+      { ...room, play: { ...play, state: { ...play.state, phase } } },
+      at(0),
+    );
+    const started = first.play ?? expect.fail();
+    const contested = {
+      ...{ type: 'contested', milestone: 5, sibling: 'p1' },
+      ...{ occasion: 'showdown', topic: 'stopwatch', ranking: [] },
+    } as unknown as LifeRecord;
+    const state = { ...started.state, records: [contested] };
+    const second = tick({ ...first, play: { ...started, state } }, at(1000));
+
+    expect(taskMark(second, 'p1')).not.toBe(taskMark(first, 'p1'));
   });
 
   it('同じ通信が2回切れても、時間は延びない', () => {

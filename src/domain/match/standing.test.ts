@@ -57,7 +57,7 @@ describe('途中の順位の記録', () => {
     expect(viewFor(state, 'なつ').age).toBe(10);
     expect(viewFor(state, 'なつ').standings.at(-1)).toEqual({
       age: 5,
-      records: 3,
+      records: 4,
       // 仕事で5点上がり、代わりに下がる柱で3点下がる。
       points: { ...everyone(30), あき: 32 },
     });

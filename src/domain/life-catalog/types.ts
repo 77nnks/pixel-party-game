@@ -154,7 +154,29 @@ export interface Upheaval {
   readonly failure: string;
 }
 
+/** ハプニングマスで起きること。仕様032。 */
+export interface Happening {
+  /** 起きることがある年齢。 */
+  readonly from: number;
+  readonly to: number;
+  readonly text: string;
+  readonly pillar: LifePillar;
+  readonly lucky: boolean;
+}
+
+/** すごろくのマスの種類。仕様032。 */
+export type SquareKind =
+  'event' | 'family' | 'item' | 'pay' | 'study' | 'rest' | 'happening';
+
+/** 町を1周する道と、節目ごとに番が来る回数。 */
+export interface Town {
+  readonly squares: readonly SquareKind[];
+  readonly turns: Readonly<Record<LifeLength, number>>;
+}
+
 export interface LifeCatalog {
+  readonly town: Town;
+  readonly happenings: readonly Happening[];
   readonly families: readonly Family[];
   readonly goals: readonly LifeGoal[];
   readonly scenes: readonly Scene[];

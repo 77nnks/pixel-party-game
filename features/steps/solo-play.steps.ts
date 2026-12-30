@@ -84,11 +84,14 @@ Then('{int} 人の性格は違う', function (this: SoloWorld, count: number) {
   assert.equal(new Set(ids).size, count);
 });
 
-When('{int} 人に場面が届く', function (this: SoloWorld, count: number) {
-  start(this, 'あき');
-  assert.equal(this.game.view().others.length + 1, count);
-  playUntil(this.game, () => this.game.view().task.kind === 'chooseScene');
-});
+When(
+  '{int} 人が、がんばることを選ぶところになる',
+  function (this: SoloWorld, count: number) {
+    start(this, 'あき');
+    assert.equal(this.game.view().others.length + 1, count);
+    playUntil(this.game, () => this.game.view().task.kind === 'chooseFocus');
+  },
+);
 Then(
   '{string} と {string} は、{int} 秒から {int} 秒の間に選び終える',
   function (
@@ -114,7 +117,7 @@ Then(
     assert.equal(others.length, count);
     assert.deepEqual(records, []);
     for (const other of others) {
-      assert.ok(!('choice' in other) && !('choiceId' in other));
+      assert.equal(other.focus, null);
     }
   },
 );
@@ -172,7 +175,16 @@ When(
         ? {
             kind: 'choosingSpot',
             sibling,
-            spots: [{ sceneId, follows: false, meets: [] }],
+            roll: 1,
+            spots: [
+              {
+                square: 1,
+                kind: 'event',
+                sceneId,
+                follows: false,
+                meets: [],
+              },
+            ],
           }
         : {
             kind: 'cheeringLove',

@@ -1,5 +1,6 @@
 import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
 import type { LifeCatalog } from '../domain/life-catalog/types.ts';
+import { renewTurn } from '../domain/match/match.ts';
 import { RuleViolation } from '../domain/match/match-state.ts';
 import { viewFor } from '../domain/match/view.ts';
 import {
@@ -147,6 +148,11 @@ export function hostRoom(
   { random, newToken, catalog = lifeCatalog }: RoomTools,
 ): RoomHost {
   let saved = isSaved(initial) ? initial : null;
+  const play = saved?.room.play;
+  if (saved && play) {
+    const state = renewTurn(play.state, { catalog, random });
+    saved = { ...saved, room: { ...saved.room, play: { ...play, state } } };
+  }
   const at = (now: number): RoomContext => ({ catalog, random, now });
   const update = (room: Room) => {
     if (saved) saved = { ...saved, room };

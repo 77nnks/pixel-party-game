@@ -18,11 +18,7 @@ import type {
 } from '../../src/domain/match/match-state.ts';
 import { findChoice, findScene } from '../../src/domain/match/scenes.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
-import {
-  type Milestone,
-  MILESTONES,
-  type SiblingId,
-} from '../../src/domain/shared/types.ts';
+import { MILESTONES, type SiblingId } from '../../src/domain/shared/types.ts';
 import {
   lastOf,
   personalityOf,
@@ -201,7 +197,7 @@ Given(
               ...sibling,
               goalId: 'own-shop',
               pillars: { ...sibling.pillars, work: 8 },
-              skills: { ...sibling.skills, craft: 4 },
+              skills: { ...sibling.skills, craft: 5 },
             }
           : sibling,
       ),
@@ -290,7 +286,12 @@ const tookHome = (name: string) => (state: MatchState) =>
 Given(
   '{string} は 10 歳で迷い犬を連れて帰った思い出を持つ',
   function (this: LifeWorld, name: string) {
-    this.state = findMatch(tookHome(name), 'normal');
+    for (let seed = 0; seed < 300; seed += 1) {
+      this.games = playMatch(family(seed), seed, 'normal');
+      this.state = lastOf(this.games);
+      if (tookHome(name)(this.state)) return;
+    }
+    assert.fail('条件に合う対戦がない');
   },
 );
 Given('15 歳に、その思い出に続く場面がある', function (this: LifeWorld) {
@@ -302,14 +303,31 @@ Given('15 歳に、その思い出に続く場面がある', function (this: Lif
   );
 });
 Then(
-  '{string} には、迷い犬に続く場面が、思い出と関わりのない場面より先に届く',
+  '{string} の 15 歳の番には、いつも迷い犬の続きのマスが、印つきで出ている',
   function (this: LifeWorld, name: string) {
-    const follows = choicesIn(this.state)
-      .filter(({ sibling, milestone }) => sibling === name && milestone === 15)
-      .map(({ sceneId }) => findScene(lifeCatalog, sceneId).followsMemory);
-    const plain = follows.indexOf(undefined);
-    assert.ok(follows.includes('dog'));
-    assert.ok(plain < 0 || follows.indexOf('dog') < plain);
+    let isMet = false;
+    let count = 0;
+    for (const { phase, milestoneIndex, records } of this.games) {
+      isMet ||= records.some(
+        (record) =>
+          record.type === 'chose' &&
+          record.sibling === name &&
+          findScene(lifeCatalog, record.sceneId).followsMemory === 'dog',
+      );
+      const isTurn =
+        phase.kind === 'choosingSpot' &&
+        phase.sibling === name &&
+        MILESTONES[milestoneIndex] === 15;
+      if (!isTurn || isMet) continue;
+      count += 1;
+      const story = phase.spots.find(
+        ({ sceneId }) =>
+          sceneId !== undefined &&
+          findScene(lifeCatalog, sceneId).followsMemory === 'dog',
+      );
+      assert.equal(story?.follows, true);
+    }
+    assert.ok(count > 0);
   },
 );
 
@@ -578,7 +596,8 @@ Then(
     let count = 0;
     for (const { phase, dealtScenes } of this.games) {
       if (phase.kind !== 'choosingSpot') continue;
-      for (const { sceneId } of phase.spots) {
+      for (const { sceneId, kind } of phase.spots) {
+        if (sceneId === undefined || kind === 'family') continue;
         count += 1;
         if (!isSeen(sceneId)) continue;
         const { place, milestone } = findScene(lifeCatalog, sceneId);
@@ -620,27 +639,30 @@ When(
   },
 );
 Then(
-  'どの連続する 2 つの節目でも、きょうだいの人生に響く場面が全員に 1 回以上届いている',
-  function (this: LifeWorld) {
-    const pairs = MILESTONES.slice(1).map(
-      (age, i) => [MILESTONES[i], age] as (Milestone | undefined)[],
-    );
-    for (const game of this.games) {
-      for (const { id } of game.siblings) {
-        const touched = choicesIn(game)
-          .filter(
-            ({ sibling, sceneId }) =>
-              sibling === id && touchesSiblings(sceneId),
-          )
-          .map(({ milestone }) => milestone);
-        for (const pair of pairs) {
-          assert.ok(
-            touched.some((age) => pair.includes(age)),
-            `${id}: ${pair.join('〜')}歳`,
-          );
-        }
+  '連続する 2 つの節目の {int} % 以上で、きょうだいの人生に響く場面か、マスで会うことが起きている',
+  function (this: LifeWorld, percent: number) {
+    let all = 0;
+    let linked = 0;
+    for (const { siblings, records } of this.games) {
+      for (const { id } of siblings) {
+        const ages = records.flatMap((record) => {
+          const { type, sibling, milestone } = record;
+          const isMine = sibling === id;
+          const isLinked =
+            type === 'chose'
+              ? isMine && touchesSiblings(record.sceneId)
+              : type === 'landed' &&
+                (isMine ? record.met.length > 0 : record.met.includes(id));
+          return isLinked ? [milestone] : [];
+        });
+        MILESTONES.slice(1).forEach((age, i) => {
+          all += 1;
+          if (ages.some((each) => each === age || each === MILESTONES[i]))
+            linked += 1;
+        });
       }
     }
+    assert.ok((linked / all) * 100 >= percent, `${linked}/${all}`);
   },
 );
 

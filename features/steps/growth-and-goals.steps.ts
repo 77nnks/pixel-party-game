@@ -391,7 +391,7 @@ Given('2 人とも目標をかなえた', function (this: GrowthWorld) {
     siblings: this.state.siblings.map((sibling) => ({
       ...sibling,
       pillars: { ...sibling.pillars, work: 8 },
-      skills: { ...sibling.skills, craft: 4 },
+      skills: { ...sibling.skills, craft: 5 },
     })),
   };
 });
