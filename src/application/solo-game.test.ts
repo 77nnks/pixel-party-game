@@ -17,11 +17,8 @@ const start = (seed = 1) =>
 /** 遊ぶ人の代わりに、選べる最初の道を選ぶ。 */
 const playFirst = (game: SoloGame, { task, me, support }: MatchView) => {
   switch (task.kind) {
-    case 'chooseGoal':
-      game.act({ kind: 'chooseGoal', goalId: me.goalCandidates[0] ?? '' });
-      break;
-    case 'chooseFocus':
-      game.act({ kind: 'chooseFocus', pillar: task.options[0] ?? 'work' });
+    case 'choosePath':
+      game.act({ kind: 'choosePath', goal: task.options[0] ?? '' });
       break;
     case 'chooseSpot':
       game.act(
@@ -105,7 +102,7 @@ describe('ひとりの対戦', () => {
   it('遊ぶ人が選ぶまで、5分たっても進まない', () => {
     const game = start();
     vi.advanceTimersByTime(300_000);
-    expect(game.view().task.kind).toBe('chooseGoal');
+    expect(game.view().task.kind).toBe('choosePath');
   });
 
   it.each([1, 2, 3, 4, 5])('最後まで遊べる（偶然 %i）', (seed) => {

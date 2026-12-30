@@ -3,12 +3,10 @@ import {
   begin,
   catalogOf,
   choice,
-  chooseGoals,
-  chooseGoalsOnly,
+  choosePaths,
   contextOf,
   familyScene,
   fullScenes,
-  withPillars,
 } from '../../../tests/match-fixture.ts';
 import { act } from './action.ts';
 import type { MatchState } from './match-state.ts';
@@ -34,18 +32,18 @@ describe('途中の順位の記録', () => {
   });
 
   it('点が変わらない操作では、増えない', () => {
-    const state = chooseGoalsOnly(begin(3, context), context);
+    const state = begin(3, context);
     const next = act(
       state,
       'あき',
-      { kind: 'chooseFocus', pillar: 'love' },
+      { kind: 'choosePath', goal: 'body' },
       context,
     );
     expect(next.standings).toHaveLength(1);
   });
 
   it('点が変わると、そのときの節目と、記録の数と一緒に残る', () => {
-    let state: MatchState = chooseGoals(begin(3, context), context);
+    let state: MatchState = choosePaths(begin(3, context), context);
     for (const [id, choiceId] of [
       ['あき', '上がる'],
       ['はる', '就職'],
@@ -57,35 +55,44 @@ describe('途中の順位の記録', () => {
     expect(viewFor(state, 'なつ').age).toBe(10);
     expect(viewFor(state, 'なつ').standings.at(-1)).toEqual({
       age: 5,
-      records: 4,
+      records: 7,
       // 仕事で5点上がり、代わりに下がる柱で3点下がる。
       points: { ...everyone(30), あき: 32 },
     });
   });
 
-  it('目標の点は入れない', () => {
-    const state = withPillars(
-      chooseGoalsOnly(begin(3, context), context),
-      'あき',
-      { work: 10 },
+  it('夢の段階の点も入る', () => {
+    const state = begin(3, context);
+    const siblings = state.siblings.map((sibling, i) =>
+      i === 0
+        ? {
+            ...sibling,
+            path: {
+              skill: 'craft',
+              dream: null,
+              stage: 1,
+              encores: 0,
+            } as const,
+          }
+        : sibling,
     );
     const next = act(
-      state,
+      { ...state, siblings },
       'はる',
-      { kind: 'chooseFocus', pillar: 'love' },
+      { kind: 'choosePath', goal: 'body' },
       context,
     );
-    expect(next.standings?.at(-1)?.points.あき).toBe(43);
+    expect(next.standings?.at(-1)?.points.あき).toBe(33);
   });
 
   it('前の版で始めた対戦は、次の操作から残す', () => {
-    const old: MatchState = { ...chooseGoalsOnly(begin(3, context), context) };
+    const old: MatchState = { ...begin(3, context) };
     Reflect.deleteProperty(old, 'standings');
     expect(viewFor(old, 'あき').standings).toEqual([]);
     const next = act(
       old,
       'あき',
-      { kind: 'chooseFocus', pillar: 'love' },
+      { kind: 'choosePath', goal: 'body' },
       context,
     );
     expect(next.standings).toHaveLength(1);

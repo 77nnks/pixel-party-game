@@ -8,7 +8,6 @@ import {
   withPillars,
 } from '../../../tests/match-fixture.ts';
 import { lifeCatalog } from '../life-catalog/catalog.ts';
-import { act } from '../match/action.ts';
 import { askForHelp, startMatch } from '../match/match.ts';
 import type { MatchState } from '../match/match-state.ts';
 import { viewFor } from '../match/view.ts';
@@ -33,17 +32,13 @@ const real = {
 };
 /** 商店街のケーキの場面（5歳）まで進める。 */
 const atCake = (): MatchState => {
-  let state = startMatch(
+  const state = startMatch(
     {
       lifeLength: 'short',
       siblings: ['あき', 'はる', 'なつ'].map((name) => ({ id: name, name })),
     },
     real,
   );
-  for (const { id, goalCandidates } of state.siblings) {
-    const goalId = goalCandidates[0] ?? '';
-    state = act(state, id, { kind: 'chooseGoal', goalId }, real);
-  }
   return setOut(state, real);
 };
 
@@ -71,12 +66,14 @@ describe('コンピューターのきょうだい', () => {
     expect(Object.keys(competitive)).toHaveLength(3);
   });
 
-  it('ほかの人の目標が違っても、同じ偶然なら同じ選択をする', () => {
+  it('ほかの人の柱が違っても、同じ偶然なら同じ選択をする', () => {
     const state = atCake();
     const changed: MatchState = {
       ...state,
       siblings: state.siblings.map((sibling) =>
-        sibling.id === 'あき' ? { ...sibling, goalId: 'big-house' } : sibling,
+        sibling.id === 'あき'
+          ? { ...sibling, pillars: { ...sibling.pillars, love: 9 } }
+          : sibling,
       ),
     };
     for (let seed = 0; seed < 50; seed += 1) {

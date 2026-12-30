@@ -3,6 +3,7 @@ import type { Action } from '../match/action.ts';
 import { findScene, isAvailable, pick } from '../match/scenes.ts';
 import type { MatchView } from '../match/view.ts';
 import { NO_RECORD } from '../minigame/contest.ts';
+import { trialScore } from '../minigame/trial.ts';
 import type { LoveChoice } from '../romance/bond.ts';
 import type { Random } from '../shared/types.ts';
 
@@ -33,13 +34,16 @@ export function entrust(
 ): Action | null {
   const { task, me } = view;
   switch (task.kind) {
-    case 'chooseGoal':
-      return { kind: 'chooseGoal', goalId: pick(me.goalCandidates, random) };
-    case 'chooseFocus':
-      return { kind: 'chooseFocus', pillar: pick(task.options, random) };
+    case 'choosePath':
+      // 決めた進路は、変えずに進む。
+      return {
+        kind: 'choosePath',
+        goal: task.current ?? pick(task.options, random),
+      };
     case 'chooseSpot': {
       if (task.reachable.length === 0) return { kind: 'roll' };
       const spot =
+        task.reachable.find(({ goal }) => goal) ??
         task.reachable.find(({ follows }) => follows) ??
         pick(task.reachable, random);
       return { kind: 'go', square: spot.square };
@@ -67,7 +71,13 @@ export function entrust(
     case 'cheerLove':
       return { kind: 'cheerLove', for: null };
     case 'playMinigame':
-      return { kind: 'play', score: NO_RECORD };
+      // 順位を決める勝負では、勝ちを取らない。試練は、得意に応じて成功する。
+      return {
+        kind: 'play',
+        score: task.trial
+          ? trialScore(task.trial.mark, task.trial.ease, random)
+          : NO_RECORD,
+      };
     case 'askForHelp':
       return { kind: 'askForHelp', to: null };
     case 'answerRequests': {

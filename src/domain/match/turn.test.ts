@@ -3,7 +3,7 @@ import {
   chooseUnread as choose,
   advanceTo,
   begin,
-  chooseGoals,
+  choosePaths,
   contextOf,
   finishEvent,
   troubleChoice,
@@ -64,7 +64,7 @@ describe('番', () => {
   });
 
   it('家族の場面では、番がない', () => {
-    expect(viewFor(chooseGoals(begin()), 'あき').turn).toBeNull();
+    expect(viewFor(choosePaths(begin()), 'あき').turn).toBeNull();
     expect(viewFor(advanceTo(begin(), 18), 'あき').turn).toBeNull();
   });
 });

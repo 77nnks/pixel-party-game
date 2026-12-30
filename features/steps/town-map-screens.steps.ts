@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
+import type { Locator } from 'playwright-core';
 import type { MatchState } from '../../src/domain/match/match-state.ts';
 import type { Spot } from '../../src/domain/match/spots.ts';
+import { distancesTo, neighborsOf } from '../../src/domain/match/board.ts';
 import { viewFor } from '../../src/domain/match/view.ts';
 import {
   open,
   savedAt,
   type ScreenWorld,
   seenAll,
-  skipText,
   SLOW,
 } from './screens.steps.ts';
 
-// がんばることと、町の地図の画面。`npm run test:screens` のときだけ動く。
+// 町の地図の画面。`npm run test:screens` のときだけ動く。
 
 const ME = 'me';
 
@@ -27,6 +28,16 @@ const allEvents = (spots: readonly Spot[]): Spot[] => {
     kind: 'event',
     ...(sceneId !== undefined && { sceneId }),
   }));
+};
+
+/** 番の人のいるマスを変える。 */
+const standAt = (
+  state: MatchState,
+  find: (spots: readonly Spot[]) => number | undefined,
+): MatchState => {
+  assert.ok(state.phase.kind === 'choosingSpot');
+  const square = find(state.phase.spots) ?? assert.fail('マスがない');
+  return { ...state, squares: { ...state.squares, [ME]: square } };
 };
 
 /** 画面の外に出たり、ほかと重なったりしているものの数。 */
@@ -58,42 +69,6 @@ const misplaced = async (
 };
 
 Given(
-  'がんばることを選ぶ画面が出ている',
-  SLOW,
-  async function (this: ScreenWorld) {
-    const game = savedAt(
-      (state) => viewFor(state, ME).task.kind === 'chooseFocus',
-    );
-    await open(this, game, seenAll(game.state, 5, []));
-    await skipText(this);
-    await this.page.locator('.focuses .choice').first().waitFor();
-    await this.page.clock.runFor(1000);
-  },
-);
-Then(
-  '5 つの札が、スクロールしなくても見える',
-  async function (this: ScreenWorld) {
-    assert.equal(await this.page.locator('.focuses .choice .icon').count(), 5);
-    assert.equal(await misplaced(this, '.focuses .choice'), 0);
-  },
-);
-When('「自分の時間」の札を押して決める', async function (this: ScreenWorld) {
-  const card = this.page.locator('.choice', { hasText: '自分の時間' });
-  await card.click();
-  await card.click();
-  // コンピューターも決めるまで待つ。
-  await this.page.clock.runFor(6000);
-});
-Then(
-  '自分とコンピューターのがんばることが、画面に見える',
-  async function (this: ScreenWorld) {
-    const shown = await this.page.locator('.sibling .focus').allTextContents();
-    assert.equal(shown.length, 3);
-    assert.equal(shown[0], '★自分の時間');
-  },
-);
-
-Given(
   '{int}×{int} の画面に、町のすごろくが出ている',
   SLOW,
   async function (this: ScreenWorld, width: number, height: number) {
@@ -119,9 +94,8 @@ Given(
   },
 );
 Then('マスと全員の顔が、地図の中に見える', async function (this: ScreenWorld) {
-  assert.equal(await this.page.locator('.tile').count(), 24);
+  assert.equal(await this.page.locator('.tile').count(), 49);
   assert.ok((await this.page.locator('.tile.on-event').count()) >= 4);
-  assert.equal(await misplaced(this, '.tile'), 0);
   assert.equal(await this.page.locator('.walker').count(), 3);
   const map =
     (await this.page.locator('.board img').boundingBox()) ??
@@ -207,8 +181,13 @@ When('そこに止まる', async function (this: ScreenWorld) {
 });
 When('光っているマスを押す', async function (this: ScreenWorld) {
   // 隣のマスではない、離れたマスを選ぶ。
-  await this.page.locator(`${lit}:not(.next)`).first().click();
-  await settle(this);
+  for (const far of await this.page.locator(`${lit}:not(.next)`).all()) {
+    if (!(await isInTown(this, far))) continue;
+    await far.click();
+    await settle(this);
+    return;
+  }
+  assert.fail('離れたマスが、画面の中にない');
 });
 Then('その場所の出来事の会話が始まる', async function (this: ScreenWorld) {
   await this.page.locator('.talk .line').waitFor();
@@ -230,8 +209,13 @@ Given(
       (state) =>
         viewFor(state, ME).age === 15 && viewFor(state, ME).onMap === ME,
       (state) => ({
-        ...state,
-        squares: { ...state.squares, [ME]: 12 },
+        // 1マス先に、お金のマスがある所にいる。
+        ...standAt(state, (spots) =>
+          spots
+            .filter(({ kind, goal }) => kind === 'pay' && !goal)
+            .flatMap(({ square }) => neighborsOf(square))
+            .at(0),
+        ),
         siblings: state.siblings.map((sibling) =>
           sibling.id === ME
             ? { ...sibling, hand: ['twin', 'aim', 'swap'] as const }
@@ -270,7 +254,7 @@ When(
   },
 );
 When('四択のないマスへ進んで止まる', async function (this: ScreenWorld) {
-  await this.page.locator(`${next}.on-pay`).click();
+  await this.page.locator(`${next}.on-pay`).first().click();
   await this.page.locator(stopHere).click();
   await settle(this);
 });
@@ -347,5 +331,122 @@ Then(
     assert.equal(await roll.textContent(), 'サイコロを振る');
     await roll.click();
     await this.page.locator(next).first().waitFor();
+  },
+);
+
+// ---- 035 広い地図 ----
+
+/** 進む道の先にある、目的地のマス。 */
+interface GoalWorld extends ScreenWorld {
+  goal: number;
+}
+const guide = '.town .compass';
+/** 目的地から、いちばん遠いマス。 */
+const farthest = ({ phase }: MatchState) => {
+  const goal =
+    phase.kind === 'choosingSpot'
+      ? phase.spots.find((spot) => spot.goal)?.square
+      : undefined;
+  const away = goal === undefined ? [0] : distancesTo(goal);
+  const left = Math.max(...away);
+  return { goal: goal ?? -1, left, square: away.indexOf(left) };
+};
+Given(
+  '{int}×{int} の画面で、目的地が画面の外にある',
+  SLOW,
+  async function (this: GoalWorld, width: number, height: number) {
+    this.size = { width, height };
+    const game = savedAt(
+      (state) => viewFor(state, ME).onMap === ME && farthest(state).left >= 12,
+      (state) => standAt(state, () => farthest(state).square),
+    );
+    this.goal = farthest(game.state).goal;
+    const { age } = viewFor(game.state, ME);
+    await open(this, game, seenAll(game.state, age, []));
+    await this.page.locator('.talk .line').click();
+    await this.page.locator('.tile').first().waitFor();
+    await settle(this);
+    assert.equal(await isInTown(this, '.tile.on-goal'), false);
+  },
+);
+/** 地図の見えている所に、全部が入っているか。 */
+const isInTown = async (
+  { page }: ScreenWorld,
+  target: string | Locator,
+): Promise<boolean> => {
+  const town =
+    (await page.locator('.town').boundingBox()) ?? assert.fail('地図がない');
+  const items =
+    typeof target === 'string' ? await page.locator(target).all() : [target];
+  assert.ok(items.length > 0);
+  const boxes = await Promise.all(items.map((item) => item.boundingBox()));
+  return boxes.every(
+    (box) =>
+      box &&
+      box.x >= town.x &&
+      box.y >= town.y &&
+      box.x + box.width <= town.x + town.width &&
+      box.y + box.height <= town.y + town.height,
+  );
+};
+/** 案内に出ている、残りのマス数。 */
+const leftOn = async ({ page }: ScreenWorld): Promise<number> => {
+  const text = (await page.locator(guide).textContent()) ?? '';
+  const [, left] = /^[→↘↓↙←↖↑↗⚑] .+ あと(\d+)マス$/.exec(text) ?? [];
+  return Number(left ?? assert.fail(text));
+};
+Then(
+  '目的地の方向と、残りのマス数が、地図の端に見える',
+  async function (this: GoalWorld) {
+    await this.page.locator(`${guide}.outside`).waitFor();
+    assert.equal(await isInTown(this, guide), true);
+    assert.equal(await leftOn(this), Math.max(...distancesTo(this.goal)));
+  },
+);
+When('目的地へ向かって進む', SLOW, async function (this: GoalWorld) {
+  const { page } = this;
+  const before = await leftOn(this);
+  const board = page.locator('.board');
+  const place = await board.getAttribute('style');
+  await page.evaluate(() => Object.assign(window, { nextRandom: 0.9 }));
+  await page.getByRole('button', { name: 'サイコロを振る' }).click();
+  await page.locator('.pad').waitFor();
+  await page.evaluate(() => Object.assign(window, { nextRandom: undefined }));
+  await settle(this);
+  // 1歩ごとに、いちばん目的地に近づくほうを選ぶ。
+  for (let i = 0; i < 6; i += 1) {
+    const now = await leftOn(this);
+    const ways = await page.locator(next).count();
+    assert.ok(ways > 0);
+    for (let way = 0; way < ways; way += 1) {
+      await page.locator(next).nth(way).click();
+      await settle(this);
+      if ((await leftOn(this)) < now) break;
+      await page.getByRole('button', { name: '1マス戻る' }).click();
+      await settle(this);
+    }
+    assert.equal(await leftOn(this), now - 1);
+  }
+  assert.equal(await leftOn(this), before - 6);
+  assert.notEqual(await board.getAttribute('style'), place);
+});
+Then(
+  '地図が動き、自分がいつも画面の中にいる',
+  async function (this: ScreenWorld) {
+    assert.equal(await isInTown(this, '.tile.active'), true);
+  },
+);
+When('全体の地図を開く', async function (this: ScreenWorld) {
+  await this.page.getByRole('button', { name: '全体の地図' }).click();
+  await settle(this);
+});
+Then(
+  '{int} の場所と、全員のいる所と、目的地が見える',
+  async function (this: ScreenWorld, places: number) {
+    const { page } = this;
+    assert.equal(await page.locator('.place-name').count(), places);
+    assert.equal(await page.locator('.walker').count(), 3);
+    for (const each of ['.place-name', '.walker', '.tile', '.tile.on-goal'])
+      assert.equal(await isInTown(this, each), true, each);
   },
 );

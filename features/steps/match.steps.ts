@@ -5,7 +5,6 @@ import {
   answerRequest,
   askForHelp,
   choose,
-  chooseGoal,
   reconsider,
   settleShowdown,
   startMatch,
@@ -131,39 +130,6 @@ Then('全員の得意と暮らしの柱は同じである', function (this: Matc
 });
 
 Given(
-  '{string} に目標の候補が 3 つ配られている',
-  function (this: MatchWorld, name: string) {
-    this.state = begin(3, this.context);
-    assert.equal(find(this.state, name).goalCandidates.length, 3);
-  },
-);
-
-When(
-  '{string} が「自分の店を持つ」を選ぶ',
-  function (this: MatchWorld, name: string) {
-    this.state = chooseGoal(this.state, name, '自分の店を持つ', this.context);
-  },
-);
-
-Then(
-  '{string} には自分の目標が見える',
-  function (this: MatchWorld, name: string) {
-    assert.equal(viewFor(this.state, name).me.goalId, '自分の店を持つ');
-  },
-);
-
-Then(
-  '{string} には {string} の目標が見えない',
-  function (this: MatchWorld, viewer: string, owner: string) {
-    const seen = viewFor(this.state, viewer).others.find(
-      ({ id }) => id === owner,
-    );
-    assert.ok(seen);
-    assert.equal(seen.goalId, undefined);
-  },
-);
-
-Given(
   '{string}、{string}、{string} が 15 歳の節目を終えた',
   function (this: MatchWorld, a: string, b: string, c: string) {
     this.state = advanceTo(begin(3, this.context), 15, this.context);
@@ -212,7 +178,9 @@ Then(
       view.others.map(({ decided }) => decided),
       [true, true],
     );
-    assert.ok(view.records.every(({ type }) => type === 'landed'));
+    assert.ok(
+      view.records.every(({ type }) => type === 'landed' || type === 'headed'),
+    );
     assert.ok(!JSON.stringify(view).includes('はい'));
   },
 );

@@ -27,7 +27,7 @@ import {
   begin,
   catalogOf,
   chooseAll,
-  chooseGoals,
+  choosePaths,
   contextOf,
   familyScene,
   find,
@@ -193,7 +193,7 @@ When(
   /^「(短め|ふつう|じっくり)」の対戦を終える$/,
   function (this: ContestWorld, length: string) {
     const lifeLength = LENGTHS[length] ?? 'short';
-    let state = chooseGoals({ ...begin(3, context), lifeLength }, context);
+    let state = choosePaths({ ...begin(3, context), lifeLength }, context);
     while (state.phase.kind !== 'finished') {
       state = chooseAll(state, {}, context);
     }
@@ -240,7 +240,7 @@ Then(
 When(
   '家族の行事で {string} が最下位になる',
   function (this: ContestWorld, last: string) {
-    let state = chooseGoals(begin(3, context), context);
+    let state = choosePaths(begin(3, context), context);
     while (state.phase.kind !== 'familyEvent') {
       const { phase } = state;
       assert.ok(phase.kind === 'choosing');

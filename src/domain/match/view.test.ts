@@ -3,7 +3,7 @@ import {
   advanceTo,
   begin,
   chooseAll,
-  chooseGoals,
+  choosePaths,
   contextOf,
   withPillars,
 } from '../../../tests/match-fixture.ts';
@@ -11,7 +11,7 @@ import {
   answerRequest,
   askForHelp,
   choose,
-  chooseGoal,
+  choosePath,
   reconsider,
   startMatch,
 } from './match.ts';
@@ -22,16 +22,19 @@ const other = (view: ReturnType<typeof viewFor>, id: string) =>
   view.others.find((sibling) => sibling.id === id);
 
 describe('ほかの人から見えること', () => {
-  it('目標、柱、得意は、終わるまで本人にしか渡らない', () => {
-    const state = chooseGoals(begin());
+  it('進路はいつも見え、柱と得意は、終わるまで本人にしか渡らない', () => {
+    const state = choosePaths(begin());
     const seen = JSON.stringify(viewFor(state, 'はる').others);
 
-    expect(viewFor(state, 'あき').me.goalId).toBe('自分の店を持つ');
-    expect(seen).not.toMatch(/goal|pillars|skills/);
+    expect(viewFor(state, 'はる').others[0]?.path).toMatchObject({
+      skill: 'study',
+      stage: 0,
+    });
+    expect(seen).not.toMatch(/pillars|skills/);
   });
 
   it('公開前は、選び終えたことだけが見える', () => {
-    const state = choose(chooseGoals(begin()), 'あき', 'いいえ', context);
+    const state = choose(choosePaths(begin()), 'あき', 'いいえ', context);
     const view = viewFor(state, 'はる');
 
     expect(other(view, 'あき')?.decided).toBe(true);
@@ -53,7 +56,7 @@ describe('ほかの人から見えること', () => {
     for (const id of ['あき', 'はる', 'なつ']) {
       expect(viewFor(state, id).revealed).toEqual(revealed);
     }
-    expect(viewFor(chooseGoals(begin()), 'あき').revealed).toEqual([]);
+    expect(viewFor(choosePaths(begin()), 'あき').revealed).toEqual([]);
   });
 
   it('「勝負する」と答えたことも、そろうまで見えない', () => {
@@ -105,7 +108,7 @@ describe('ほかの人から見えること', () => {
       id,
       name: id,
     }));
-    const state = chooseGoals(
+    const state = choosePaths(
       startMatch({ lifeLength: 'short', siblings }, context),
     );
     const next = choose(state, 'constructor', 'はい', context);
@@ -162,19 +165,23 @@ describe('ほかの人から見えること', () => {
     expect(JSON.stringify(viewFor(state, 'なつ'))).not.toContain('forced');
   });
 
-  it('終わると、全員の目標が見える', () => {
+  it('終わると、全員の夢が見える', () => {
     let state = advanceTo(begin(), 65);
     state = chooseAll(state, {});
     const view = viewFor(state, 'はる');
 
     expect(view.task).toEqual({ kind: 'finished' });
-    expect(other(view, 'あき')?.goalId).toBe('自分の店を持つ');
+    expect(other(view, 'あき')?.path?.dream).toBe('doctor');
   });
 
   it('今することが、進み方に合わせて変わる', () => {
     const start = begin();
-    expect(viewFor(start, 'あき').task).toEqual({ kind: 'chooseGoal' });
-    const decided = chooseGoal(start, 'あき', '自分の店を持つ', context);
+    expect(viewFor(start, 'あき').task).toEqual({
+      kind: 'choosePath',
+      options: ['study', 'body', 'expression', 'social', 'craft'],
+      current: null,
+    });
+    const decided = choosePath(start, 'あき', 'craft', context);
     expect(viewFor(decided, 'あき').task).toEqual({ kind: 'wait' });
 
     let state = chooseAll(advanceTo(begin(), 18), {

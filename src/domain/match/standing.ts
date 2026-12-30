@@ -1,9 +1,8 @@
-import { LIFE_PILLARS } from '../life-catalog/types.ts';
 import type { Milestone, SiblingId } from '../shared/types.ts';
-import { pillarPoints } from './happiness.ts';
+import { scoreLife } from './happiness.ts';
 import type { MatchState, Sibling, Standing } from './match-state.ts';
 
-/** 今の全員の点。人生の目標の点は、結果発表まで入れない。仕様029。 */
+/** 今の全員の点。夢の段階の点も入れる。仕様029、035。 */
 export const standingAt = (
   siblings: readonly Sibling[],
   age: Milestone,
@@ -12,9 +11,9 @@ export const standingAt = (
   age,
   records,
   points: Object.fromEntries(
-    siblings.map(({ id, pillars }): [SiblingId, number] => [
+    siblings.map(({ id, pillars, path }): [SiblingId, number] => [
       id,
-      LIFE_PILLARS.reduce((sum, key) => sum + pillarPoints(pillars[key]), 0),
+      scoreLife(pillars, path?.stage ?? 0).total,
     ]),
   ),
 });

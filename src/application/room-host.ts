@@ -1,6 +1,5 @@
 import { lifeCatalog } from '../domain/life-catalog/catalog.ts';
 import type { LifeCatalog } from '../domain/life-catalog/types.ts';
-import { renewTurn } from '../domain/match/match.ts';
 import { RuleViolation } from '../domain/match/match-state.ts';
 import { viewFor } from '../domain/match/view.ts';
 import {
@@ -37,7 +36,7 @@ import type {
   ServerMessage,
 } from './room-protocol.ts';
 
-const VERSION = 4;
+const VERSION = 5;
 
 /** 部屋の保存。鍵は、本人の端末のほかには渡さない。 */
 export interface SavedRoom {
@@ -75,15 +74,10 @@ export const openRoom = (code: string, now: number): SavedRoom => ({
   tokens: {},
 });
 
-const viewOf = (
-  room: Room,
-  me: SiblingId,
-  now: number,
-  catalog: LifeCatalog,
-): RoomView => {
+const viewOf = (room: Room, me: SiblingId, now: number): RoomView => {
   const { play } = room;
   const isBorn = play?.state.siblings.some(({ id }) => id === me);
-  const results = play && resultsOf(play.state, catalog);
+  const results = play && resultsOf(play.state);
   return {
     code: room.code,
     me,
@@ -148,11 +142,6 @@ export function hostRoom(
   { random, newToken, catalog = lifeCatalog }: RoomTools,
 ): RoomHost {
   let saved = isSaved(initial) ? initial : null;
-  const play = saved?.room.play;
-  if (saved && play) {
-    const state = renewTurn(play.state, { catalog, random });
-    saved = { ...saved, room: { ...saved.room, play: { ...play, state } } };
-  }
   const at = (now: number): RoomContext => ({ catalog, random, now });
   const update = (room: Room) => {
     if (saved) saved = { ...saved, room };
@@ -163,7 +152,7 @@ export function hostRoom(
     if (!room) return [];
     return presentIn(room).map((id) => ({
       to: id,
-      message: { type: 'room', room: viewOf(room, id, now, catalog) },
+      message: { type: 'room', room: viewOf(room, id, now) },
     }));
   };
 

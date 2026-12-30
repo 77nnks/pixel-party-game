@@ -3,8 +3,7 @@ import { Given, Then, When, World } from '@cucumber/cucumber';
 import type { LifePillars } from '../../src/domain/life-catalog/types.ts';
 import {
   changePillar,
-  goalPoints,
-  type GoalProgress,
+  dreamPoints,
   rankByHappiness,
   scoreLife,
 } from '../../src/domain/match/happiness.ts';
@@ -12,7 +11,7 @@ import {
 interface HappinessWorld extends World {
   pillars: LifePillars;
   points: number;
-  progress: GoalProgress;
+  stage: number;
   totals: Map<string, number>;
   ranks: Map<string, number>;
 }
@@ -23,13 +22,6 @@ const NO_PILLARS: LifePillars = {
   love: 0,
   siblings: 0,
   freeTime: 0,
-};
-
-const PROGRESS: Readonly<Record<string, GoalProgress>> = {
-  かなった: 'achieved',
-  あと一歩だった: 'almost',
-  半分まで進んだ: 'halfway',
-  ほとんど進まなかった: 'little',
 };
 
 Given(
@@ -65,7 +57,7 @@ Given(
 );
 
 When('幸せ点を計算する', function (this: HappinessWorld) {
-  this.points = scoreLife(this.pillars, 'little').total;
+  this.points = scoreLife(this.pillars, 0).total;
 });
 
 Then(
@@ -76,18 +68,18 @@ Then(
 );
 
 Given(
-  /^"([^"]*)" の目標は (かなった|あと一歩だった|半分まで進んだ|ほとんど進まなかった)$/,
-  function (this: HappinessWorld, _name: string, progress: string) {
-    this.progress = PROGRESS[progress] ?? assert.fail(progress);
+  '{string} の夢は {int} 段階まで進んだ',
+  function (this: HappinessWorld, _name: string, stage: number) {
+    this.stage = stage;
   },
 );
 
-When('目標の点を計算する', function (this: HappinessWorld) {
-  this.points = scoreLife(NO_PILLARS, this.progress).goal;
+When('夢の点を計算する', function (this: HappinessWorld) {
+  this.points = scoreLife(NO_PILLARS, this.stage).dream;
 });
 
 Then(
-  '目標の点は {int} 点である',
+  '夢の点は {int} 点である',
   function (this: HappinessWorld, points: number) {
     assert.equal(this.points, points);
   },
@@ -129,15 +121,18 @@ Given(
 );
 
 Given(
-  '{string} の目標はかない、{string} の目標はほとんど進まなかった',
-  function (this: HappinessWorld, a: string, b: string) {
-    const add = (name: string, progress: GoalProgress) =>
-      this.totals.set(
-        name,
-        (this.totals.get(name) ?? 0) + goalPoints(progress),
-      );
-    add(a, 'achieved');
-    add(b, 'little');
+  '{string} の夢は {int} 段階、{string} の夢は {int} 段階まで進んだ',
+  function (
+    this: HappinessWorld,
+    a: string,
+    aStage: number,
+    b: string,
+    bStage: number,
+  ) {
+    const add = (name: string, stage: number) =>
+      this.totals.set(name, (this.totals.get(name) ?? 0) + dreamPoints(stage));
+    add(a, aStage);
+    add(b, bStage);
   },
 );
 

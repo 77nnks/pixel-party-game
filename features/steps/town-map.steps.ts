@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When, World } from '@cucumber/cucumber';
-import { deedsOf } from '../../src/application/stakes.ts';
 import { turnGuideOf } from '../../src/application/turn-guide.ts';
 import { entrust } from '../../src/domain/computer/autopilot.ts';
-import {
-  LIFE_PILLARS,
-  type LifePillar,
-} from '../../src/domain/life-catalog/types.ts';
 import { act } from '../../src/domain/match/action.ts';
 import {
+  DIE,
   HOME,
   type Landing,
   landingsOf,
+  neighborsOf,
+  placeOfSquare,
   SQUARES,
   type StopSquare,
   rollDie,
@@ -35,13 +33,12 @@ import {
   begin,
   catalogOf,
   choice,
-  chooseGoalsOnly,
+  choosePathsOnly,
   contextOf,
   familyScene,
   find,
   fullScenes,
   plainScene,
-  setOut,
   skipReads,
 } from '../../tests/match-fixture.ts';
 
@@ -63,6 +60,7 @@ const moves = (id: string, work: number) =>
     ],
   });
 const STORY = '続き';
+const PLACES_AT_15 = ['classroom', 'shopping-street', 'shop'] as const;
 const catalog = catalogOf([
   familyScene(5),
   familyScene(10, [
@@ -75,21 +73,12 @@ const catalog = catalogOf([
     followsMemory: '犬を拾った',
     place: 'living-room',
   }),
-  ...(['classroom', 'shopping-street', 'shop'] as const).flatMap((place) =>
+  ...PLACES_AT_15.flatMap((place) =>
     [1, 2, 3].map((i) => plainScene(`${place}${i}`, 15, { place })),
   ),
   ...fullScenes.filter(({ milestone }) => milestone !== 15),
 ]);
 const context = contextOf(catalog);
-
-const chooseFocus = (world: PlanWorld, name: string, pillar: LifePillar) => {
-  world.state = act(
-    world.state,
-    name,
-    { kind: 'chooseFocus', pillar },
-    context,
-  );
-};
 
 /** 行き先を選ぶところまで進める。番はいつも「あき」から始める。 */
 const openMap = (keepsMemory = false): MatchState => {
@@ -105,10 +94,7 @@ const openMap = (keepsMemory = false): MatchState => {
     const [id = ''] = awaited(state.phase.contest);
     state = act(state, id, { kind: 'play', score: 0 }, context);
   }
-  for (const { id, focus } of state.siblings) {
-    const pillar = focus === 'money' ? 'freeTime' : 'money';
-    state = act(state, id, { kind: 'chooseFocus', pillar }, context);
-  }
+  state = choosePathsOnly(state, context);
   assert.equal(ageOf(state), 15);
   assert.equal(viewFor(state, 'あき').onMap, 'あき');
   // まだだれも、わが家から動いていないことにする。
@@ -120,13 +106,13 @@ const spotsOf = (state: MatchState, name: string) => {
 };
 const placeOf = (sceneId?: string) =>
   sceneId === undefined ? undefined : findScene(catalog, sceneId).place;
-/** そこに止まれる目が出たことにする。 */
+/** そこに止まれる目が出たことにする。町は広いので、遠くへは2つのサイコロで行く。 */
 const rolledFor = (state: MatchState, square: number): MatchState => {
   const { phase } = state;
   if (phase.kind !== 'choosingSpot') return assert.fail(phase.kind);
-  const rolled = [1, 2, 3, 4, 5, 6].map((roll) => ({
+  const rolled = Array.from({ length: 2 * DIE }, (_, i) => ({
     ...state,
-    phase: { ...phase, roll },
+    phase: { ...phase, roll: i + 1 },
   }));
   return (
     rolled.find((each) =>
@@ -157,121 +143,6 @@ const takePath = (world: PlanWorld, name: string, choiceId = 'はい') => {
     context,
   );
 };
-
-// ---- 027 今年がんばること ----
-
-Given(
-  '5 歳の節目が始まり、今年がんばることを選ぶところである',
-  function (this: PlanWorld) {
-    this.state = chooseGoalsOnly(begin(3, context), context);
-    const { task } = viewFor(this.state, 'あき');
-    assert.deepEqual(task, { kind: 'chooseFocus', options: LIFE_PILLARS });
-  },
-);
-When(
-  '{string} が、がんばることに「仕事」を選ぶ',
-  function (this: PlanWorld, name: string) {
-    chooseFocus(this, name, 'work');
-  },
-);
-Then(
-  '{string} には、{string} が選び終えたことだけが見える',
-  function (this: PlanWorld, viewer: string, name: string) {
-    const other = viewFor(this.state, viewer).others.find(
-      ({ id }) => id === name,
-    );
-    assert.equal(other?.decided, true);
-    assert.equal(other.focus, null);
-  },
-);
-Then('全員が選び終えると、サイコロを振る番になる', function (this: PlanWorld) {
-  chooseFocus(this, 'はる', 'love');
-  assert.equal(viewFor(this.state, 'なつ').task.kind, 'chooseFocus');
-  chooseFocus(this, 'なつ', 'work');
-  assert.equal(viewFor(this.state, 'なつ').onMap, 'あき');
-});
-
-Given(
-  '{string} は、5 歳で「仕事」をがんばった',
-  function (this: PlanWorld, name: string) {
-    this.state = chooseGoalsOnly(begin(3, context), context);
-    for (const id of ['あき', 'はる', 'なつ']) {
-      chooseFocus(this, id, id === name ? 'work' : 'love');
-    }
-  },
-);
-When('10 歳の節目が始まる', function (this: PlanWorld) {
-  this.state = setOut(this.state, context);
-  for (const name of ['あき', 'はる', 'なつ']) takePath(this, name, '就職');
-  assert.equal(ageOf(this.state), 10);
-});
-Then(
-  '{string} は、「仕事」のほかの 4 つから選べる',
-  function (this: PlanWorld, name: string) {
-    const { task } = viewFor(this.state, name);
-    assert.ok(task.kind === 'chooseFocus');
-    assert.deepEqual(
-      task.options,
-      LIFE_PILLARS.filter((pillar) => pillar !== 'work'),
-    );
-    assert.throws(() => {
-      chooseFocus(this, name, 'work');
-    }, /続けては/);
-  },
-);
-
-Given(
-  '{string} は、仕事をがんばっている',
-  function (this: PlanWorld, name: string) {
-    const state = advanceTo(begin(3, context), 18, context);
-    this.state = {
-      ...state,
-      trend: null,
-      siblings: state.siblings.map((sibling) => ({
-        ...sibling,
-        focus: sibling.id === name ? 'work' : 'freeTime',
-      })),
-    };
-  },
-);
-When(
-  'がんばる {string} の仕事が {int} 動く道を選ぶ',
-  function (this: PlanWorld, name: string, amount: number) {
-    this.before = this.state;
-    takePath(this, name, amount > 0 ? '伸びる' : '失う');
-    takePath(this, 'はる', '就職');
-    takePath(this, 'なつ', '就職');
-  },
-);
-Then(
-  'がんばる {string} の仕事は {int} 動く',
-  function (this: PlanWorld, name: string, amount: number) {
-    const moved =
-      find(this.state, name).pillars.work -
-      find(this.before, name).pillars.work;
-    assert.equal(moved, amount);
-  },
-);
-Then(
-  '{string} にも、{string} が仕事をがんばっていることが見える',
-  function (this: PlanWorld, viewer: string, name: string) {
-    const { others } = viewFor(this.state, viewer);
-    assert.equal(others.find(({ id }) => id === name)?.focus, 'work');
-  },
-);
-Then(
-  '「今年のがんばりが、実った！」と、{string} だけに見える',
-  function (this: PlanWorld, name: string) {
-    for (const { id } of this.state.siblings) {
-      const record = viewFor(this.state, id).records.findLast(
-        ({ type, sibling }) => type === 'chose' && sibling === name,
-      );
-      assert.ok(record?.type === 'chose');
-      const texts = deedsOf(record, id, (each) => each).map(({ text }) => text);
-      assert.equal(texts.includes('今年のがんばりが、実った！'), id === name);
-    }
-  },
-);
 
 // ---- 028 町の地図 ----
 
@@ -470,7 +341,9 @@ Then(
     const events = board.kinds.flatMap((kind, square) =>
       kind === 'event' ? [square] : [],
     );
-    assert.deepEqual(events, [4, 5, 6, 8, 9, 10, 20, 21, 22]);
+    // 15歳の出来事は、学校、商店街、お店にだけある。
+    const places = new Set(events.map(placeOfSquare));
+    assert.deepEqual(places, new Set(PLACES_AT_15));
     assert.deepEqual(board.squares, { あき: HOME, はる: HOME, なつ: HOME });
     assert.equal(board.roll, null);
   },
@@ -531,8 +404,8 @@ Then(
     const reachable = reachableFor(this.state, name);
     // 目は1。隣のマスに止まれる。
     assert.deepEqual(
-      reachable.map(({ square }) => square),
-      [2, 1],
+      reachable.map(({ square }) => square).sort((a, b) => a - b),
+      neighborsOf(HOME),
     );
     for (const { square } of spotsOf(this.state, name)) {
       const go = () => act(this.state, name, { kind: 'go', square }, context);

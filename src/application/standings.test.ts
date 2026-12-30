@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Standing } from '../domain/match/match-state.ts';
+import type { LifeRecord, Standing } from '../domain/match/match-state.ts';
 import type { Milestone } from '../domain/shared/types.ts';
 import { announceStandings, standingsNow } from './standings.ts';
 
@@ -17,7 +17,26 @@ const headline = (...standings: Standing[]) =>
 const start = at(5, 0, 30, 30, 30);
 
 describe('今の順位', () => {
-  const view = { order, standings: [start, at(5, 2, 35, 30, 33)] };
+  const loud: LifeRecord = {
+    type: 'landed',
+    milestone: 5,
+    sibling: 'a',
+    square: 1,
+    kind: 'rest',
+    roll: 1,
+    met: [],
+  };
+  const quiet: LifeRecord = {
+    type: 'headed',
+    milestone: 5,
+    sibling: 'a',
+    path: { skill: 'craft', dream: null, stage: 0, encores: 0 },
+  };
+  const view = {
+    order,
+    records: [loud, loud],
+    standings: [start, at(5, 2, 35, 30, 33)],
+  };
 
   it('途中までしか見ていなければ、前の点のまま', () => {
     expect(standingsNow(view, { age: 5, done: ['record:0'] })).toEqual([
@@ -32,9 +51,18 @@ describe('今の順位', () => {
       standingsNow(view, { age: 5, done }).map(({ rank }) => rank),
     ).toEqual([1, 3, 2]);
   });
+  it('別に見せない記録が間にあっても、止まらない', () => {
+    const records = [quiet, loud, quiet, loud];
+    const standings = [start, at(5, 3, 35, 30, 33), at(5, 4, 38, 30, 33)];
+    const pointsOf = (done: readonly string[]) =>
+      standingsNow({ order, records, standings }, { age: 5, done })[0]?.points;
+    expect(pointsOf([])).toBe(30);
+    expect(pointsOf(['record:1'])).toBe(35);
+    expect(pointsOf(['record:1', 'record:3'])).toBe(38);
+  });
   it('点が残っていなければ、何も出さない', () => {
     expect(
-      standingsNow({ order, standings: [] }, { age: 5, done: [] }),
+      standingsNow({ order, records: [], standings: [] }, { age: 5, done: [] }),
     ).toEqual([]);
   });
 });

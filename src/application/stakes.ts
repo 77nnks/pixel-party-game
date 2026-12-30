@@ -91,16 +91,7 @@ const describePlay = (
 
 /** 1つの結果に、全力、アイテム、読みがどう効いたか。 */
 export const deedsOf = (
-  {
-    sibling: owner,
-    effort,
-    failed,
-    wheel,
-    plays = [],
-    read,
-    changes,
-    focused,
-  }: Chose,
+  { sibling: owner, effort, failed, wheel, plays = [], read, changes }: Chose,
   me: SiblingId,
   nameOf: (id: SiblingId) => string,
 ): LifeChange[] => {
@@ -118,9 +109,6 @@ export const deedsOf = (
                 direction: 'up' as const,
               },
         ]
-      : []),
-    ...(focused
-      ? [{ text: '今年のがんばりが、実った！', direction: 'up' as const }]
       : []),
     ...(changes?.sprang
       ? [

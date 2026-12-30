@@ -327,7 +327,7 @@ When('2 人とも準備を終える', function (this: RoomWorld) {
 Then('{string} は対戦を始められる', function (this: RoomWorld, name: string) {
   assert.ok(roomOf(this, name).canStart);
   send(this, name, { type: 'start' });
-  assert.equal(viewOf(this, name).task.kind, 'chooseGoal');
+  assert.equal(viewOf(this, name).task.kind, 'choosePath');
 });
 Given(
   '部屋に {int} 人いて、{int} 人が準備を終えている',
@@ -461,7 +461,7 @@ Then('対戦の続きに戻る', function (this: RoomWorld) {
   assert.equal(viewOf(this, 'はる').age, 18);
 });
 Then(
-  '{string} の目標と選択は元のままである',
+  '{string} の進路と選択は元のままである',
   function (this: RoomWorld, name: string) {
     assert.equal(JSON.stringify(viewOf(this, name).me), this.before);
   },
@@ -497,13 +497,13 @@ Then('30 歳の節目から、全員で続きを遊べる', function (this: Room
   reach(this, 45);
 });
 When(
-  '別の目標を載せた人生カタログの部屋で2人が最後まで遊ぶ',
+  '別の夢を載せた人生カタログの部屋で2人が最後まで遊ぶ',
   function (this: RoomWorld) {
     const catalog = {
       ...lifeCatalog,
-      goals: lifeCatalog.goals.map((goal) => ({
-        ...goal,
-        id: '別-' + goal.id,
+      dreams: lifeCatalog.dreams.map((dream) => ({
+        ...dream,
+        id: '別-' + dream.id,
       })),
     };
     this.host = hostRoom(openRoom(CODE, this.now), { ...tools(), catalog });
@@ -511,10 +511,10 @@ When(
     playUntil(this, () => viewOf(this, 'あき').task.kind === 'finished');
   },
 );
-Then('2人にそのカタログの目標と同じ順位表が届く', function (this: RoomWorld) {
+Then('2人にそのカタログの夢が載った順位表が届く', function (this: RoomWorld) {
   const results = playOf(this, 'あき').results;
   assert.equal(results?.length, 2);
-  assert.ok(results?.every((result) => result.goalId.startsWith('別-')));
+  assert.ok(results?.every((result) => result.path.dream?.startsWith('別-')));
   assert.deepEqual(playOf(this, 'はる').results, results);
 });
 
@@ -529,7 +529,7 @@ When('全員が「もう一度」を選ぶ', function (this: RoomWorld) {
 Then('同じ部屋で新しい対戦が始まる', function (this: RoomWorld) {
   assert.equal(roomOf(this, 'あき').code, CODE);
   assert.equal(playOf(this, 'あき').number, 2);
-  assert.equal(viewOf(this, 'はる').task.kind, 'chooseGoal');
+  assert.equal(viewOf(this, 'はる').task.kind, 'choosePath');
 });
 
 Given(
@@ -540,8 +540,7 @@ Given(
     drop(this, name);
     for (const other of NAMES.slice(0, count)) {
       if (other === name) continue;
-      const [goalId = ''] = viewOf(this, other).me.goalCandidates;
-      perform(this, other, { kind: 'chooseGoal', goalId });
+      perform(this, other, { kind: 'choosePath', goal: 'craft' });
     }
     pass(this, MINUTE);
   },
@@ -561,7 +560,7 @@ Then(
   '{string} の選択が自動で決まり、対戦が進む',
   function (this: RoomWorld, name: string) {
     assert.ok(memberOf(this, 'あき', name)?.entrusted);
-    assert.equal(stateOf(this).phase.kind, 'choosingFocus');
+    assert.equal(stateOf(this).phase.kind, 'choosingSpot');
   },
 );
 When(
@@ -576,10 +575,10 @@ Then(
   '選ぶ時間が残っている間は、{string} の選択は決まらず、対戦は進まない',
   function (this: RoomWorld, name: string) {
     pass(this, 59 * SECOND);
-    assert.equal(stateOf(this).phase.kind, 'choosingGoals');
+    assert.equal(stateOf(this).phase.kind, 'choosingPath');
     assert.equal(memberOf(this, 'あき', name)?.entrusted, false);
     pass(this, SECOND);
-    assert.equal(stateOf(this).phase.kind, 'choosingFocus');
+    assert.equal(stateOf(this).phase.kind, 'choosingSpot');
   },
 );
 When(
@@ -595,7 +594,7 @@ When(
 Then(/^対戦は (進む|進まない)$/, function (this: RoomWorld, how: string) {
   assert.equal(
     stateOf(this).phase.kind,
-    how === '進む' ? 'choosingFocus' : 'choosingGoals',
+    how === '進む' ? 'choosingSpot' : 'choosingPath',
   );
 });
 
@@ -624,12 +623,15 @@ Then(
   /^"(.+)" は (\d+) 歳の選択を自分で選べる$/,
   function (this: RoomWorld, name: string, age: string) {
     landOnEvent(this, name, Number(age) as Milestone);
-    assert.equal(viewOf(this, name).task.kind, 'chooseScene');
+    const { task } = viewOf(this, name);
+    assert.ok(task.kind === 'chooseScene');
     assert.equal(viewOf(this, name).age, Number(age));
     const action = entrust(viewOf(this, name), lifeCatalog, () => 0);
     perform(this, name, action ?? assert.fail());
     playUntil(this, () => hasChosen(this, name, Number(age)), [name]);
-    assert.equal(isEntrusted(this, name, Number(age)), false);
+    // いない間に、家族の場面がおまかせで決まっていることはある。
+    const entrusted = this.host.saved()?.room.play?.entrusted ?? [];
+    assert.ok(!entrusted.some(({ sceneId }) => sceneId === task.sceneId));
   },
 );
 Given(
@@ -691,7 +693,13 @@ Then(
   '65 歳まで、{string} のきょうだいも一緒に年をとる',
   function (this: RoomWorld, name: string) {
     playUntil(this, () => viewOf(this, 'あき').task.kind === 'finished');
-    assert.ok(hasChosen(this, name, 65));
+    const id = idOf(this, name);
+    assert.ok(
+      stateOf(this).records.some(
+        ({ type, sibling, milestone }) =>
+          type === 'landed' && sibling === id && milestone === 65,
+      ),
+    );
   },
 );
 When(
@@ -766,7 +774,7 @@ const startFamilyScene = (world: RoomWorld, sceneId: string) => {
   replaceState(world, { phase: { kind: 'choosing', ...openRound(scenes) } });
 };
 const SITUATIONS: Readonly<Record<string, (world: RoomWorld) => void>> = {
-  人生の目標: () => undefined,
+  進路: () => undefined,
   場面の選択: (world) => {
     startFamilyScene(world, FAMILY_AT_5);
   },
@@ -856,8 +864,7 @@ Given(
   '{string} の 18 歳の選択が、時間切れでおまかせに決まった',
   function (this: RoomWorld, name: string) {
     begin(this, NAMES.slice(0, 3));
-    reach(this, 18);
-    playUntil(this, () => viewOf(this, name).task.kind === 'chooseScene');
+    landOnEvent(this, name, 18);
     send(this, name, { type: 'arrive', mark: playOf(this, name).mark });
     playUntil(this, () => viewOf(this, 'あき').task.kind === 'wait', [name]);
     playUntil(this, () => viewOf(this, 'はる').task.kind === 'wait', [name]);
@@ -992,14 +999,19 @@ Then(
 // ---- 016 ひとりの対戦との違い ----
 
 Given(
-  'ひとりの対戦と友達との対戦で、柱と目標の進み具合が同じである',
+  'ひとりの対戦と友達との対戦で、柱と夢の進み具合が同じである',
   function (this: RoomWorld) {
     begin(this, NAMES.slice(0, 3));
     const { siblings } = stateOf(this);
     replaceState(this, {
       siblings: siblings.map((sibling, i) => ({
         ...sibling,
-        goalId: sibling.goalCandidates[0] ?? '',
+        path: {
+          skill: 'craft',
+          dream: 'architect',
+          stage: i + 1,
+          encores: 0,
+        } as const,
         pillars: { ...sibling.pillars, work: 4 + i, love: 7 - i },
         skills: { ...sibling.skills, craft: 1 + i },
       })),
@@ -1027,10 +1039,10 @@ Then('どちらの対戦でも、幸せ点は同じである', function (this: R
     seeded(1),
   );
   const scores = (results: readonly LifeResult[] | null | undefined) =>
-    results?.map(({ name, pillars, goal, total, rank }) => ({
+    results?.map(({ name, pillars, dream, total, rank }) => ({
       name,
       pillars,
-      goal,
+      dream,
       total,
       rank,
     }));
@@ -1251,62 +1263,60 @@ When(
   },
 );
 Then(
-  '{string} と {string} だけで目標を選び始める',
+  '{string} と {string} だけで進路を選び始める',
   function (this: RoomWorld, one: string, two: string) {
     assert.deepEqual(
       stateOf(this).siblings.map(({ id }) => id),
       [idOf(this, one), idOf(this, two)],
     );
     for (const name of [one, two])
-      assert.equal(viewOf(this, name).task.kind, 'chooseGoal');
+      assert.equal(viewOf(this, name).task.kind, 'choosePath');
   },
 );
 When(
-  '対戦開始から6分後に {string} の目標の表示が初めて届く',
+  '対戦開始から6分後に {string} の進路の表示が初めて届く',
   function (this: RoomWorld, name: string) {
     pass(this, 6 * MINUTE);
     send(this, name, { type: 'arrive', mark: playOf(this, name).mark });
   },
 );
 Then(
-  'さらに1分で全員が今年がんばることを選び始める',
+  'さらに1分で全員の進路が決まり、サイコロを振る番になる',
   function (this: RoomWorld) {
     pass(this, MINUTE);
-    assert.equal(stateOf(this).phase.kind, 'choosingFocus');
+    assert.equal(stateOf(this).phase.kind, 'choosingSpot');
   },
 );
 
 Given(
-  '{string} の目標選択の印を控えて結果発表まで進める',
+  '{string} の進路選択の印を控えて結果発表まで進める',
   function (this: RoomWorld, name: string) {
     this.before = playOf(this, name).mark;
     playUntil(this, () => viewOf(this, name).task.kind === 'finished');
   },
 );
 When(
-  '{string} が再接続し、前の対戦の印で目標の表示と選択が届く',
+  '{string} が再接続し、前の対戦の印で進路の表示と選択が届く',
   function (this: RoomWorld, name: string) {
     drop(this, name);
     enter(this, name);
-    const goalId = viewOf(this, name).me.goalCandidates[0] ?? assert.fail();
     send(this, name, { type: 'arrive', mark: this.before });
     send(this, name, {
       type: 'act',
       mark: this.before,
-      action: { kind: 'chooseGoal', goalId },
+      action: { kind: 'choosePath', goal: 'craft' },
     });
   },
 );
 Then(
-  '{string} の目標は未選択で、今回の表示から時間を数えて選べる',
+  '{string} の進路は未選択で、今回の表示から時間を数えて選べる',
   function (this: RoomWorld, name: string) {
     assert.equal(playOf(this, name).number, 2);
-    assert.equal(viewOf(this, name).me.goalId, null);
+    assert.equal(viewOf(this, name).me.path, null);
     assert.equal(playOf(this, name).left, null);
     send(this, name, { type: 'arrive', mark: playOf(this, name).mark });
     assert.equal(playOf(this, name).left, 2 * MINUTE);
-    const goalId = viewOf(this, name).me.goalCandidates[0] ?? assert.fail();
-    perform(this, name, { kind: 'chooseGoal', goalId });
-    assert.equal(viewOf(this, name).me.goalId, goalId);
+    perform(this, name, { kind: 'choosePath', goal: 'craft' });
+    assert.equal(viewOf(this, name).me.path?.skill, 'craft');
   },
 );

@@ -3,7 +3,6 @@ import type {
   Choice,
   Family,
   LifeCatalog,
-  LifeGoal,
   LifeLength,
   LifePillar,
   LifePillars,
@@ -12,8 +11,7 @@ import type {
 } from '../src/domain/life-catalog/types.ts';
 import {
   choose,
-  chooseFocus,
-  chooseGoal,
+  choosePath,
   go,
   love,
   read,
@@ -91,16 +89,6 @@ export const plainScene = (
   ...more,
 });
 
-const goal = (id: string, pillar: LifePillar): LifeGoal => ({
-  id,
-  name: id,
-  description: id,
-  pillar,
-  pillarLevel: { short: 6, normal: 7, long: 8 },
-  skill: 'craft',
-  skillLevel: { short: 2, normal: 3, long: 5 },
-});
-
 const family: Family = {
   id: 'パン屋',
   name: 'パン屋',
@@ -114,22 +102,17 @@ export const catalogOf = (
   support: Family['support'] = { 18: 1 },
 ): LifeCatalog => ({
   families: [{ ...family, support }],
-  goals: [
-    goal('自分の店を持つ', 'work'),
-    goal('家族を支え続ける', 'love'),
-    goal('好きなことを続ける', 'freeTime'),
-    goal('世界で活躍する', 'work'),
-  ],
+  directions: lifeCatalog.directions,
+  dreams: lifeCatalog.dreams,
   scenes,
   characters: lifeCatalog.characters,
   // 流れを確かめるテストに、大事件が混ざらないようにする。
   upheavals: [],
   // 四択の流れを確かめやすいように、出来事と家族のマスだけにする。
   town: {
-    squares: [
-      'family',
-      ...Array.from({ length: SQUARES - 1 }, () => 'event' as const),
-    ],
+    squares: Array.from({ length: SQUARES }, (_, square) =>
+      square === HOME ? ('family' as const) : ('event' as const),
+    ),
     instead: { 'living-room': 'rest' },
     turns: { short: 1, normal: 2, long: 4 },
   },
@@ -171,21 +154,23 @@ export const begin = (
     context,
   );
 
-export const chooseGoals = (
+/** 全員が進路を決めて、出来事が始まるところまで進める。 */
+export const choosePaths = (
   state: MatchState,
   context = contextOf(),
-): MatchState => setOut(chooseGoalsOnly(state, context), context);
+): MatchState => setOut(choosePathsOnly(state, context), context);
 
-/** 目標だけを選び、今年がんばることは、まだ選ばない。 */
-export const chooseGoalsOnly = (
+/** 進路だけを決める。初めての人は、いちばん上のものにする。 */
+export const choosePathsOnly = (
   state: MatchState,
   context = contextOf(),
 ): MatchState =>
-  state.siblings.reduce(
-    (next, { id, goalCandidates }) =>
-      chooseGoal(next, id, goalCandidates[0] ?? '', context),
-    state,
-  );
+  state.siblings.reduce((next, { id }) => {
+    const { task } = viewFor(next, id);
+    return task.kind === 'choosePath'
+      ? choosePath(next, id, task.current ?? task.options[0] ?? '', context)
+      : next;
+  }, state);
 
 /** 番の人を、止まりたいマスの隣に立たせて、1が出たことにする。だれとも会わない。 */
 export const besideSquare = (state: MatchState, square: number): MatchState => {
@@ -205,7 +190,7 @@ export const besideSquare = (state: MatchState, square: number): MatchState => {
   };
 };
 
-/** 今年がんばることと行き先を、どれかに決めて、出来事が始まるところまで進める。 */
+/** 進路と行き先を、どれかに決めて、出来事が始まるところまで進める。 */
 export const setOut = (
   state: MatchState,
   context = contextOf(),
@@ -213,16 +198,14 @@ export const setOut = (
   let next = state;
   for (;;) {
     const { phase } = next;
-    if (phase.kind === 'choosingFocus') {
-      for (const { id, focus } of next.siblings) {
-        if (Object.hasOwn(phase.focuses, id)) continue;
-        const pillar = focus === 'freeTime' ? 'money' : 'freeTime';
-        next = chooseFocus(next, id, pillar, context);
-      }
+    if (phase.kind === 'choosingPath') {
+      next = choosePathsOnly(next, context);
     } else if (phase.kind === 'choosingSpot') {
       const { sibling } = phase;
       const family = phase.spots.find(({ kind }) => kind === 'family');
-      const spot = family ?? phase.spots.find(({ kind }) => kind === 'event');
+      const spot =
+        family ??
+        phase.spots.find((each) => each.kind === 'event' && !each.goal);
       if (!spot) throw new Error('出来事のマスがありません');
       // 家族の出来事は、全員の1回分の番として数える。
       if (family) {
@@ -241,8 +224,7 @@ export const advanceTo = (
   age: Milestone,
   context = contextOf(),
 ): MatchState => {
-  let next =
-    state.phase.kind === 'choosingGoals' ? chooseGoals(state, context) : state;
+  let next = setOut(state, context);
   while (ageOf(next) !== age) next = chooseAll(next, {}, context);
   return next;
 };

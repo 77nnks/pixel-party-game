@@ -58,9 +58,9 @@ Then('会話を進められる', async function (this: ScreenWorld) {
   assert.notEqual(await line.textContent(), before);
 });
 
-Then('帯に自分の目標が見える', async function (this: ScreenWorld) {
+Then('帯に自分の進路と段階が見える', async function (this: ScreenWorld) {
   const goal = await this.page.locator('.guide-bar .my-goal').textContent();
-  assert.match(goal ?? '', /^目標: .+/);
+  assert.match(goal ?? '', /^.+ [★☆]{4}$/);
 });
 When('自分の顔を押す', async function (this: ScreenWorld) {
   await this.page.locator('.sibling').first().click();

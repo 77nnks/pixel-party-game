@@ -1,42 +1,83 @@
 import type { Place } from '../life-catalog/script.ts';
 import type { Random } from '../shared/types.ts';
 
-/** 町の場所。マスは場所ごとに4つずつ、この順に番号が付く。仕様033。 */
-const PLACES = [
-  'living-room',
-  'classroom',
-  'shopping-street',
-  'office',
-  'one-room',
-  'shop',
-] as const satisfies readonly Place[];
-const EACH = 4;
-export const SQUARES = PLACES.length * EACH;
-/** 始めは、全員がわが家にいる。 */
-export const HOME = 0;
-
-/** マスのある場所。 */
-export const placeOfSquare = (square: number): Place =>
-  PLACES[Math.floor(square / EACH)] ?? 'living-room';
-
-/** 町の道。並んだマスは、隣どうしでつながる。輪が3つできる。 */
-export const ROADS: readonly (readonly number[])[] = [
-  // 上の大通り。学校、商店街、会社の前を通る。
-  [4, 5, 6, 7, 8, 9, 10, 12, 13, 14],
-  // 下の通り。わが家、お店、アパートの前を通る。
-  [2, 0, 1, 22, 21, 20, 19, 18, 17, 16],
-  // 縦の道。
-  [4, 3, 2],
-  [7, 23, 22],
-  [10, 11, 19],
-  [14, 15, 16],
+/** 町の場所の並び。横に5つ、縦に3つ。仕様035。 */
+const TOWN: readonly (readonly Place[])[] = [
+  ['mountain', 'university', 'station', 'library', 'hospital'],
+  ['stadium', 'classroom', 'park', 'shopping-street', 'office'],
+  ['workshop', 'living-room', 'shop', 'hall', 'one-room'],
 ];
+/** 隣の場所までの、横と縦のマスの数。場所のマスも数える。 */
+const ACROSS = 3;
+const DOWN = 2;
+const COLUMNS = ((TOWN[0]?.length ?? 0) - 1) * ACROSS + 1;
+const ROWS = (TOWN.length - 1) * DOWN + 1;
 
-export const neighborsOf = (square: number): number[] =>
-  ROADS.flatMap((road) => {
-    const at = road.indexOf(square);
-    return at < 0 ? [] : [road[at - 1], road[at + 1]];
-  }).filter((each) => each !== undefined);
+export interface Position {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** マスのある所。左上から右下へ、順に番号が付く。横の道と、場所をつなぐ縦の道だけにある。 */
+export const POSITIONS: readonly Position[] = Array.from(
+  { length: COLUMNS * ROWS },
+  (_, i) => ({ x: i % COLUMNS, y: Math.floor(i / COLUMNS) }),
+).filter(({ x, y }) => y % DOWN === 0 || x % ACROSS === 0);
+export const SQUARES = POSITIONS.length;
+/** 地図の、横と縦のマスの数。 */
+export const TOWN_SIZE = { columns: COLUMNS, rows: ROWS } as const;
+
+const squareAt = (x: number, y: number): number =>
+  POSITIONS.findIndex((each) => each.x === x && each.y === y);
+
+/** そのマスのある場所。道のマスは、いちばん近い場所のものとする。 */
+const PLACE_OF: readonly Place[] = POSITIONS.map(
+  ({ x, y }) =>
+    TOWN[Math.ceil(y / DOWN)]?.[Math.round(x / ACROSS)] ?? 'living-room',
+);
+export const placeOfSquare = (square: number): Place =>
+  PLACE_OF[square] ?? 'living-room';
+
+/** 場所の入り口。道の交差点にある。 */
+export const ENTRANCES: ReadonlyMap<Place, number> = new Map(
+  TOWN.flatMap((row, y) =>
+    row.map((place, x) => [place, squareAt(x * ACROSS, y * DOWN)] as const),
+  ),
+);
+export const entranceOf = (place: Place): number => ENTRANCES.get(place) ?? -1;
+
+/** 始めは、全員がわが家にいる。 */
+export const HOME = entranceOf('living-room');
+
+const NEIGHBORS: readonly (readonly number[])[] = POSITIONS.map(({ x, y }) =>
+  [
+    squareAt(x, y - 1),
+    squareAt(x - 1, y),
+    squareAt(x + 1, y),
+    squareAt(x, y + 1),
+  ].filter((each) => each >= 0),
+);
+export const neighborsOf = (square: number): readonly number[] =>
+  NEIGHBORS[square] ?? [];
+
+const measured = new Map<number, readonly number[]>();
+/** 町のどこからでも、そのマスまで何マスあるか。 */
+export function distancesTo(square: number): readonly number[] {
+  const known = measured.get(square);
+  if (known) return known;
+  const distances = Array.from({ length: SQUARES }, () => Infinity);
+  distances[square] = 0;
+  const queue = [square];
+  for (const at of queue) {
+    for (const next of neighborsOf(at)) {
+      if (distances[next] !== Infinity) continue;
+      distances[next] = (distances[at] ?? 0) + 1;
+      queue.push(next);
+    }
+  }
+  measured.set(square, distances);
+  return distances;
+}
 
 /** 次に進めるマス。来た道は、すぐには引き返せない。 */
 export const nextSquares = (at: number, before?: number): number[] =>
@@ -64,6 +105,22 @@ export interface StopSquare {
   readonly calls?: boolean;
 }
 
+/** たどってきた道の、最後の1マス。 */
+interface Walked {
+  readonly at: number;
+  readonly came?: Walked;
+}
+
+const pathOf = (walk: Walked, steps: number): number[] => {
+  const path: number[] = [];
+  let each: Walked | undefined = walk;
+  for (let i = 0; i < steps && each; i += 1) {
+    path.unshift(each.at);
+    each = each.came;
+  }
+  return path;
+};
+
 /** 出た目で止まれるマス。いくつも道があれば、短いものを使う。 */
 export function landingsOf(
   stops: readonly StopSquare[],
@@ -73,34 +130,35 @@ export function landingsOf(
   before?: number,
 ): Landing[] {
   const found = new Map<number, Landing>();
-  const land = (square: number, path: readonly number[]) => {
-    if (!found.has(square)) found.set(square, { square, path });
-  };
-  const stopAt = (square: number) =>
-    stops.find((each) => each.square === square);
-  if (stopAt(from)?.stayable) land(from, []);
+  const stopAt = new Map(stops.map((each) => [each.square, each]));
+  if (stopAt.get(from)?.stayable) found.set(from, { square: from, path: [] });
+  // 呼ばれているマスがあれば、全部に着くまで先を調べる。
+  const calling = new Set(
+    stops.filter(({ calls }) => calls).map(({ square }) => square),
+  );
 
-  let walks: (readonly number[])[] = [[]];
-  // 呼ばれているマスがあれば、着くまで先を調べる。どこへも、マスの数より多く進まずに着く。
-  const isCalled = stops.some(({ calls }) => calls);
-  const far = isCalled ? Math.max(roll, SQUARES) : roll;
-  for (let steps = 1; steps <= far; steps += 1) {
-    const ends = new Map<string, readonly number[]>();
-    for (const path of walks) {
-      const at = path.at(-1) ?? from;
-      const last = path.length === 0 ? before : [from, ...path].at(-2);
-      for (const next of nextSquares(at, last)) {
+  let walks: Walked[] = [
+    { at: from, ...(before !== undefined && { came: { at: before } }) },
+  ];
+  for (let steps = 1; steps <= roll || calling.size > 0; steps += 1) {
+    if (steps > SQUARES + roll) break;
+    const ends = new Map<number, Walked>();
+    for (const walk of walks) {
+      for (const at of nextSquares(walk.at, walk.came?.at)) {
         // 同じ向きに同じマスへ着く道は、1つだけ残す。
-        const key = `${at}-${next}`;
-        if (!ends.has(key)) ends.set(key, [...path, next]);
+        const key = walk.at * SQUARES + at;
+        if (!ends.has(key)) ends.set(key, { at, came: walk });
       }
     }
     walks = [...ends.values()];
-    for (const path of walks) {
-      const square = path.at(-1) ?? from;
-      const stop = stopAt(square);
+    for (const walk of walks) {
+      const stop = stopAt.get(walk.at);
       const isOnWay = steps < roll && stop?.passable;
-      if (steps === roll || isOnWay || stop?.calls) land(square, path);
+      if (steps !== roll && !isOnWay && !stop?.calls) continue;
+      calling.delete(walk.at);
+      if (!found.has(walk.at)) {
+        found.set(walk.at, { square: walk.at, path: pathOf(walk, steps) });
+      }
     }
   }
   return [...found.values()].sort((a, b) => a.path.length - b.path.length);

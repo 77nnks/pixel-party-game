@@ -221,7 +221,7 @@ export const at22: readonly Episode[] = [
     22,
     {
       title: '日曜の、手づくり市',
-      place: 'shopping-street',
+      place: 'park',
       season: 'spring',
       when: '春、広場の朝市',
       lines: [
@@ -285,7 +285,7 @@ export const at22: readonly Episode[] = [
     22,
     {
       title: '夜の教室の、あかり',
-      place: 'classroom',
+      place: 'university',
       season: 'autumn',
       night: true,
       when: '秋、仕事帰りの夜',
@@ -354,7 +354,7 @@ export const at22: readonly Episode[] = [
     22,
     {
       title: '終電の、忘れ物',
-      place: 'shopping-street',
+      place: 'station',
       season: 'winter',
       night: true,
       when: '冬、終電の着いた駅前',

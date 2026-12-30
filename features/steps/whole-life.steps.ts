@@ -32,7 +32,7 @@ import {
   advanceTo,
   begin,
   chooseAll,
-  chooseGoals,
+  choosePaths,
   find,
 } from '../../tests/match-fixture.ts';
 
@@ -103,16 +103,11 @@ Given(
     );
   },
 );
-Given(
-  '{string} は、だれにも見えないように「自分の店を持つ」を目標に選んだ',
-  function (this: LifeWorld, name: string) {
-    this.state = chooseGoals(this.state, this.context);
-    assert.equal(find(this.state, name).goalId, '自分の店を持つ');
-    assert.ok(
-      viewFor(this.state, 'はる').others.every(({ goalId }) => !goalId),
-    );
-  },
-);
+Given('全員が、学びの道を選んだ', function (this: LifeWorld) {
+  this.state = choosePaths(this.state, this.context);
+  const { me, others } = viewFor(this.state, 'はる');
+  for (const { path } of [me, ...others]) assert.equal(path?.skill, 'study');
+});
 Given(
   '18 歳の節目で、家の貯金で進学できるのは 1 人分である',
   function (this: LifeWorld) {
@@ -186,7 +181,7 @@ Then(
 /** 本物の場面で最後まで遊び、確かめたいことだけを差し替える。 */
 const finishedMatch = (): MatchState => lastOf(playMatch(family(), 3));
 Given(
-  '{string} は店を持ち、目標をかなえた',
+  '{string} は店を持ち、夢をかなえた',
   function (this: LifeWorld, name: string) {
     const played = finishedMatch();
     this.state = {
@@ -195,9 +190,12 @@ Given(
         sibling.id === name
           ? {
               ...sibling,
-              goalId: 'own-shop',
-              pillars: { ...sibling.pillars, work: 8 },
-              skills: { ...sibling.skills, craft: 5 },
+              path: {
+                skill: 'craft',
+                dream: 'own-shop',
+                stage: 4,
+                encores: 0,
+              } as const,
             }
           : sibling,
       ),
@@ -214,27 +212,26 @@ Given(
       milestone: 45,
       owed: true,
     };
-    const at = this.state.records.findIndex(({ milestone }) => milestone > 45);
-    this.state = {
-      ...this.state,
-      records: this.state.records.toSpliced(at, 0, helped),
-    };
+    // ほかの人を助けたことが、先に選ばれないようにする。
+    const records = this.state.records.filter(({ type }) => type !== 'helped');
+    const at = records.findIndex(({ milestone }) => milestone > 45);
+    this.state = { ...this.state, records: records.toSpliced(at, 0, helped) };
   },
 );
 When('全員が 65 歳の節目を終える', function (this: LifeWorld) {
   assert.equal(this.state.phase.kind, 'finished');
 });
 Then(
-  '{string} の目標が全員に見え、目標の点の 15 点が加わる',
+  '{string} の夢が全員に見え、夢の点の 15 点が加わる',
   function (this: LifeWorld, name: string) {
     for (const { id } of this.state.siblings) {
       const { me, others } = viewFor(this.state, id);
       const seen =
         id === name ? me : others.find((sibling) => sibling.id === name);
-      assert.equal(seen?.goalId, 'own-shop');
+      assert.equal(seen?.path?.dream, 'own-shop');
     }
     const result = resultsOf(this.state)?.find(({ id }) => id === name);
-    assert.equal(result?.goal, 15);
+    assert.equal(result?.dream, 15);
   },
 );
 Then(
@@ -273,10 +270,10 @@ Then(
 const findMatch = (
   isWanted: (state: MatchState) => boolean,
   length: LifeLength = 'short',
-): MatchState => {
+): MatchState[] => {
   for (let seed = 0; seed < 300; seed += 1) {
-    const state = lastOf(playMatch(family(seed), seed, length));
-    if (isWanted(state)) return state;
+    const states = playMatch(family(seed), seed, length);
+    if (isWanted(lastOf(states))) return states;
   }
   assert.fail('条件に合う対戦がない');
 };
@@ -339,7 +336,7 @@ Given(
 );
 When('全員が一生を終える', function (this: LifeWorld) {
   const [giver = '', receiver = ''] = this.siblings;
-  this.state = findMatch(
+  this.games = findMatch(
     (state) =>
       choicesIn(state).some(
         ({ sceneId, choiceId, sibling }) =>
@@ -351,15 +348,22 @@ When('全員が一生を終える', function (this: LifeWorld) {
       ),
     this.length,
   );
+  this.state = lastOf(this.games);
 });
 Then(
   '{string} には、ケーキの思い出に続く場面が 1 回以上届いている',
   function (this: LifeWorld, name: string) {
+    // どの目が出ても行けるところに出る。行くかどうかは、自分で決める。
+    const offered = this.games.flatMap(({ phase }) =>
+      phase.kind === 'choosingSpot' && phase.sibling === name
+        ? phase.spots
+        : [],
+    );
     assert.ok(
-      choicesIn(this.state).some(
-        ({ sibling, sceneId }) =>
-          sibling === name &&
-          findScene(lifeCatalog, sceneId).followsMemory === 'cake-gave',
+      offered.some(
+        ({ calls, sceneId }) =>
+          calls &&
+          findScene(lifeCatalog, sceneId ?? '').followsMemory === 'cake-gave',
       ),
     );
   },
@@ -488,16 +492,16 @@ Then(
 );
 
 Given(
-  '{string} と {string} は柱も得意も目標も同じで、品の数だけが違う',
+  '{string} と {string} は柱も得意も進路も同じで、品の数だけが違う',
   function (this: LifeWorld, a: string, b: string) {
     const played = finishedMatch();
-    const { goalId, pillars, skills } = find(played, a);
+    const { path, pillars, skills } = find(played, a);
     this.siblings = [a, b];
     this.state = {
       ...played,
       siblings: played.siblings
         .filter(({ id }) => this.siblings.includes(id))
-        .map((sibling) => ({ ...sibling, goalId, pillars, skills })),
+        .map((sibling) => ({ ...sibling, path, pillars, skills })),
       records: [...keep(a, 4), ...keep(b, 1)],
     };
   },
@@ -518,7 +522,7 @@ Given('家族が 6 種類以上ある', function (this: LifeWorld) {
   assert.ok(lifeCatalog.families.length >= 6);
 });
 Given('直前の対戦はパン屋の家族だった', function (this: LifeWorld) {
-  this.state = findMatch(({ familyId }) => familyId === 'bakery');
+  this.state = lastOf(findMatch(({ familyId }) => familyId === 'bakery'));
 });
 When('新しい対戦が始まる', function (this: LifeWorld) {
   this.games = Array.from({ length: 100 }, (_, seed) =>

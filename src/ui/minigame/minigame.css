@@ -177,3 +177,6 @@ html:not(.calm) .minigame-grid button:hover {
   text-align: center;
   line-height: 1.2;
 }
+.minigame-panel .hurdle {
+  font-weight: 700;
+}

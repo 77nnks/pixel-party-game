@@ -1,17 +1,18 @@
 import { awaited, type Contest } from '../minigame/contest.ts';
 import { type Bond, type LoveChoice, loveOptions } from '../romance/bond.ts';
 import type { LifePillar, SquareKind } from '../life-catalog/types.ts';
+import type { Place } from '../life-catalog/script.ts';
 import { MILESTONES, type Milestone, type SiblingId } from '../shared/types.ts';
 import { askableSiblings, owes, sparePillar } from './help.ts';
 import {
   confessorsFor,
-  focusOptions,
   helpsLeft,
   type Reachable,
   reachableSpots,
   squareOf,
 } from './match.ts';
 import type { WalkPlay } from './cards.ts';
+import { currentChoice, type LifePath } from './life-path.ts';
 import type { Spot } from './spots.ts';
 import { neededFor } from './upheaval.ts';
 import {
@@ -27,10 +28,12 @@ import {
 
 /** 今、その人がすること。 */
 export type Task =
-  | { readonly kind: 'chooseGoal' }
   | {
-      readonly kind: 'chooseFocus';
-      readonly options: readonly LifePillar[];
+      readonly kind: 'choosePath';
+      /** 子どもは方向（得意）、18歳からは夢。 */
+      readonly options: readonly string[];
+      /** 今のまま進むときの選び方。まだ決めていなければnull。 */
+      readonly current: string | null;
     }
   | {
       readonly kind: 'chooseSpot';
@@ -46,7 +49,12 @@ export type Task =
       readonly sceneId: string;
     }
   | { readonly kind: 'reconsider' }
-  | { readonly kind: 'playMinigame'; readonly replay: boolean }
+  | {
+      readonly kind: 'playMinigame';
+      readonly replay: boolean;
+      /** 試練に成功するために必要な記録と、易しさ。順位を決める勝負にはない。 */
+      readonly trial?: { readonly mark: number; readonly ease: number };
+    }
   | {
       readonly kind: 'askForHelp';
       readonly trouble: string;
@@ -94,11 +102,8 @@ export interface OtherSibling {
   readonly decided: boolean;
   /** 持っているアイテムの枚数。何かは見せない。 */
   readonly cards: number;
-  /** 今年がんばっている柱。全員が決めるまでは、前の節目のもの。 */
-  readonly focus: LifePillar | null;
+  readonly path: LifePath | null;
   readonly bond: Bond | null;
-  /** 対戦が終わってからだけ入る。 */
-  readonly goalId?: string;
 }
 
 /** 1人の遊ぶ人に渡してよいことだけを集めたもの。画面もコンピューターもこれを使う。 */
@@ -145,7 +150,14 @@ export interface BoardView {
 
 /** 順位が決まるまで、記録は見せない。 */
 export interface ContestView {
-  readonly occasion: Occasion;
+  /** trialは、目的地で1人が挑む試練。 */
+  readonly occasion: Occasion | 'trial';
+  /** 試練の場所と名前と、成功するために必要な記録。 */
+  readonly trial?: {
+    readonly place: Place;
+    readonly name: string;
+    readonly mark: number;
+  };
   readonly topic: string;
   readonly players: readonly SiblingId[];
   /** まだ記録を出していない人。 */
@@ -172,7 +184,9 @@ const revealedChoices = ({ phase, siblings }: MatchState): RevealedChoice[] =>
     : [];
 
 const contestIn = (phase: Phase): Contest | null =>
-  phase.kind === 'showdown' || phase.kind === 'familyEvent'
+  phase.kind === 'showdown' ||
+  phase.kind === 'familyEvent' ||
+  phase.kind === 'trial'
     ? phase.contest
     : null;
 
@@ -180,7 +194,13 @@ const contestView = ({ phase }: MatchState): ContestView | null => {
   const contest = contestIn(phase);
   return (
     contest && {
-      occasion: phase.kind === 'showdown' ? 'showdown' : 'family',
+      occasion:
+        phase.kind === 'showdown' || phase.kind === 'trial'
+          ? phase.kind
+          : 'family',
+      ...(phase.kind === 'trial' && {
+        trial: { place: phase.place, name: phase.trial, mark: phase.mark },
+      }),
       topic: contest.topic,
       players: contest.players,
       playing: awaited(contest),
@@ -192,12 +212,16 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
   const { phase } = state;
   const wait: Task = { kind: 'wait' };
   switch (phase.kind) {
-    case 'choosingGoals':
-      return me.goalId ? wait : { kind: 'chooseGoal' };
-    case 'choosingFocus':
-      return Object.hasOwn(phase.focuses, me.id)
+    case 'choosingPath': {
+      const age = MILESTONES[state.milestoneIndex] ?? 65;
+      return phase.decided.includes(me.id)
         ? wait
-        : { kind: 'chooseFocus', options: focusOptions(me) };
+        : {
+            kind: 'choosePath',
+            options: phase.options[me.id] ?? [],
+            current: currentChoice(me.path, age),
+          };
+    }
     case 'choosingSpot':
       return phase.sibling === me.id
         ? {
@@ -226,6 +250,12 @@ const pendingTask = (state: MatchState, me: Sibling): Task => {
       return awaited(phase.contest).includes(me.id)
         ? { kind: 'playMinigame', replay: phase.contest.tied.length > 0 }
         : wait;
+    case 'trial': {
+      const { mark, ease } = phase;
+      return phase.sibling === me.id
+        ? { kind: 'playMinigame', replay: false, trial: { mark, ease } }
+        : wait;
+    }
     case 'upheaval':
       return Object.hasOwn(phase.sides, me.id)
         ? wait
@@ -328,7 +358,7 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
     delete shown.card;
     return shown;
   }
-  if (record.type === 'recovered') {
+  if (record.type === 'recovered' || record.type === 'tried') {
     const shown = { ...record };
     delete shown.changes;
     return shown;
@@ -336,7 +366,6 @@ const hidePrivate = (record: LifeRecord, viewer: SiblingId): LifeRecord => {
   if (record.type === 'chose') {
     const shown = { ...record };
     delete shown.changes;
-    delete shown.focused;
     return {
       ...shown,
       ...(record.plays && {
@@ -358,7 +387,6 @@ const publicCards = ({ phase }: MatchState, { id, hand }: Sibling): number =>
 export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
   const me = state.siblings.find(({ id }) => id === viewer);
   if (!me) throw new RuleViolation(`きょうだいがいません: ${viewer}`);
-  const finished = state.phase.kind === 'finished';
   const decided = (sibling: Sibling) =>
     pendingTask(state, sibling).kind === 'wait';
 
@@ -375,9 +403,8 @@ export function viewFor(state: MatchState, viewer: SiblingId): MatchView {
         name: sibling.name,
         cards: publicCards(state, sibling),
         bond: sibling.bond,
-        focus: sibling.focus,
+        path: sibling.path,
         decided: decided(sibling),
-        ...(finished && sibling.goalId ? { goalId: sibling.goalId } : {}),
       })),
     order: state.siblings.map(({ id }) => id),
     records: state.records.map((record) => hidePrivate(record, viewer)),

@@ -7,6 +7,15 @@ import office from '../assets/office.png';
 import oneRoom from '../assets/one-room.png';
 import shop from '../assets/shop.png';
 import shoppingStreet from '../assets/shopping-street.png';
+import hall from '../assets/hall.png';
+import hospital from '../assets/hospital.png';
+import library from '../assets/library.png';
+import mountain from '../assets/mountain.png';
+import park from '../assets/park.png';
+import stadium from '../assets/stadium.png';
+import station from '../assets/station.png';
+import university from '../assets/university.png';
+import workshop from '../assets/workshop.png';
 import { drawShelves, type Shelf } from './mementos.ts';
 import { type Pose, pixels } from '../avatar/render.ts';
 
@@ -50,6 +59,8 @@ const PLACES: Readonly<
       readonly seat: number | null;
       readonly stand: number;
       readonly outside: readonly Box[];
+      /** 屋外。夜も、外の光で明るい。 */
+      readonly open?: true;
     }
   >
 > = {
@@ -95,7 +106,64 @@ const PLACES: Readonly<
     seat: null,
     stand: 67,
     outside: [[0, 0, 191, 54]],
+    open: true,
   },
+  mountain: {
+    image: mountain,
+    seat: null,
+    stand: 68,
+    outside: [[0, 0, 191, 45]],
+    open: true,
+  },
+  park: {
+    image: park,
+    seat: null,
+    stand: 68,
+    outside: [[0, 0, 191, 40]],
+    open: true,
+  },
+  stadium: {
+    image: stadium,
+    seat: null,
+    stand: 68,
+    outside: [[0, 0, 191, 15]],
+    open: true,
+  },
+  station: {
+    image: station,
+    seat: null,
+    stand: 68,
+    outside: [[0, 8, 191, 42]],
+    open: true,
+  },
+  university: {
+    image: university,
+    seat: 46,
+    stand: 68,
+    outside: [
+      [8, 8, 34, 34],
+      [157, 8, 183, 34],
+    ],
+  },
+  library: {
+    image: library,
+    seat: 46,
+    stand: 68,
+    outside: [[68, 8, 124, 36]],
+  },
+  hospital: {
+    image: hospital,
+    seat: null,
+    stand: 68,
+    outside: [[60, 8, 116, 34]],
+  },
+  workshop: {
+    image: workshop,
+    seat: 44,
+    stand: 68,
+    outside: [[74, 9, 118, 32]],
+  },
+  hall: { image: hall, seat: null, stand: 66, outside: [] },
 };
 
 /** 季節ごとに、外の景色へ重ねる色。 */
@@ -224,7 +292,7 @@ function paintBackdrop(
   const open = new Set<number>();
   const { outside } = PLACES[place];
   const [tint, strength] = TINT[season];
-  const isStreet = place === 'shopping-street';
+  const isStreet = PLACES[place].open === true;
   for (let y = 0; y < HEIGHT; y += 1)
     for (let x = 0; x < WIDTH; x += 1) {
       const at = (y * WIDTH + x) * 4;

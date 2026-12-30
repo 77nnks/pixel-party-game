@@ -154,9 +154,9 @@ describe('選ぶ時間', () => {
     const deadline = nextChange(room, 0) ?? 0;
     expect(deadline).toBe(7 * MINUTE);
     expect(stateOf(tick(room, at(deadline - 1))).phase.kind).toBe(
-      'choosingGoals',
+      'choosingPath',
     );
-    expect(stateOf(tick(room, at(deadline))).phase.kind).toBe('choosingFocus');
+    expect(stateOf(tick(room, at(deadline))).phase.kind).toBe('choosingSpot');
   });
 
   it('知らせてから数え、2回目の知らせでは延びない', () => {
@@ -169,10 +169,9 @@ describe('選ぶ時間', () => {
 
   it('過ぎたことへの選択は使わない', () => {
     const room = playing(2);
-    const [goalId = ''] = stateOf(room).siblings[0]?.goalCandidates ?? [];
-    const action = { kind: 'chooseGoal', goalId } as const;
+    const action = { kind: 'choosePath', goal: 'craft' } as const;
     const late = choose(room, 'p1', action, '前のこと', at(0));
-    expect(stateOf(late).siblings[0]?.goalId).toBeNull();
+    expect(stateOf(late).siblings[0]?.path).toBeNull();
   });
 });
 
@@ -219,10 +218,10 @@ describe('いなくなった人', () => {
 
   it('全員で選ぶ間は、ほかの人が決めるまで、おまかせで決めない', () => {
     const left = leave(playing(2), 'p2', at(0));
-    expect(stateOf(left).siblings[1]?.goalId).toBeNull();
+    expect(stateOf(left).siblings[1]?.path).toBeNull();
     const chosen = step(left, ['p1'], 0);
-    expect(stateOf(chosen).siblings[1]?.goalId).not.toBeNull();
-    expect(stateOf(chosen).phase.kind).toBe('choosingFocus');
+    expect(stateOf(chosen).siblings[1]?.path).not.toBeNull();
+    expect(stateOf(chosen).phase.kind).toBe('choosingSpot');
   });
 
   it('1人が残れば、ほかの人がやめても最後まで進む', () => {
@@ -338,7 +337,7 @@ describe('表示の遅れ', () => {
   it('期限ちょうどに届いた表示で次の選択の時計を始めない', () => {
     const room = playing(2);
     const next = arrive(room, 'p1', taskMark(room, 'p1'), at(7 * MINUTE));
-    expect(stateOf(next).phase.kind).toBe('choosingFocus');
+    expect(stateOf(next).phase.kind).toBe('choosingSpot');
     expect(timeLeft(next, 'p1', 7 * MINUTE)).toBeNull();
   });
   it('猶予後の切断でも期限を延ばさない', () => {
@@ -357,12 +356,12 @@ it('保存した部屋で再戦しても前の対戦の印で表示や選択は�
   const back = comeBack(disconnect(restored, 'p1', at(1)), 'p1', at(2));
   expect(taskMark(back, 'p1')).toBe(current);
   expect(timeLeft(arrive(back, 'p1', old, at(3)), 'p1', 3)).toBeNull();
-  const goalId = stateOf(back).siblings[0]?.goalCandidates[0] ?? '';
-  const action = { kind: 'chooseGoal', goalId } as const;
+  const action = { kind: 'choosePath', goal: 'craft' } as const;
   expect(
-    stateOf(choose(back, 'p1', action, old, at(4))).siblings[0]?.goalId,
+    stateOf(choose(back, 'p1', action, old, at(4))).siblings[0]?.path,
   ).toBeNull();
   expect(
-    stateOf(choose(back, 'p1', action, current, at(4))).siblings[0]?.goalId,
-  ).toBe(goalId);
+    stateOf(choose(back, 'p1', action, current, at(4))).siblings[0]?.path
+      ?.skill,
+  ).toBe('craft');
 });

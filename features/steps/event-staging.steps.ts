@@ -27,7 +27,7 @@ import {
   chooseUnread as choose,
   ageOf,
   begin,
-  chooseGoals,
+  choosePaths,
   contextOf,
   finishEvent,
 } from '../../tests/match-fixture.ts';
@@ -48,8 +48,8 @@ const SAVINGS = 'savings-18';
 const step = (state: MatchState): MatchState => {
   const { phase } = state;
   switch (phase.kind) {
-    case 'choosingGoals':
-      return chooseGoals(state, context);
+    case 'choosingPath':
+      return choosePaths(state, context);
     case 'choosing': {
       const [id, sceneId] =
         Object.entries(phase.scenes).find(([key]) => !(key in phase.choices)) ??

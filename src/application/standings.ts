@@ -2,7 +2,7 @@ import { rankByHappiness } from '../domain/match/happiness.ts';
 import type { Standing } from '../domain/match/match-state.ts';
 import type { MatchView } from '../domain/match/view.ts';
 import type { Milestone, SiblingId } from '../domain/shared/types.ts';
-import type { Progress } from './playback.ts';
+import { isQuiet, type Progress } from './playback.ts';
 
 type Standings = Pick<MatchView, 'order' | 'standings'>;
 
@@ -29,12 +29,16 @@ const rowsOf = (
 
 /** 見終わったところまでの、点と順位。先の結果は混ぜない。仕様029。 */
 export function standingsNow(
-  { order, standings }: Standings,
+  { order, standings, records }: Standings & Pick<MatchView, 'records'>,
   { done }: Progress,
 ): StandingRow[] {
   const seen = new Set(done);
   let count = 0;
-  while (seen.has(`record:${count}`)) count += 1;
+  for (const record of records) {
+    // 別に見せない記録は、見終わったものとして数える。
+    if (!isQuiet(record) && !seen.has(`record:${count}`)) break;
+    count += 1;
+  }
   const now = standings.findLast(({ records }) => records <= count);
   return now ? rowsOf(order, now) : [];
 }

@@ -66,6 +66,7 @@ import {
   type WalkPlay,
 } from '../../domain/match/cards.ts';
 import type { Effort } from '../../domain/match/effort.ts';
+import type { LifePath } from '../../domain/match/life-path.ts';
 import type { AxisMark } from '../../domain/life-catalog/choice-marks.ts';
 import {
   knownValue,
@@ -73,9 +74,10 @@ import {
   type LoveOutlook,
   loveOutlookOf,
 } from '../../domain/romance/bond.ts';
+import { HOME } from '../../domain/match/board.ts';
 import { characterAvatar } from './guests.ts';
+import { BRANCHING } from '../../domain/match/life-path.ts';
 import { eventReward, loveProspect } from '../../domain/match/match.ts';
-import type { GoalProgress } from '../../domain/match/happiness.ts';
 import type { LastMatch, LifeRecord } from '../../domain/match/match-state.ts';
 import { findScene, isAvailable } from '../../domain/match/scenes.ts';
 import type { ContestView, MatchView, Task } from '../../domain/match/view.ts';
@@ -101,7 +103,6 @@ import {
   drawShelves,
   type Shelf,
   keepsakeIcon,
-  pillarIcon,
   SHELF_WIDTH,
   SHELVES,
 } from './mementos.ts';
@@ -112,7 +113,15 @@ import {
   type LifeChange,
   PILLAR_NAMES,
 } from '../../application/life-change.ts';
-import { focusText } from '../../application/focus-texts.ts';
+import {
+  destinationFrom,
+  easeText,
+  markText,
+  pathCard,
+  pathName,
+  shortPathName,
+  stageMarks,
+} from '../../application/life-paths.ts';
 import {
   PLACE_NAMES,
   squareName,
@@ -160,12 +169,13 @@ const ARROW_NAMES: Readonly<Record<Arrow, string>> = {
   '→': '右へ進む',
 };
 
-const PROGRESS_NAMES: Readonly<Record<GoalProgress, string>> = {
-  achieved: 'かなった',
-  almost: 'あと一歩だった',
-  halfway: '半分まで進んだ',
-  little: 'ほとんど進まなかった',
-};
+/** 前の版の記録に残っている、秘密の目標の進みぐあい。 */
+const OLD_PROGRESS = [
+  [15, 'かなった'],
+  [10, 'あと一歩だった'],
+  [5, '半分まで進んだ'],
+  [0, 'ほとんど進まなかった'],
+] as const;
 const VALUE_NAMES: Readonly<Record<AxisMark, string>> = {
   飛び込む: '思いきって飛び込むこと',
   見きわめる: 'じっくり見きわめること',
@@ -793,7 +803,7 @@ export function mountGame(root: HTMLElement): void {
   ) => {
     const { who, title, action, isMyMove, isTurn, sceneId } = now;
     const own = who ? ownColors[avatarOf(who).own] : '';
-    const goal = lifeCatalog.goals.find(({ id }) => id === view.me.goalId);
+    const path = pathOf(view, view.me.id);
     guide.className = isMyMove ? 'guide-bar mine' : 'guide-bar';
     guide.style.setProperty('--own', own || 'var(--ink)');
     guide.replaceChildren(
@@ -808,8 +818,14 @@ export function mountGame(root: HTMLElement): void {
             ),
           ]
         : []),
-      ...(goal
-        ? [el('small', { className: 'my-goal' }, `目標: ${goal.name}`)]
+      ...(path
+        ? [
+            el(
+              'small',
+              { className: 'my-goal' },
+              `${pathName(path)} ${stageMarks(path)}`,
+            ),
+          ]
         : []),
     );
     stage.point(who, own);
@@ -872,16 +888,44 @@ export function mountGame(root: HTMLElement): void {
       ? me.hand.length
       : (others.find((other) => other.id === id)?.cards ?? 0);
 
-  /** 今年がんばること。全員が決めてから見せる。 */
-  const focusTag = ({ me, others, age }: MatchView, id: SiblingId) => {
-    const focus =
+  /** 見終わったところまでの、進路。先の結果は混ぜない。 */
+  const pathOf = (
+    { me, others, records }: MatchView,
+    id: SiblingId,
+  ): LifePath | null => {
+    const now =
       id === me.id
-        ? me.focus
-        : (others.find((other) => other.id === id)?.focus ?? null);
+        ? me.path
+        : (others.find((other) => other.id === id)?.path ?? null);
+    const ahead = records.findIndex(
+      (record, i) =>
+        record.type === 'tried' &&
+        record.sibling === id &&
+        !progress.done.includes(`record:${i}`),
+    );
+    if (ahead < 0) return now;
+    const seen = records
+      .slice(0, ahead)
+      .findLast(
+        (record) =>
+          (record.type === 'tried' || record.type === 'headed') &&
+          record.sibling === id,
+      );
+    return seen?.type === 'tried' || seen?.type === 'headed' ? seen.path : now;
+  };
+
+  /** だれがどこを目指しているか。仕様035。 */
+  const pathTag = (view: MatchView, id: SiblingId) => {
+    const path = pathOf(view, id);
     return (
-      focus &&
-      progress.age === age &&
-      el('small', { className: 'focus' }, `★${PILLAR_NAMES[focus]}`)
+      path &&
+      progress.age > 0 &&
+      el(
+        'small',
+        { className: 'path' },
+        `${shortPathName(path)} `,
+        el('span', { className: 'stars' }, stageMarks(path)),
+      )
     );
   };
 
@@ -906,7 +950,7 @@ export function mountGame(root: HTMLElement): void {
     }, GAIN_TIME);
   };
 
-  /** 今の順位と幸せ点。目標の点は入っていない。 */
+  /** 今の順位と幸せ点。夢の点も入っている。 */
   const scoreTag = (view: MatchView, id: SiblingId) => {
     const row = standingsNow(view, progress).find((each) => each.id === id);
     if (!row) return false;
@@ -945,7 +989,7 @@ export function mountGame(root: HTMLElement): void {
           el('span', {}, nameOf(view, id)),
           scoreTag(view, id),
           el('small', {}, computerNote(id)),
-          focusTag(view, id),
+          pathTag(view, id),
           cardBadge(cardsOf(view, id)),
           el('span', { className: 'mark' }, markOf(view, id, beat)),
           reactions.has(id) &&
@@ -1351,12 +1395,16 @@ export function mountGame(root: HTMLElement): void {
       ? `コンピューター。性格は「${personality.name}」`
       : id === view.me.id
         ? mySummary(view)
-        : '一緒に遊んでいる友達。目標は、結果発表まで見えない。';
+        : '一緒に遊んでいる友達。';
+    const path = pathOf(view, id);
     const sheet = el(
       'section',
       { className: 'sheet', role: 'dialog' },
       el('h2', {}, `${nameOf(view, id)}のこれまで`),
       el('p', {}, about),
+      ...(path && id !== view.me.id
+        ? [el('p', {}, `進路: ${pathName(path)} ${stageMarks(path)}`)]
+        : []),
       ...(id === view.me.id ? [pillarBars(view)] : []),
       lived.length > 0
         ? el('ul', {}, ...lived)
@@ -1372,13 +1420,14 @@ export function mountGame(root: HTMLElement): void {
     return sheet;
   };
 
-  const mySummary = ({ me }: MatchView) => {
-    const goal = lifeCatalog.goals.find(({ id }) => id === me.goalId);
+  const mySummary = (view: MatchView) => {
+    const { me } = view;
+    const path = pathOf(view, me.id);
     const skills = Object.entries(me.skills)
       .filter(([, level]) => level > 0)
       .map(([skill, level]) => `${SKILL_NAMES[skill as Skill]}${level}`);
     return [
-      goal ? `目標: ${goal.name}（${goal.description}）` : '',
+      path ? `進路: ${pathName(path)} ${stageMarks(path)}` : '',
       `得意: ${skills.join('、') || 'これから'}`,
     ]
       .filter(Boolean)
@@ -1458,7 +1507,7 @@ export function mountGame(root: HTMLElement): void {
   /** 1マスずつ選んだ道で、今いる所。仕様033。 */
   const myWalk = ({ task, board, me }: MatchView): Walk | null =>
     task.kind === 'chooseSpot' && board.roll !== null
-      ? walkOf(task.spots, board.squares[me.id] ?? 0, board.roll, trail)
+      ? walkOf(task.spots, board.squares[me.id] ?? HOME, board.roll, trail)
       : null;
   const step = (walk: Walk, square: number) => {
     const end = walk.ends.find((each) => each.square === square);
@@ -1480,7 +1529,7 @@ export function mountGame(root: HTMLElement): void {
     walk: Walk,
     arrow: Arrow,
   ): (() => void) | null => {
-    const before = trail.at(-2) ?? board.squares[me.id] ?? 0;
+    const before = trail.at(-2) ?? board.squares[me.id] ?? HOME;
     if (trail.length > 0 && arrowTo(walk.at, before) === arrow) return stepBack;
     const next = walk.next.find((square) => arrowTo(walk.at, square) === arrow);
     if (next === undefined) return null;
@@ -1493,15 +1542,18 @@ export function mountGame(root: HTMLElement): void {
 
   /** 今いるマスに止まると、起きそうなこと。 */
   const stopCard = (view: MatchView, stop: Stop) => {
-    const { focus } = view.me;
     const item = el(
       'div',
-      { className: `stop on-${stop.kind}` },
+      { className: stop.goal ? 'stop on-goal' : `stop on-${stop.kind}` },
       el(
         'span',
         { className: 'marks' },
         el('b', {}, PLACE_NAMES[stop.place]),
-        el('i', { className: 'kind' }, squareName(stop.kind, view.age)),
+        el(
+          'i',
+          { className: 'kind' },
+          stop.goal ? '目的地' : squareName(stop.kind, view.age),
+        ),
         stop.follows && el('i', { className: 'follows' }, 'あの日の続き'),
         stop.meets.length > 0 &&
           el(
@@ -1516,12 +1568,9 @@ export function mountGame(root: HTMLElement): void {
       el(
         'small',
         {},
+        stop.goal && 'ミニゲームに成功すると、夢が進む',
         ...stop.rises.map((pillar) =>
-          el(
-            'span',
-            { className: pillar === focus ? 'sway up hit' : 'sway up' },
-            `${pillar === focus ? '★' : '▲'}${PILLAR_NAMES[pillar]}`,
-          ),
+          el('span', { className: 'sway up' }, `▲${PILLAR_NAMES[pillar]}`),
         ),
       ),
     );
@@ -1803,64 +1852,94 @@ export function mountGame(root: HTMLElement): void {
     ];
   };
 
+  /** 札に出す短い説明。子どもは向かう場所、大人は給料。多いときは、給料の額だけにする。 */
+  const pathNote = (id: string, isCrowded: boolean): string => {
+    const dream = lifeCatalog.dreams.find((each) => each.id === id);
+    if (dream) {
+      const { payNote } = dream;
+      return `給料: ${isCrowded ? payNote.replace(/。.*/, '') : payNote}`;
+    }
+    const places = lifeCatalog.directions.find(
+      ({ skill }) => skill === id,
+    )?.places;
+    return (places ?? []).map((place) => PLACE_NAMES[place]).join('、');
+  };
+
   const taskBody = (view: MatchView, task: Task): HTMLElement[] => {
     const current = game;
     if (!current) return [];
     switch (task.kind) {
-      case 'chooseGoal': {
+      case 'choosePath': {
         const family = lifeCatalog.families.find(
           ({ id }) => id === view.familyId,
         );
+        const isFirst = view.me.path === null;
+        const isBranching = !isFirst && task.current === null;
+        const isAdult = view.age >= BRANCHING;
+        const picked = task.options.find((id) => id === selected);
+        const decide = (goal: string) =>
+          current.act({ kind: 'choosePath', goal });
+        const { current: now } = task;
         return [
+          ...(isFirst
+            ? [
+                el(
+                  'h2',
+                  {},
+                  `${family?.name ?? ''}に、${BIRTHS[view.order.length]?.[0] ?? ''}が生まれた`,
+                ),
+                el('p', {}, family?.introduction ?? ''),
+              ]
+            : []),
           el(
-            'h2',
-            {},
-            `${family?.name ?? ''}に、${BIRTHS[view.order.length]?.[0] ?? ''}が生まれた`,
+            'p',
+            { className: 'line' },
+            isFirst
+              ? 'どんな道へ、歩き出そう？'
+              : isBranching
+                ? '18歳。どの夢を、追いかける？'
+                : `${view.age}歳。進路は、どうする？`,
           ),
-          el('p', {}, family?.introduction ?? ''),
-          el('p', {}, 'かなえたい目標を、こっそり選ぼう。'),
+          el(
+            'p',
+            { className: 'note' },
+            picked && picked !== now
+              ? pathCard(picked).note
+              : isFirst || isBranching
+                ? '選んだ進路の目的地が、地図に立つ。'
+                : isAdult
+                  ? '夢を変えると、★が1つ減る。'
+                  : '進路を変えても、★はそのまま。',
+          ),
           el(
             'div',
-            { className: 'choices' },
-            ...lifeCatalog.goals
-              .filter(({ id }) => view.me.goalCandidates.includes(id))
-              .map((goal) =>
-                confirmable(goal.id, goal.name, goal.description, () =>
-                  current.act({ kind: 'chooseGoal', goalId: goal.id }),
+            { className: 'choices paths' },
+            ...(now === null
+              ? []
+              : [
+                  card(
+                    `今のまま、${pathCard(now).name}`,
+                    'このまま進む',
+                    () => {
+                      selected = null;
+                      decide(now);
+                    },
+                    { active: picked === undefined },
+                  ),
+                ]),
+            ...task.options
+              .filter((id) => id !== now)
+              .map((id) =>
+                confirmable(
+                  id,
+                  pathCard(id).name,
+                  pathNote(id, task.options.length > 5),
+                  () => decide(id),
                 ),
               ),
           ),
         ];
       }
-      case 'chooseFocus':
-        return [
-          el(
-            'p',
-            { className: 'line' },
-            `${view.age}歳。これから、何をがんばる？`,
-          ),
-          el(
-            'p',
-            { className: 'note' },
-            task.options.length < LIFE_PILLARS.length
-              ? 'がんばることが伸びると、さらに伸びる。前と同じことは選べない。'
-              : 'がんばることが伸びると、さらに伸びる。',
-          ),
-          el(
-            'div',
-            { className: 'choices focuses' },
-            ...task.options.map((pillar) => {
-              const item = confirmable(
-                pillar,
-                PILLAR_NAMES[pillar],
-                focusText(pillar, view.age),
-                () => current.act({ kind: 'chooseFocus', pillar }),
-              );
-              item.prepend(pillarIcon(pillar));
-              return item;
-            }),
-          ),
-        ];
       case 'chooseSpot': {
         const walk = myWalk(view);
         return walk ? walkBody(view, walk) : rollBody(view);
@@ -2858,16 +2937,7 @@ export function mountGame(root: HTMLElement): void {
           );
         }),
       ),
-      el(
-        'div',
-        { className: 'row' },
-        el(
-          'small',
-          { className: 'secret' },
-          '秘密の目標の点は、まだ入っていません。最後に逆転があるかも。',
-        ),
-        controls.control,
-      ),
+      el('div', { className: 'row' }, controls.control),
     ];
     controls.listen();
     ask(parts, `standing:${beat.age}`, nodes, () => {
@@ -2880,12 +2950,14 @@ export function mountGame(root: HTMLElement): void {
     { main }: Shell,
     contest: ContestView,
     replay: boolean,
+    hurdle?: string,
   ) => {
     const overlay = el('div', { className: 'contest' });
     main.append(overlay);
     const dispose = mountMinigame(overlay, {
       topic: topicOf(contest.topic),
       replay,
+      hurdle,
       random: Math.random,
       onFinish: (score) => {
         // 自分の記録を読めるように、少しだけ待つ。
@@ -2904,24 +2976,47 @@ export function mountGame(root: HTMLElement): void {
     const { task } = view;
     const isMine = task.kind === 'playMinigame';
     const names = contest.players.map((id) => nameOf(view, id)).join('と');
-    const reason =
-      contest.occasion === 'showdown'
+    const { trial } = contest;
+    const reason = trial
+      ? `${PLACE_NAMES[trial.place]}で、進路の試練に挑む。`
+      : contest.occasion === 'showdown'
         ? `${names}が、家の力をかけて勝負する。`
         : 'きょうだい全員で参加する、家族の行事。';
-    parts.place.textContent = `${ageNow()}歳 ${contest.topic}`;
-    parts.stage.show(gathering(view, contest.players), contest.topic);
+    const hurdle = trial && markText(contest.topic, trial.mark);
+    parts.place.textContent = trial
+      ? `${ageNow()}歳 ${PLACE_NAMES[trial.place]}「${trial.name}」`
+      : `${ageNow()}歳 ${contest.topic}`;
+    parts.stage.show(
+      {
+        ...gathering(view, contest.players),
+        ...(trial && { place: trial.place }),
+      },
+      trial?.name ?? contest.topic,
+    );
     parts.stage.hop(...contest.players);
     if (!isMine) {
-      ask(parts, `watch:${ageNow()}:${contest.topic}`, [
-        el('p', { className: 'line' }, `「${contest.topic}」の最中……`),
-        el('p', {}, reason),
+      ask(parts, `watch:${ageNow()}:${view.records.length}:${contest.topic}`, [
+        el(
+          'p',
+          { className: 'line' },
+          trial
+            ? `${names}が、「${trial.name}」に挑んでいる……`
+            : `「${contest.topic}」の最中……`,
+        ),
+        el(
+          'p',
+          {},
+          hurdle
+            ? `ミニゲーム「${contest.topic}」。成功の条件は、${hurdle}こと。`
+            : reason,
+        ),
       ]);
       return;
     }
     const play = () => {
       clearTimers();
       start.disabled = true;
-      playContest(parts, contest, task.replay);
+      playContest(parts, contest, task.replay, hurdle);
     };
     const start = button(task.replay ? 'もう1回' : '始める', play, 'primary');
     const nodes = [
@@ -2930,17 +3025,34 @@ export function mountGame(root: HTMLElement): void {
         { className: 'line' },
         task.replay
           ? '同じ記録だった！ もう1回だけ勝負。'
-          : `${contest.topic}: ${topicOf(contest.topic).description}`,
+          : trial
+            ? `「${trial.name}」に挑もう！`
+            : `${contest.topic}: ${topicOf(contest.topic).description}`,
       ),
-      el('p', {}, instructionOf(topicOf(contest.topic))),
-      el('p', { className: 'note' }, reason),
+      el(
+        'p',
+        {},
+        `${trial ? `${contest.topic}: ` : ''}${instructionOf(topicOf(contest.topic))}`,
+      ),
+      el(
+        'p',
+        { className: 'note' },
+        hurdle
+          ? `成功の条件: ${hurdle}（${easeText(task.trial?.ease ?? 0)}）。得意が育つと、やさしくなる。`
+          : reason,
+      ),
       el('div', { className: 'row' }, start),
     ];
-    ask(parts, `contest:${ageNow()}:${task.replay}`, nodes, () => {
-      start.focus();
-      // 友達を待たせすぎないよう、押さなくても始まる。
-      if (game?.friends) later(play, START_TIME);
-    });
+    ask(
+      parts,
+      `contest:${ageNow()}:${view.records.length}:${task.replay}`,
+      nodes,
+      () => {
+        start.focus();
+        // 友達を待たせすぎないよう、押さなくても始まる。
+        if (game?.friends) later(play, START_TIME);
+      },
+    );
   };
 
   const showEvent = (
@@ -2967,6 +3079,10 @@ export function mountGame(root: HTMLElement): void {
     }
     if (record.type === 'landed') {
       showLanded(parts, view, beat.record, record, page);
+      return;
+    }
+    if (record.type === 'tried') {
+      showTried(parts, view, record, page);
       return;
     }
     const pair = [
@@ -3002,15 +3118,54 @@ export function mountGame(root: HTMLElement): void {
     );
   };
 
+  /** 試練の結果。仕様035。 */
+  const showTried = (
+    parts: Shell,
+    view: MatchView,
+    record: Extract<LifeRecord, { type: 'tried' }>,
+    page: Page,
+  ) => {
+    const { place, trial, topic, score, mark, succeeded, sibling } = record;
+    parts.place.textContent = `${ageNow()}歳 ${PLACE_NAMES[place]}「${trial}」`;
+    const setting = gathering(view, [sibling], succeeded ? sibling : undefined);
+    parts.stage.show({ ...setting, place }, `「${trial}」の結果`);
+    if (succeeded) parts.stage.hop(sibling);
+    sound.play(succeeded ? 'win' : 'worry');
+    tellLine(
+      parts,
+      avatarOf(sibling),
+      recordLine(view, record),
+      page,
+      el(
+        'p',
+        { className: succeeded ? 'turned better' : 'turned' },
+        `${succeeded ? `成功！ ${stageMarks(record.path)}` : '残念……'}（${scoreText(topic, score)}。条件は、${markText(topic, mark)}こと）`,
+      ),
+      changeList(view, record),
+    );
+  };
+
   /** 地図を広げて、全員のいるマスを見せる。 */
   const openTown = (
     { main, town, place }: Shell,
     view: MatchView,
+    who: SiblingId,
     squares: Readonly<Record<SiblingId, number>>,
     dice: readonly number[],
     active: number | null = null,
     here: Walk | null = null,
   ) => {
+    /** 番の人の、目的地。 */
+    const goalOf = (id: SiblingId) => {
+      const goal = destinationFrom(pathOf(view, id), squares[id] ?? HOME);
+      return (
+        goal && {
+          ...goal,
+          isArrived: !here || trail.length > 0,
+          own: ownColors[avatarOf(id).own],
+        }
+      );
+    };
     place.textContent = '';
     main.classList.add('map');
     town.show({
@@ -3023,10 +3178,13 @@ export function mountGame(root: HTMLElement): void {
       },
       active,
       dice,
+      camera: squares[who] ?? HOME,
+      goal: goalOf(who),
       walkers: view.order.map((id) => ({
         id,
-        square: squares[id] ?? 0,
+        square: squares[id] ?? HOME,
         own: ownColors[avatarOf(id).own],
+        flag: destinationFrom(pathOf(view, id), 0)?.square ?? null,
         face: () => face(avatarOf(id), ageNow()),
       })),
     });
@@ -3040,6 +3198,7 @@ export function mountGame(root: HTMLElement): void {
     openTown(
       parts,
       view,
+      view.onMap,
       here ? { ...squares, [view.me.id]: here.at } : squares,
       dice,
       here?.left === 0 ? here.at : null,
@@ -3059,6 +3218,7 @@ export function mountGame(root: HTMLElement): void {
     openTown(
       parts,
       view,
+      sibling,
       whereabouts(view, index),
       roll > 6 || record.used?.card === 'twin' ? [] : [roll],
       square,
@@ -3150,7 +3310,7 @@ export function mountGame(root: HTMLElement): void {
         },
         script.when,
       );
-    } else if (task.kind === 'chooseFocus') {
+    } else if (task.kind === 'choosePath') {
       parts.place.textContent = `${ageNow()}歳 節目の始まり`;
       parts.stage.show(
         {
@@ -3292,7 +3452,9 @@ export function mountGame(root: HTMLElement): void {
           el(
             'p',
             {},
-            `目標「${life.goal}」は、${PROGRESS_NAMES[life.progress]}（${life.goalPoints}点）`,
+            life.stage === undefined
+              ? `目標「${life.goal}」は、${OLD_PROGRESS.find(([points]) => points <= life.goalPoints)?.[1] ?? ''}（${life.goalPoints}点）`
+              : `「${life.goal}」は、${stageMarks({ stage: life.stage })}まで進んだ（${life.goalPoints}点）`,
           ),
           el(
             'dl',

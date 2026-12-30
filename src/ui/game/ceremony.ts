@@ -4,9 +4,9 @@ import {
   type CeremonyStep,
 } from '../../application/ceremony.ts';
 import { PILLAR_NAMES } from '../../application/life-change.ts';
+import { pathName, stageMarks } from '../../application/life-paths.ts';
 import type { LifeResult } from '../../application/results.ts';
 import type { Avatar } from '../../domain/avatar/index.ts';
-import { lifeCatalog } from '../../domain/life-catalog/catalog.ts';
 import { ownColors } from '../avatar/sprites.ts';
 import { display } from '../display.ts';
 import { el } from '../dom.ts';
@@ -18,8 +18,8 @@ import './ceremony.css';
 /** 1段を見せる時間（仮）。 */
 const STEP_TIME = 2600;
 const titleOf = (step: CeremonyStep): string =>
-  step === 'goal'
-    ? '秘密の目標'
+  step === 'dream'
+    ? '進路と夢'
     : step === 'rank'
       ? 'いちばん幸せな人生は……'
       : PILLAR_NAMES[step];
@@ -105,9 +105,8 @@ export function mountCeremony(
         part.style.width = `${(points / most) * 100}%`;
       }
       total.textContent = String(sum);
-      if (step === 'goal' || step === 'rank') {
-        const goal = lifeCatalog.goals.find(({ id }) => id === life.goalId);
-        note.textContent = goal?.name ?? '';
+      if (step === 'dream' || step === 'rank') {
+        note.textContent = `${pathName(life.path)} ${stageMarks(life.path)}`;
       }
       if (rank !== null) {
         place.textContent = `${rank}位`;

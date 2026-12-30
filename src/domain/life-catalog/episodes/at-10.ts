@@ -537,7 +537,7 @@ export const at10: readonly Episode[] = [
     10,
     {
       title: '屋上の、天体観測',
-      place: 'shopping-street',
+      place: 'park',
       season: 'winter',
       night: true,
       when: '冬の夜、広場の観測会',

@@ -111,14 +111,46 @@ export interface Family {
   readonly support: Readonly<Partial<Record<Milestone, number>>>;
 }
 
-export interface LifeGoal {
-  readonly id: string;
+/** 子どもの進路の方向。得意と1つずつ対になる。仕様035。 */
+export interface Direction {
+  readonly skill: Skill;
   readonly name: string;
   readonly description: string;
-  readonly pillar: LifePillar;
-  readonly pillarLevel: Readonly<Record<LifeLength, number>>;
+  /** 1段階と2段階の、目的地と試練の名前。 */
+  readonly places: readonly [Place, Place];
+  readonly trials: readonly [string, string];
+}
+
+/** 給料の出方。 */
+export interface Pay {
+  /** 夢の段階（0〜4）ごとの、お金の動き。並んだ中のどれかが、同じ割合で出る。 */
+  readonly amounts: readonly (readonly number[])[];
+  /** 給料と一緒に動く柱と、その割合。 */
+  readonly aside?: {
+    readonly pillar: LifePillar;
+    readonly change: number;
+    readonly chance: number;
+  };
+  /** この年齢からは、給料が下がる。 */
+  readonly fadesFrom?: Milestone;
+}
+
+/** 18歳から目指す夢。職業でもある。仕様035。 */
+export interface Dream {
+  readonly id: string;
+  readonly name: string;
+  /** 働く人としての呼び名。給料のときに使う。 */
+  readonly job: string;
   readonly skill: Skill;
-  readonly skillLevel: Readonly<Record<LifeLength, number>>;
+  readonly description: string;
+  /** 給料の特徴。数は書かない。 */
+  readonly payNote: string;
+  /** 3段階と4段階の、目的地と試練の名前。 */
+  readonly places: readonly [Place, Place];
+  readonly trials: readonly [string, string];
+  readonly pay: Pay;
+  /** きょうだいが自分の店に止まると、お金が増える。 */
+  readonly keepsShop?: true;
 }
 
 /** 恋の相手。 */
@@ -180,7 +212,8 @@ export interface LifeCatalog {
   readonly town: Town;
   readonly happenings: readonly Happening[];
   readonly families: readonly Family[];
-  readonly goals: readonly LifeGoal[];
+  readonly directions: readonly Direction[];
+  readonly dreams: readonly Dream[];
   readonly scenes: readonly Scene[];
   readonly characters: readonly Character[];
   readonly upheavals: readonly Upheaval[];

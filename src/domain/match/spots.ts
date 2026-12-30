@@ -1,6 +1,7 @@
 import type { LifeCatalog, Scene, SquareKind } from '../life-catalog/types.ts';
 import type { Milestone, Random, SiblingId } from '../shared/types.ts';
-import { HOME, placeOfSquare } from './board.ts';
+import { HOME, entranceOf, placeOfSquare } from './board.ts';
+import { destinationOf } from './life-path.ts';
 import type { MatchState, Sibling } from './match-state.ts';
 import {
   ADULT,
@@ -22,6 +23,8 @@ export interface Spot {
   readonly meets: readonly SiblingId[];
   /** 目が足りなくても止まれる。大人になって初めて行く、いちばん古い思い出の続き。 */
   readonly calls?: boolean;
+  /** 進路の目的地。通るときにも止まれて、試練だけが起きる。仕様035。 */
+  readonly goal?: true;
 }
 
 /** 番の人が進む前に、全部のマスで起きることを決める。だれにでも見せてよい種類も返す。 */
@@ -50,7 +53,10 @@ export function spotsFor(
     const square = squares.find((each) => !scenes.has(each));
     if (square !== undefined) scenes.set(square, scene);
   };
-  const all = [...layout.keys()];
+  const goal = sibling.path
+    ? entranceOf(destinationOf(sibling.path, catalog))
+    : null;
+  const all = [...layout.keys()].filter((square) => square !== goal);
   const events = all.filter((square) => layout[square] === 'event');
 
   // 古い思い出から先に返す。同じ場所に続きが重なれば、出来事のほかのマスも使う。
@@ -83,9 +89,13 @@ export function spotsFor(
 
   const family = nextFamilyScene(catalog, milestone, state, random);
   const kinds = layout.map((kind, square): SquareKind => {
-    if (kind === 'family') return family ? kind : 'rest';
-    if (kind !== 'event' || scenes.has(square)) return kind;
-    return catalog.town.instead[placeOfSquare(square)] ?? 'happening';
+    const isOpen =
+      kind === 'family'
+        ? family !== null && square !== goal
+        : kind !== 'event' || scenes.has(square);
+    return isOpen
+      ? kind
+      : (catalog.town.instead[placeOfSquare(square)] ?? 'happening');
   });
   const called =
     milestone >= ADULT && !hasReturned(catalog, sibling, records)
@@ -99,6 +109,7 @@ export function spotsFor(
       ...(scene && { sceneId: scene.id }),
       follows: follows.has(square),
       ...(square === called && { calls: true }),
+      ...(square === goal && { goal: true as const }),
       meets: state.siblings.flatMap(({ id }) =>
         id !== sibling.id && (state.squares?.[id] ?? HOME) === square
           ? [id]

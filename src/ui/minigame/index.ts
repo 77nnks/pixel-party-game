@@ -17,13 +17,15 @@ import './minigame.css';
 export interface MinigameOptions {
   readonly topic: Topic;
   readonly replay: boolean;
+  /** 試練に成功する条件。 */
+  readonly hurdle?: string | undefined;
   readonly random: Random;
   readonly onFinish: (score: number) => void;
 }
 
 export function mountMinigame(
   root: HTMLElement,
-  { topic, replay, random, onFinish }: MinigameOptions,
+  { topic, replay, hurdle, random, onFinish }: MinigameOptions,
 ): () => void {
   const { name } = topic;
   const game = round(topic, random, performance.now());
@@ -46,6 +48,7 @@ export function mountMinigame(
     picture,
     labels,
     prompt,
+    ...(hurdle ? [el('p', { className: 'hurdle' }, `成功: ${hurdle}`)] : []),
     controls,
   );
   root.replaceChildren(panel);

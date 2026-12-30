@@ -6,7 +6,7 @@ const task = (kind: string) => ({ kind }) as Task;
 
 describe('選ぶ時間', () => {
   it.each([
-    ['chooseGoal', 120],
+    ['choosePath', 120],
     ['chooseScene', 120],
     ['love', 120],
     ['reconsider', 60],

@@ -411,7 +411,7 @@ export const at30: readonly Episode[] = [
     30,
     {
       title: '健康のための、朝',
-      place: 'shopping-street',
+      place: 'park',
       season: 'summer',
       when: '夏の朝5時、川ぞいの道',
       lines: [
@@ -586,7 +586,7 @@ export const at30: readonly Episode[] = [
     30,
     {
       title: 'こわれた、大きな機械',
-      place: 'shop',
+      place: 'workshop',
       season: 'winter',
       when: '冬、いちばん忙しい日の朝',
       lines: [
@@ -647,7 +647,7 @@ export const at30: readonly Episode[] = [
     30,
     {
       title: '友達の、結婚式',
-      place: 'shopping-street',
+      place: 'hall',
       season: 'summer',
       when: '6月、式場の控え室の外',
       lines: [

@@ -49,7 +49,7 @@ describe.each([2, 3, 4])(
       }
     });
 
-    it('全員が、すべての節目で2回ずつ進み、四択も何度も選ぶ', () => {
+    it('全員が、すべての節目で2回ずつ進み、四択か試練に何度も出会う', () => {
       for (const states of matches) {
         const { siblings, records } = lastOf(states);
         for (const { id } of siblings) {
@@ -60,8 +60,10 @@ describe.each([2, 3, 4])(
               landed.filter(({ milestone }) => milestone === age),
             ).toHaveLength(2);
           }
-          const chose = mine.filter(({ type }) => type === 'chose');
-          expect(chose.length).toBeGreaterThanOrEqual(3);
+          const busy = mine.filter(
+            ({ type }) => type === 'chose' || type === 'tried',
+          );
+          expect(busy.length).toBeGreaterThanOrEqual(4);
         }
       }
     });

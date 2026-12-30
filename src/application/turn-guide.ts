@@ -87,6 +87,8 @@ export function turnGuideOf(
       if (record.type === 'contested') return everyone('みんなの順位');
       if (record.type === 'landed')
         return turnOf(record.sibling, `${record.roll}マス進みました`);
+      if (record.type === 'tried')
+        return turnOf(record.sibling, `「${record.trial}」の結果`);
       const what = record.type === 'loved' ? '恋' : 'その後';
       return {
         ...turnOf(record.sibling),
@@ -109,6 +111,13 @@ export function turnGuideOf(
     sceneId: null,
   });
 
+  if (contest?.trial) {
+    const [who = me.id] = contest.players;
+    return {
+      ...turnOf(who, `「${contest.trial.name}」に挑んでいます`),
+      isMyMove: task.kind === 'playMinigame',
+    };
+  }
   if (contest) {
     const title =
       contest.occasion === 'family'
@@ -119,14 +128,9 @@ export function turnGuideOf(
       : everyone(title, waitFor(contest.playing));
   }
   switch (task.kind) {
-    case 'chooseGoal':
+    case 'choosePath':
       return {
-        ...everyone('みんなで選ぶ', 'あなたの目標を選んでください'),
-        isMyMove: true,
-      };
-    case 'chooseFocus':
-      return {
-        ...everyone('みんなで選ぶ', '今年がんばることを選んでください'),
+        ...everyone('みんなで選ぶ', '自分の進路を選んでください'),
         isMyMove: true,
       };
     case 'chooseSpot':
